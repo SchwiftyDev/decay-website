@@ -42,7 +42,7 @@
 </div>
 </details>
 </aside>
-<main id="main" class="main" tabindex="-1"><div class="main__inner">
+<main id="main" class="main" tabindex="-1" aria-busy="true"><div class="main__inner">
 <div class="creator-head" id="creator-home">
 <p class="page-kicker">Workspace</p>
 <h1 class="page-title">Creator home</h1>
@@ -67,33 +67,53 @@
 </div>
 </section>
 <section class="creator-section" id="creator-projects">
-<div class="creator-section__head"><h2>Projects</h2><span class="creator-section__meta">0 projects</span></div>
-<div class="creator-empty">No projects yet.</div>
+<div class="creator-section__head"><h2>Projects</h2></div>
+<p class="visually-hidden">Loading results.</p>
+<ul class="card-grid"><li><article class="game-card" aria-hidden="true">
+<div class="game-card__art"></div>
+<div class="game-card__body">
+<span class="sk-line sk-line--title"></span>
+<span class="sk-line sk-line--meta"></span>
+</div>
+</article></li><li><article class="game-card" aria-hidden="true">
+<div class="game-card__art"></div>
+<div class="game-card__body">
+<span class="sk-line sk-line--title"></span>
+<span class="sk-line sk-line--meta"></span>
+</div>
+</article></li><li><article class="game-card" aria-hidden="true">
+<div class="game-card__art"></div>
+<div class="game-card__body">
+<span class="sk-line sk-line--title"></span>
+<span class="sk-line sk-line--meta"></span>
+</div>
+</article></li></ul>
+
 </section>
 <section class="creator-section" id="creator-assets">
-<div class="creator-section__head"><h2>Assets</h2><span class="creator-section__meta">0 assets</span></div>
-<div class="creator-empty">No assets yet.</div>
+<div class="creator-section__head"><h2>Assets</h2></div>
+<div class="creator-rows" aria-hidden="true"><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div></div>
 </section>
 <section class="creator-section" id="creator-publish">
-<div class="creator-section__head"><h2>Publishing</h2><span class="creator-section__meta">Idle</span></div>
-<div class="creator-empty">Nothing to publish.</div>
+<div class="creator-section__head"><h2>Publishing</h2></div>
+<div class="creator-rows" aria-hidden="true"><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div></div>
 </section>
 <section class="creator-section" id="creator-insights">
-<div class="creator-section__head"><h2>Insights</h2><span class="creator-section__meta">No data</span></div>
-<div class="creator-empty">No data until a build is live. <a href="/games">Your games</a></div>
+<div class="creator-section__head"><h2>Insights</h2></div>
+<div class="creator-chart" aria-hidden="true"><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span></div>
 </section>
 <section class="creator-section" id="creator-team">
 <div class="creator-section__head"><h2>Team</h2></div>
-<div class="creator-empty">No collaborators yet.</div>
+<div class="creator-rows" aria-hidden="true"><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div></div>
 </section>
 <section class="creator-section" id="creator-settings">
-<div class="creator-section__head"><h2>Workspace settings</h2><span class="creator-section__meta">Not configured</span></div>
-<div class="creator-empty">Not configured. <a href="/settings">Account settings</a></div>
+<div class="creator-section__head"><h2>Workspace settings</h2></div>
+<div class="creator-rows" aria-hidden="true"><div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div></div>
 </section>
 </div>
 <aside class="creator-updates">
 <h2>Updates</h2>
-<div class="creator-update"><p>No updates yet.</p></div>
+<div class="creator-updates__list" aria-hidden="true"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div>
 <h2>Learn</h2>
 <div class="creator-learn">
 <a class="creator-learn__link" href="/help">How it works</a>

@@ -1,8 +1,8 @@
 """Build the remaining product pages from the real Home document.
 
 Every player page reuses Home's header, rail and footer byte for byte, so the
-chrome cannot drift. /design is the one page with its own creator shell, built
-from the same components and tokens.
+chrome cannot drift. /design is the one page with its own creator shell. Pages
+that would fetch data show the same skeleton language Home and Listings use.
 """
 
 import re
@@ -12,7 +12,6 @@ EDGE = Path("deploy/cloudflare/edge")
 TEMPLATE = (EDGE / "home/index.html").read_text(encoding="utf-8")
 MAIN = re.compile(r'<main id="main"[^>]*>.*?</main>', re.S)
 
-# Copy that made the pages read like a status report instead of a product.
 BANNED = ("in this build", "is invented", "rather than", "deliberately", "seamless", "elevate")
 
 
@@ -86,17 +85,21 @@ def tabs(items, active: str) -> str:
     return '<nav class="tabs" aria-label="Sections">' + "".join(links) + "</nav>\n"
 
 
-def empty_panel(title: str, copy: str, href: str | None = None, label: str | None = None) -> str:
-    action = f'<a class="button" href="{href}">{label}</a>' if href and label else ""
-    return f"""<section class="empty-panel">
-<h2>{title}</h2>
-<p>{copy}</p>
+def field_row(label: str, value: str, action: str = "") -> str:
+    return f"""<div class="field-row">
+<div>
+<span class="field-label">{label}</span>
+<span class="field-value">{value}</span>
+</div>
 {action}
-</section>
+</div>
 """
 
 
-def skeleton_cards(count: int) -> str:
+SK_VALUE = '<span class="sk-line sk-line--value" aria-hidden="true"></span>'
+
+
+def skeleton_people(count: int) -> str:
     card = """<article class="person-card" aria-label="Loading person">
 <span class="person-card__avatar" aria-hidden="true"></span>
 <div class="person-card__copy">
@@ -111,18 +114,26 @@ def skeleton_cards(count: int) -> str:
     return '<p class="visually-hidden">Loading people.</p>\n<div class="people-grid">' + card * count + "</div>\n"
 
 
-def field_row(label: str, value: str, action: str = "") -> str:
-    return f"""<div class="field-row">
-<div>
-<span class="field-label">{label}</span>
-<span class="field-value">{value}</span>
+def skeleton_cards(count: int) -> str:
+    card = """<li><article class="game-card" aria-hidden="true">
+<div class="game-card__art"></div>
+<div class="game-card__body">
+<span class="sk-line sk-line--title"></span>
+<span class="sk-line sk-line--meta"></span>
 </div>
-{action}
-</div>
-"""
+</article></li>"""
+    return '<p class="visually-hidden">Loading results.</p>\n<ul class="card-grid">' + card * count + "</ul>\n"
 
 
-EDIT = '<button class="button" type="button" disabled>Edit</button>'
+def skeleton_table(rows: int = 4) -> str:
+    row = """<div class="table__row" aria-hidden="true"><span class="sk-line sk-line--short"></span><span class="sk-line"></span><span class="sk-line sk-line--short"></span><span class="sk-line sk-line--short"></span></div>"""
+    return row * rows
+
+
+def skeleton_feed(rows: int = 3) -> str:
+    row = """<div class="feed__row" aria-hidden="true"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div>"""
+    return '<p class="visually-hidden">Loading posts.</p>\n<div class="feed">' + row * rows + "</div>\n"
+
 
 # ---------- Friends ----------
 
@@ -157,7 +168,7 @@ def friends_page(tab: str) -> str:
 <p class="toolbar__status">Loading</p>
 </div>
 """
-    body += skeleton_cards(6)
+    body += skeleton_people(6)
     return page(tab, body, busy=True)
 
 
@@ -169,58 +180,32 @@ for _tab in ("Friends", "Following", "Followers", "Requests"):
 # ---------- Settings ----------
 
 SETTINGS = [
-    ("account", "Account", "No signed-in account.", [
-        ("Display name", "—", True),
-        ("Username", "—", True),
-        ("Email address", "—", True),
-        ("Phone number", "—", False),
-    ]),
-    ("security", "Security", "Sign-in is not connected.", [
-        ("Password", "—", False),
-        ("Passkeys", "None", False),
-        ("Two-step verification", "—", False),
-    ]),
-    ("privacy", "Privacy and content", "Profile and search visibility.", [
-        ("Profile visibility", "—", False),
-        ("Search visibility", "—", False),
-        ("Who can send requests", "—", False),
-    ]),
-    ("notifications", "Notifications", "No channels connected.", [
-        ("Email notifications", "—", False),
-        ("Product updates", "—", False),
-    ]),
-    ("billing", "Billing", "No payment method, nothing to bill.", [
-        ("Payment methods", "None", False),
-        ("Subscriptions", "None", False),
-        ("Payouts", "—", False),
-    ]),
-    ("sessions", "Sessions", "This browser is not a session.", [
-        ("Active sessions", "None", False),
-        ("Current device", "This browser", False),
-    ]),
-    ("appearance", "Appearance", "Dark, fixed while the product is in development.", [
-        ("Theme", "Dark", False),
-        ("Motion", "System", False),
-    ]),
+    ("account", "Account", ["Display name", "Username", "Email address", "Phone number"]),
+    ("security", "Security", ["Password", "Passkeys", "Two-step verification"]),
+    ("privacy", "Privacy and content", ["Profile visibility", "Search visibility", "Who can send requests"]),
+    ("notifications", "Notifications", ["Email notifications", "Product updates"]),
+    ("billing", "Billing", ["Payment methods", "Subscriptions", "Payouts"]),
+    ("sessions", "Sessions", ["Active sessions", "Current device"]),
+    ("appearance", "Appearance", ["Theme", "Motion"]),
 ]
 
-settings_body = page_head("Account", "Settings", "No account is signed in. Every value below is unset.")
+settings_body = page_head("Account", "Settings", "Account details.")
 settings_body += '<fieldset class="settings-switch"><legend class="settings-legend">Settings sections</legend>'
 settings_body += '<nav class="settings-nav" aria-label="Settings sections">'
-for index, (slug, label, _, _) in enumerate(SETTINGS):
+for index, (slug, label, _) in enumerate(SETTINGS):
     checked = " checked" if index == 0 else ""
     settings_body += (
         f'<label class="settings-option"><input class="settings-radio" type="radio" '
         f'name="settings-section" id="settings-{slug}"{checked}><span>{label}</span></label>'
     )
 settings_body += '</nav><div class="settings-panels">'
-for slug, label, note, rows in SETTINGS:
-    settings_body += f'<section class="settings-section" id="settings-panel-{slug}"><h2>{label}</h2><p class="settings-note">{note}</p>'
-    for row_label, value, editable in rows:
-        settings_body += field_row(row_label, value, EDIT if editable else "")
+for slug, label, rows in SETTINGS:
+    settings_body += f'<section class="settings-section" id="settings-panel-{slug}"><h2>{label}</h2>'
+    for row_label in rows:
+        settings_body += field_row(row_label, SK_VALUE)
     settings_body += "</section>"
 settings_body += "</div></fieldset>\n"
-write("settings/index.html", page("Settings", settings_body))
+write("settings/index.html", page("Settings", settings_body, busy=True))
 
 
 # ---------- Disputes ----------
@@ -248,8 +233,8 @@ dispute_body = page_head(
 )
 dispute_body += f"""<section class="dispute-hero">
 <div>
-<h2>No reports yet.</h2>
-<p>A report stays with the content it names until a moderator decides. If the creator deletes that content, it closes with no decision.</p>
+<h2>Reviewed before anything is removed.</h2>
+<p>If the creator deletes the reported content, the report closes with no decision.</p>
 </div>
 {DISPUTE_ART}
 </section>
@@ -259,19 +244,19 @@ dispute_body += f"""<section class="dispute-hero">
 <div class="step"><strong>Decision</strong><span>Outcome and appeal are recorded.</span></div>
 </div>
 """
-dispute_body += """<div class="table" role="table" aria-label="Reports">
+dispute_body += f"""<div class="table" role="table" aria-label="Reports">
 <div class="table__head" role="row"><span role="columnheader">Type</span><span role="columnheader">Content</span><span role="columnheader">Reason</span><span role="columnheader">Status</span></div>
-<div class="table__empty" role="row">No reports.</div>
+{skeleton_table(4)}
 </div>
 """
-write("disputes/index.html", page("Reports and disputes", dispute_body, rail="/disputes"))
+write("disputes/index.html", page("Reports and disputes", dispute_body, rail="/disputes", busy=True))
 
 
 # ---------- Store ----------
 
 store_body = page_head("Marketplace", "Store", "Games, characters and items.")
-store_body += empty_panel("The catalogue is empty.", "Listings arrive with checkout.", "/exchange", "Browse the Exchange")
-write("store/index.html", page("Store", store_body, nav="store"))
+store_body += skeleton_cards(8)
+write("store/index.html", page("Store", store_body, nav="store", busy=True))
 
 
 # ---------- Search ----------
@@ -283,40 +268,40 @@ search_body += """<form class="page-search page-search--wide" role="search" acti
 <button class="button button--primary" type="submit">Search</button>
 </form>
 """
-search_body += empty_panel("No results.", "Search starts working when the catalogue does.", "/listings", "Browse Listings")
-write("search/index.html", page("Search", search_body))
+search_body += skeleton_cards(8)
+write("search/index.html", page("Search", search_body, busy=True))
 
 
 # ---------- Games ----------
 
 games_body = page_head("Creator", "Your games", "Projects open in Creator.")
-games_body += empty_panel("No projects.", "Start one in Creator.", "/design", "Open Creator")
-write("games/index.html", page("Your games", games_body, rail="/games", nav="design"))
+games_body += skeleton_cards(6)
+write("games/index.html", page("Your games", games_body, rail="/games", nav="design", busy=True))
 
 
 # ---------- Connections ----------
 
 connections_body = page_head("People", "Connections", "Following and followers, once the account service answers.")
-connections_body += skeleton_cards(6)
+connections_body += skeleton_people(6)
 write("connections/index.html", page("Connections", connections_body, rail="/connections", busy=True))
 
 
 # ---------- Fandoms ----------
 
 fandoms_body = page_head("Discovery", "Fandoms", "Communities you follow.")
-fandoms_body += empty_panel("Nothing followed.", "Follow a fandom from a listing.", "/listings", "Browse Listings")
-write("fandoms/index.html", page("Fandoms", fandoms_body, rail="/fandoms"))
+fandoms_body += skeleton_cards(8)
+write("fandoms/index.html", page("Fandoms", fandoms_body, rail="/fandoms", busy=True))
 
 
 # ---------- Transactions ----------
 
 transactions_body = page_head("Wallet", "Transactions", "Balance and history.")
-transactions_body += """<div class="table" role="table" aria-label="Transactions">
+transactions_body += f"""<div class="table" role="table" aria-label="Transactions">
 <div class="table__head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span><span role="columnheader">Amount</span><span role="columnheader">Status</span></div>
-<div class="table__empty" role="row">No transactions.</div>
+{skeleton_table(4)}
 </div>
 """
-write("transactions/index.html", page("Transactions", transactions_body))
+write("transactions/index.html", page("Transactions", transactions_body, busy=True))
 
 
 # ---------- About ----------
@@ -349,8 +334,8 @@ write("about/index.html", page("About Decay", about_body))
 # ---------- News ----------
 
 news_body = page_head("Updates", "News", "Product notes.")
-news_body += empty_panel("No posts.", "Nothing is scheduled.", "/about", "Read About Decay")
-write("news/index.html", page("News", news_body))
+news_body += skeleton_feed(3)
+write("news/index.html", page("News", news_body, busy=True))
 
 
 # ---------- Help ----------
@@ -414,13 +399,14 @@ game_body += """<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/listin
 <div class="detail-grid">
 <div>
 <div class="game-card__art detail-cover" aria-hidden="true"></div>
-<span class="sk-line sk-line--name" aria-hidden="true"></span>
+<span class="sk-line sk-line--title" aria-hidden="true"></span>
 <span class="sk-line sk-line--meta" aria-hidden="true"></span>
 </div>
 <aside class="detail-panel">
 <p class="detail-status">Loading</p>
 <button class="button button--primary" type="button" disabled>Play</button>
-<p class="field-value">Not loaded.</p>
+<span class="sk-line sk-line--name" aria-hidden="true"></span>
+<span class="sk-line sk-line--meta" aria-hidden="true"></span>
 <a class="button" href="/listings">Back to Listings</a>
 </aside>
 </div>
@@ -431,7 +417,12 @@ write("games/1/untitled-experience/index.html", page("Loading experience", game_
 # ---------- 404 ----------
 
 not_found = page_head("Error 404", "Page not found")
-not_found += empty_panel("Nothing here.", "Go back to Home, or browse the listings that exist.", "/home", "Back to Home")
+not_found += """<section class="empty-panel">
+<h2>Nothing here.</h2>
+<p>Go back to Home, or browse the listings that exist.</p>
+<a class="button" href="/home">Back to Home</a>
+</section>
+"""
 write("404.html", page("Page not found", not_found))
 
 
@@ -459,6 +450,11 @@ def rail_item(label: str, target: str, icon_href: str, current: bool = False) ->
         f'<li><a class="rail__link" href="{target}"{mark}>{rail_icon(icon_href)}'
         f'<span class="rail__link-label">{label}</span></a></li>'
     )
+
+
+def creator_rows(count: int) -> str:
+    row = """<div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div>"""
+    return '<div class="creator-rows" aria-hidden="true">' + row * count + "</div>"
 
 
 gear_rail_icon = GEAR_SVG.replace("icon-button__icon", "rail__link-icon", 1)
@@ -508,7 +504,7 @@ creator_rail = f"""<aside class="rail creator-rail" aria-label="Creator navigati
 </details>
 </aside>"""
 
-creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__inner">
+creator_main = f"""<main id="main" class="main" tabindex="-1" aria-busy="true"><div class="main__inner">
 <div class="creator-head" id="creator-home">
 <p class="page-kicker">Workspace</p>
 <h1 class="page-title">Creator home</h1>
@@ -533,33 +529,33 @@ creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__i
 </div>
 </section>
 <section class="creator-section" id="creator-projects">
-<div class="creator-section__head"><h2>Projects</h2><span class="creator-section__meta">0 projects</span></div>
-<div class="creator-empty">No projects yet.</div>
+<div class="creator-section__head"><h2>Projects</h2></div>
+{skeleton_cards(3)}
 </section>
 <section class="creator-section" id="creator-assets">
-<div class="creator-section__head"><h2>Assets</h2><span class="creator-section__meta">0 assets</span></div>
-<div class="creator-empty">No assets yet.</div>
+<div class="creator-section__head"><h2>Assets</h2></div>
+{creator_rows(3)}
 </section>
 <section class="creator-section" id="creator-publish">
-<div class="creator-section__head"><h2>Publishing</h2><span class="creator-section__meta">Idle</span></div>
-<div class="creator-empty">Nothing to publish.</div>
+<div class="creator-section__head"><h2>Publishing</h2></div>
+{creator_rows(1)}
 </section>
 <section class="creator-section" id="creator-insights">
-<div class="creator-section__head"><h2>Insights</h2><span class="creator-section__meta">No data</span></div>
-<div class="creator-empty">No data until a build is live. <a href="/games">Your games</a></div>
+<div class="creator-section__head"><h2>Insights</h2></div>
+<div class="creator-chart" aria-hidden="true"><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span></div>
 </section>
 <section class="creator-section" id="creator-team">
 <div class="creator-section__head"><h2>Team</h2></div>
-<div class="creator-empty">No collaborators yet.</div>
+{creator_rows(3)}
 </section>
 <section class="creator-section" id="creator-settings">
-<div class="creator-section__head"><h2>Workspace settings</h2><span class="creator-section__meta">Not configured</span></div>
-<div class="creator-empty">Not configured. <a href="/settings">Account settings</a></div>
+<div class="creator-section__head"><h2>Workspace settings</h2></div>
+{creator_rows(1)}
 </section>
 </div>
 <aside class="creator-updates">
 <h2>Updates</h2>
-<div class="creator-update"><p>No updates yet.</p></div>
+<div class="creator-updates__list" aria-hidden="true"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div>
 <h2>Learn</h2>
 <div class="creator-learn">
 <a class="creator-learn__link" href="/help">How it works</a>
