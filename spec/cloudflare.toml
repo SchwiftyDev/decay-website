@@ -1,0 +1,19 @@
+# Cloudflare zero-spend policy for the Decay website.
+# This is deliberately stricter than the published free allowance. The guard
+# refuses a deploy when the local site or the account crosses these numbers.
+
+[pages]
+max_files = 20_000
+max_total_bytes = 52_428_800
+max_file_bytes = 26_214_400
+
+[free_tier]
+r2_storage_bytes = 10_000_000_000
+r2_class_a_operations = 1_000_000
+r2_class_b_operations = 10_000_000
+
+[zero_spend]
+r2_buckets = ["decay-public", "decay-private", "decay-backups"]
+r2_max_objects = 0
+r2_max_bytes = 0
+max_fixed_subscription_usd = 0

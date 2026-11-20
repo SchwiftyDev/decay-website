@@ -1,0 +1,118 @@
+# Field inventory (W23). Every column in migrations must appear here with a
+# purpose, a retention period and a deletion path. `xtask` compares this file
+# against the SQL migrations and fails on gaps.
+
+version = 1
+
+[[table]]
+name = "web_session"
+retention = "expires_at + 30 days"
+deletion = "Delete by expires_at; hard delete in the retention worker."
+[[table.column]]
+name = "session_hash"
+purpose = "Look up an opaque session token without storing the token."
+[[table.column]]
+name = "subject_pseudonym"
+purpose = "Bind the session to a pseudonym, never to a public account record."
+[[table.column]]
+name = "auth_level"
+purpose = "Express whether recent authentication is required."
+[[table.column]]
+name = "amr"
+purpose = "Record which authentication methods were used."
+[[table.column]]
+name = "issued_at"
+purpose = "Session age and revocation policy."
+[[table.column]]
+name = "expires_at"
+purpose = "Bounded session lifetime."
+[[table.column]]
+name = "revoked_at"
+purpose = "Immediate revocation state."
+
+[[table]]
+name = "outbox"
+retention = "30 days after completion"
+deletion = "Partition drop or delete completed rows after the window."
+[[table.column]]
+name = "id"
+purpose = "Stable message identity for idempotent consumers."
+[[table.column]]
+name = "topic"
+purpose = "Route a message to one consumer family."
+[[table.column]]
+name = "idempotency_key"
+purpose = "Deduplicate producer retries."
+[[table.column]]
+name = "payload"
+purpose = "Typed event body, never a password or token."
+[[table.column]]
+name = "created_at"
+purpose = "Ordering and retention."
+[[table.column]]
+name = "claimed_at"
+purpose = "Lease for exactly-once processing."
+[[table.column]]
+name = "completed_at"
+purpose = "Completion and retention."
+[[table.column]]
+name = "attempts"
+purpose = "Retry accounting."
+[[table.column]]
+name = "last_error"
+purpose = "Operational diagnosis without personal data."
+
+[[table]]
+name = "idempotency_key"
+retention = "24 hours after expiry"
+deletion = "Delete by expires_at."
+[[table.column]]
+name = "key"
+purpose = "Client-provided idempotency key for a money or state command."
+[[table.column]]
+name = "scope"
+purpose = "Separate key namespaces by command family."
+[[table.column]]
+name = "request_hash"
+purpose = "Detect reuse of a key with a different request."
+[[table.column]]
+name = "response_status"
+purpose = "Replay the original outcome without re-executing."
+[[table.column]]
+name = "response_body"
+purpose = "Replay the original typed body."
+[[table.column]]
+name = "created_at"
+purpose = "Audit and retention."
+[[table.column]]
+name = "expires_at"
+purpose = "Bounded replay window."
+
+[[table]]
+name = "audit_log"
+retention = "13 months, then external write-once anchor only"
+deletion = "Delete rows only after the external anchor confirms the chain."
+[[table.column]]
+name = "seq"
+purpose = "Monotonic order of the hash chain."
+[[table.column]]
+name = "at"
+purpose = "Event time."
+[[table.column]]
+name = "actor_pseudonym"
+purpose = "Who acted, using a pseudonym only."
+[[table.column]]
+name = "action"
+purpose = "What happened."
+[[table.column]]
+name = "subject"
+purpose = "What was acted on, without personal data."
+[[table.column]]
+name = "prev_hash"
+purpose = "Chain link."
+[[table.column]]
+name = "entry_hash"
+purpose = "Tamper detection."
+[[table.column]]
+name = "payload"
+purpose = "Non-sensitive event detail."

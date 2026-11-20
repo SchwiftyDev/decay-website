@@ -1,0 +1,2550 @@
+//! Compiled, context-aware HTML.
+//!
+//! Templates are Rust, so there is no runtime template parser and no raw sink
+//! in a template file. Maud escapes every interpolation by default. The shell
+//! emits one content-hashed, first-party script and no inline style or
+//! third-party URL.
+//!
+//! @requirements F-15, F-19
+
+mod icons;
+
+use maud::{DOCTYPE, Markup, html};
+
+use crate::assets::AssetUrls;
+use crate::i18n::{Direction, I18n, Locale};
+
+use self::icons::{IconName, icon};
+
+/// Document shell shared by every HTML response.
+#[allow(clippy::needless_pass_by_value)]
+#[must_use]
+pub fn layout(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    title_key: &str,
+    current_path: Option<&str>,
+    content: Markup,
+) -> Markup {
+    let site_name = i18n.t(locale, "site.name");
+    let page_title = i18n.t(locale, title_key);
+    let skip_label = i18n.t(locale, "skip.link");
+    let direction = locale.direction();
+    html! {
+        (DOCTYPE)
+        html lang=(locale.tag()) dir=(direction.as_str()) {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                meta name="color-scheme" content="dark";
+                meta name="referrer" content="no-referrer";
+                meta name="robots" content="noindex, nofollow";
+                title { (page_title) " \u{00b7} " (site_name) }
+                link rel="icon" href=(assets.favicon) type="image/svg+xml";
+                link rel="stylesheet" href=(assets.roboto_css);
+                link rel="stylesheet" href=(assets.builder_sans_css);
+                link rel="stylesheet" href=(assets.bio_fonts_css);
+                link rel="stylesheet" href=(assets.tokens_css);
+                link rel="stylesheet" href=(assets.site_css);
+                script src=(assets.carousel_js) defer="" {}
+            }
+            body {
+                a class="skip-link" href="#main" { (skip_label) }
+                (topbar(locale, i18n))
+                div class="workspace" {
+                    (rail(locale, i18n, current_path))
+                    main id="main" class="main" tabindex="-1" {
+                        div class="main__inner" {
+                            (content)
+                        }
+                    }
+                }
+                (mobile_footer(locale, i18n))
+            }
+        }
+    }
+}
+
+fn topbar(locale: Locale, i18n: &I18n) -> Markup {
+    let brand_label = i18n.t(locale, "nav.home");
+    let site_name = i18n.t(locale, "site.name");
+    let primary_label = i18n.t(locale, "nav.primary_label");
+    let listings = i18n.t(locale, "nav.listings");
+    let store = i18n.t(locale, "nav.store");
+    let design = i18n.t(locale, "nav.design");
+    let search_label = i18n.t(locale, "nav.search_label");
+    let search_placeholder = i18n.t(locale, "nav.search_placeholder");
+    let exchange = i18n.t(locale, "nav.exchange");
+    let balance_value = i18n.t(locale, "nav.balance_value");
+    let balance_amount = i18n.format(
+        locale,
+        "nav.balance_amount",
+        &[("balance", balance_value.as_ref())],
+    );
+    let buy_debucks = i18n.t(locale, "nav.buy_debucks");
+    let settings_label = i18n.t(locale, "nav.settings");
+    html! {
+        header class="topbar" {
+            div class="topbar__inner" {
+                div class="topbar__lead" {
+                    a class="brand" href="/home" aria-label=(brand_label) {
+                        span class="brand__name" { (site_name) }
+                    }
+                    nav class="primary" aria-label=(primary_label) {
+                        a class="primary__link" href="/listings" { (listings) }
+                        a class="primary__link" href="/store" { (store) }
+                        a class="primary__link" href="/design" { (design) }
+                    }
+                }
+                form class="search" role="search" action="/search" method="get" {
+                    label class="visually-hidden" for="site-search" { (search_label) }
+                    (icon(IconName::Search, "search__icon"))
+                    input
+                        class="search__input"
+                        id="site-search"
+                        type="search"
+                        name="q"
+                        placeholder=(search_placeholder)
+                        autocomplete="off"
+                        spellcheck="false";
+                }
+                div class="topbar__actions" {
+                    a class="topbar__link" href="/exchange" { (exchange) }
+                    div class="settings-menu" {
+                        button
+                            class="icon-button"
+                            type="button"
+                            popovertarget="settings-menu"
+                            aria-label=(settings_label) {
+                            (icon(IconName::Gear, "icon-button__icon"))
+                        }
+                        div id="settings-menu" class="settings-menu__panel" popover="" {
+                            a class="settings-menu__item" href="/transactions" {
+                                span class="settings-menu__amount" { (balance_amount) }
+                            }
+                            a class="settings-menu__item" href="/store" { (buy_debucks) }
+                            a class="settings-menu__item" href="/settings" { (settings_label) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn rail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
+    let label = i18n.t(locale, "rail.label");
+    let toggle_label = i18n.t(locale, "rail.browse_toggle");
+    html! {
+        aside class="rail" aria-label=(label) {
+            details class="rail__details" open="" {
+                summary class="rail__toggle" {
+                    span { (toggle_label) }
+                    (icon(IconName::CaretRight, "rail__toggle-icon"))
+                }
+                div class="rail__body" {
+                    nav class="rail__nav" aria-label=(label) {
+                        (rail_primary(locale, i18n, current_path))
+                        (rail_recent(locale, i18n))
+                        (rail_yours(locale, i18n, current_path))
+                        (rail_explore(locale, i18n, current_path))
+                        (rail_tail(locale, i18n, current_path))
+                    }
+                    footer class="rail__footer" {
+                        (legal_nav(locale, i18n))
+                        p class="rail__copyright" {
+                            (i18n.t(locale, "footer.copyright"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn rail_primary(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
+    html! {
+        ul class="rail__list" {
+            (rail_link(
+                &i18n.t(locale, "rail.home"),
+                "/home",
+                IconName::House,
+                current_path == Some("/home"),
+            ))
+            (rail_link(
+                &i18n.t(locale, "rail.profile"),
+                "/users/1/placeholder-username",
+                IconName::User,
+                current_path == Some("/users/1/placeholder-username"),
+            ))
+        }
+    }
+}
+
+fn rail_recent(locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        section class="rail__section" aria-labelledby="rail-recent-heading" {
+            h2 class="rail__heading rail__heading--action" id="rail-recent-heading" {
+                a class="rail__heading-link" href="/recent" {
+                    span { (i18n.t(locale, "rail.recent_heading")) }
+                    (icon(IconName::ArrowRight, "rail__heading-icon"))
+                }
+            }
+            div class="recent" {
+                span class="recent__art" aria-hidden="true" {
+                    (icon(IconName::GameController, "recent__icon"))
+                }
+                span class="recent__copy" {
+                    span class="recent__title" { (i18n.t(locale, "rail.recent_title")) }
+                    span class="recent__body" { (i18n.t(locale, "rail.recent_body")) }
+                }
+            }
+        }
+    }
+}
+
+fn rail_yours(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
+    html! {
+        section class="rail__section" aria-labelledby="rail-yours-heading" {
+            h2 class="rail__heading" id="rail-yours-heading" {
+                span { (i18n.t(locale, "rail.you_heading")) }
+            }
+            ul class="rail__list" {
+                (rail_link(
+                    &i18n.t(locale, "rail.your_character"),
+                    "/character",
+                    IconName::PaintBrush,
+                    current_path == Some("/character"),
+                ))
+                (rail_link(
+                    &i18n.t(locale, "rail.fandoms"),
+                    "/fandoms",
+                    IconName::UsersThree,
+                    current_path == Some("/fandoms"),
+                ))
+                (rail_link(
+                    &i18n.t(locale, "rail.connections"),
+                    "/connections",
+                    IconName::Users,
+                    current_path == Some("/connections"),
+                ))
+                (rail_link(
+                    &i18n.t(locale, "rail.your_games"),
+                    "/games",
+                    IconName::Code,
+                    current_path == Some("/games"),
+                ))
+            }
+        }
+    }
+}
+
+fn rail_explore(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
+    html! {
+        section class="rail__section" aria-labelledby="rail-explore-heading" {
+            h2 class="rail__heading" id="rail-explore-heading" {
+                span { (i18n.t(locale, "rail.explore_heading")) }
+            }
+            ul class="rail__list" {
+                (rail_link(
+                    &i18n.t(locale, "rail.popular"),
+                    "/discover/popular",
+                    IconName::TrendUp,
+                    current_path == Some("/discover/popular"),
+                ))
+                (rail_link(
+                    &i18n.t(locale, "rail.trending"),
+                    "/discover/trending",
+                    IconName::Fire,
+                    current_path == Some("/discover/trending"),
+                ))
+                (rail_link(
+                    &i18n.t(locale, "rail.promising"),
+                    "/discover/promising",
+                    IconName::ShootingStar,
+                    current_path == Some("/discover/promising"),
+                ))
+                (rail_link(
+                    &i18n.t(locale, "rail.recommended"),
+                    "/discover/recommended",
+                    IconName::Heart,
+                    current_path == Some("/discover/recommended"),
+                ))
+            }
+        }
+    }
+}
+
+fn rail_tail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
+    html! {
+        ul class="rail__list rail__list--tail" {
+            (rail_link(
+                &i18n.t(locale, "rail.disputes"),
+                "/disputes",
+                IconName::Scales,
+                current_path == Some("/disputes"),
+            ))
+        }
+    }
+}
+
+fn rail_link(label: &str, href: &str, icon_name: IconName, current: bool) -> Markup {
+    html! {
+        li {
+            a
+                class="rail__link"
+                href=(href)
+                aria-current=(if current { "page" } else { "false" })
+            {
+                (icon(icon_name, "rail__link-icon"))
+                span class="rail__link-label" { (label) }
+            }
+        }
+    }
+}
+
+fn legal_nav(locale: Locale, i18n: &I18n) -> Markup {
+    let label = i18n.t(locale, "rail.legal_label");
+    html! {
+        nav class="legal" aria-label=(label) {
+            ul class="legal__list" {
+                @for (key, href) in [
+                    ("footer.about", "/about"),
+                    ("footer.news", "/news"),
+                    ("footer.help", "/help"),
+                    ("footer.privacy", "/privacy"),
+                    ("footer.terms", "/terms"),
+                    ("footer.cookies", "/cookies"),
+                ] {
+                    li {
+                        a href=(href) { (i18n.t(locale, key)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn mobile_footer(locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        footer class="mobile-footer" {
+            div class="mobile-footer__inner" {
+                (legal_nav(locale, i18n))
+                p class="mobile-footer__copy" {
+                    (i18n.t(locale, "footer.copyright"))
+                }
+            }
+        }
+    }
+}
+
+const HOME_FRIEND_LIMIT: usize = 14;
+const HOME_RECENT_LIMIT: usize = 8;
+const CHARACTER_SLOT_LIMIT: usize = 5;
+const CHARACTER_ITEM_LIMIT: usize = 50;
+const PROFILE_BIO_LIMIT: usize = 300;
+const PROFILE_BIO_FONTS: [(&str, &str); 8] = [
+    ("roboto", "Roboto"),
+    ("inter", "Inter"),
+    ("plex", "IBM Plex Sans"),
+    ("grotesk", "Space Grotesk"),
+    ("source-serif", "Source Serif 4"),
+    ("lora", "Lora"),
+    ("atkinson", "Atkinson Hyperlegible"),
+    ("mono", "JetBrains Mono"),
+];
+const PROFILE_COUNTRIES: &[&str] = &[
+    "Afghanistan",
+    "Albania",
+    "Algeria",
+    "Andorra",
+    "Angola",
+    "Antigua and Barbuda",
+    "Argentina",
+    "Armenia",
+    "Australia",
+    "Austria",
+    "Azerbaijan",
+    "Bahamas",
+    "Bahrain",
+    "Bangladesh",
+    "Barbados",
+    "Belarus",
+    "Belgium",
+    "Belize",
+    "Benin",
+    "Bhutan",
+    "Bolivia",
+    "Bosnia and Herzegovina",
+    "Botswana",
+    "Brazil",
+    "Brunei",
+    "Bulgaria",
+    "Burkina Faso",
+    "Burundi",
+    "Cabo Verde",
+    "Cambodia",
+    "Cameroon",
+    "Canada",
+    "Central African Republic",
+    "Chad",
+    "Chile",
+    "China",
+    "Colombia",
+    "Comoros",
+    "Costa Rica",
+    "Côte d'Ivoire",
+    "Croatia",
+    "Cuba",
+    "Cyprus",
+    "Czechia",
+    "Democratic Republic of the Congo",
+    "Denmark",
+    "Djibouti",
+    "Dominica",
+    "Dominican Republic",
+    "Ecuador",
+    "Egypt",
+    "El Salvador",
+    "Equatorial Guinea",
+    "Eritrea",
+    "Estonia",
+    "Eswatini",
+    "Ethiopia",
+    "Fiji",
+    "Finland",
+    "France",
+    "Gabon",
+    "Gambia",
+    "Georgia",
+    "Germany",
+    "Ghana",
+    "Greece",
+    "Grenada",
+    "Guatemala",
+    "Guinea",
+    "Guinea-Bissau",
+    "Guyana",
+    "Haiti",
+    "Honduras",
+    "Hungary",
+    "Iceland",
+    "India",
+    "Indonesia",
+    "Iran",
+    "Iraq",
+    "Ireland",
+    "Israel",
+    "Italy",
+    "Jamaica",
+    "Japan",
+    "Jordan",
+    "Kazakhstan",
+    "Kenya",
+    "Kiribati",
+    "Kuwait",
+    "Kyrgyzstan",
+    "Laos",
+    "Latvia",
+    "Lebanon",
+    "Lesotho",
+    "Liberia",
+    "Libya",
+    "Liechtenstein",
+    "Lithuania",
+    "Luxembourg",
+    "Madagascar",
+    "Malawi",
+    "Malaysia",
+    "Maldives",
+    "Mali",
+    "Malta",
+    "Marshall Islands",
+    "Mauritania",
+    "Mauritius",
+    "Mexico",
+    "Micronesia",
+    "Moldova",
+    "Monaco",
+    "Mongolia",
+    "Montenegro",
+    "Morocco",
+    "Mozambique",
+    "Myanmar",
+    "Namibia",
+    "Nauru",
+    "Nepal",
+    "Netherlands",
+    "New Zealand",
+    "Nicaragua",
+    "Niger",
+    "Nigeria",
+    "North Korea",
+    "North Macedonia",
+    "Norway",
+    "Oman",
+    "Pakistan",
+    "Palau",
+    "Palestine",
+    "Panama",
+    "Papua New Guinea",
+    "Paraguay",
+    "Peru",
+    "Philippines",
+    "Poland",
+    "Portugal",
+    "Qatar",
+    "Republic of the Congo",
+    "Romania",
+    "Russia",
+    "Rwanda",
+    "Saint Kitts and Nevis",
+    "Saint Lucia",
+    "Saint Vincent and the Grenadines",
+    "Samoa",
+    "San Marino",
+    "Sao Tome and Principe",
+    "Saudi Arabia",
+    "Senegal",
+    "Serbia",
+    "Seychelles",
+    "Sierra Leone",
+    "Singapore",
+    "Slovakia",
+    "Slovenia",
+    "Solomon Islands",
+    "Somalia",
+    "South Africa",
+    "South Korea",
+    "South Sudan",
+    "Spain",
+    "Sri Lanka",
+    "Sudan",
+    "Suriname",
+    "Sweden",
+    "Switzerland",
+    "Syria",
+    "Tajikistan",
+    "Tanzania",
+    "Thailand",
+    "Timor-Leste",
+    "Togo",
+    "Tonga",
+    "Trinidad and Tobago",
+    "Tunisia",
+    "Turkey",
+    "Turkmenistan",
+    "Tuvalu",
+    "Uganda",
+    "Ukraine",
+    "United Arab Emirates",
+    "United Kingdom",
+    "United States",
+    "Uruguay",
+    "Uzbekistan",
+    "Vanuatu",
+    "Vatican City",
+    "Venezuela",
+    "Vietnam",
+    "Yemen",
+    "Zambia",
+    "Zimbabwe",
+];
+const PROFILE_AGE_BANDS: &[&str] = &["13–15", "16–17", "18–20", "21+"];
+const EXCHANGE_FILTER_LIMIT: usize = 4;
+const EXCHANGE_ITEM_LIMIT: usize = 48;
+/// Seven per rail keeps all eight listing rails inside the 100 KiB page budget.
+const LISTINGS_CAROUSEL_LIMIT: usize = 7;
+
+/// Recommended is a finite, scroll-fed wall of 100 logical four-card rows.
+/// The first batch is server-rendered; later batches use the same markup from
+/// the fragment endpoint. The existing flex-basis breakpoints reflow the list
+/// into fewer columns on smaller screens without changing the 400-card cap.
+const HOME_RECOMMENDED_ROWS: usize = 100;
+const HOME_RECOMMENDED_PER_ROW: usize = 4;
+const HOME_RECOMMENDED_TOTAL: usize = HOME_RECOMMENDED_ROWS * HOME_RECOMMENDED_PER_ROW;
+pub(crate) const HOME_RECOMMENDED_BATCH: usize = 40;
+
+const HOME_TIERS: [&str; 5] = [
+    "home.recent.tier.legacy",
+    "home.recent.tier.light",
+    "home.recent.tier.standard",
+    "home.recent.tier.heavy",
+    "home.recent.tier.extreme",
+];
+
+const LISTING_SECTIONS: [(&str, &str, &str); 8] = [
+    (
+        "featured",
+        "listings.featured.heading",
+        "/discovery/featured",
+    ),
+    ("popular", "listings.popular.heading", "/discovery/popular"),
+    (
+        "trending",
+        "listings.trending.heading",
+        "/discovery/trending",
+    ),
+    (
+        "promising",
+        "listings.promising.heading",
+        "/discovery/promising",
+    ),
+    (
+        "play-with-friends",
+        "listings.play_with_friends.heading",
+        "/discovery/play-with-friends",
+    ),
+    (
+        "most-returned-to",
+        "listings.most_returned_to.heading",
+        "/discovery/most-returned-to",
+    ),
+    (
+        "most-earning",
+        "listings.most_earning.heading",
+        "/discovery/most-earning",
+    ),
+    (
+        "most-rated",
+        "listings.most_rated.heading",
+        "/discovery/most-rated",
+    ),
+];
+
+fn section_heading(id: &str, href: &str, label: &str) -> Markup {
+    html! {
+        h2 class="section-heading" id=(id) {
+            a class="section-heading__link" href=(href) {
+                span { (label) }
+                (icon(IconName::ArrowRight, "section-heading__icon"))
+            }
+        }
+    }
+}
+
+fn game_card_content(
+    title: &str,
+    creator: &str,
+    tier_label: &str,
+    tier: &str,
+    playing: &str,
+) -> Markup {
+    html! {
+        div class="game-card__art" aria-hidden="true" {}
+        div class="game-card__body" {
+            div class="game-card__heading" {
+                span class="game-card__title" { (title) }
+                span class="game-card__tier" {
+                    span class="visually-hidden" { (tier_label) }
+                    (tier)
+                }
+            }
+            div class="game-card__meta" {
+                span class="game-card__creator" { (creator) }
+                span class="game-card__players" {
+                    (icon(IconName::Users, "game-card__players-icon"))
+                    span class="visually-hidden" { (playing) }
+                    span class="game-card__players-count" aria-hidden="true" { "0" }
+                }
+            }
+        }
+    }
+}
+
+fn game_card(title: &str, creator: &str, tier_label: &str, tier: &str, playing: &str) -> Markup {
+    html! {
+        a class="game-card" href="/games/1/placeholder-game-name" draggable="false" {
+            (game_card_content(title, creator, tier_label, tier, playing))
+        }
+    }
+}
+
+fn listing_carousel(
+    section_index: usize,
+    slug: &str,
+    heading_key: &str,
+    href: &str,
+    locale: Locale,
+    i18n: &I18n,
+) -> Markup {
+    let heading = i18n.t(locale, heading_key);
+    let previous = i18n.t(locale, "listings.previous");
+    let next = i18n.t(locale, "listings.next");
+    let card_title = i18n.t(locale, "home.recent.title");
+    let card_creator = i18n.t(locale, "home.recent.creator");
+    let playing = i18n.format(locale, "home.recent.playing", &[("count", "0")]);
+    let tier_label = i18n.t(locale, "home.recent.tier_label");
+    let tiers = HOME_TIERS.map(|key| i18n.t(locale, key));
+    let heading_id = format!("{slug}-heading");
+    let rail_id = format!("{slug}-rail");
+    html! {
+        section class="carousel" data-carousel="" aria-labelledby=(&heading_id) {
+            div class="section-header" {
+                (section_heading(&heading_id, href, &heading))
+                div class="carousel__controls" {
+                    button
+                        class="carousel__arrow"
+                        type="button"
+                        data-carousel-previous=""
+                        aria-label=(&previous)
+                        aria-controls=(&rail_id)
+                        disabled="" {
+                        (icon(IconName::ArrowLeft, "carousel__arrow-icon"))
+                    }
+                    button
+                        class="carousel__arrow"
+                        type="button"
+                        data-carousel-next=""
+                        aria-label=(&next)
+                        aria-controls=(&rail_id)
+                        disabled="" {
+                        (icon(IconName::ArrowRight, "carousel__arrow-icon"))
+                    }
+                }
+            }
+            ul
+                class="carousel__rail"
+                id=(&rail_id)
+                data-carousel-rail=""
+                tabindex="0"
+                aria-labelledby=(&heading_id) {
+                @for index in 0..LISTINGS_CAROUSEL_LIMIT {
+                    li class="carousel__item" {
+                        (game_card(
+                            &card_title,
+                            &card_creator,
+                            &tier_label,
+                            &tiers[(index + section_index) % tiers.len()],
+                            &playing,
+                        ))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Render a bounded batch of Recommended placeholder cards.
+#[must_use]
+pub fn recommended_items(locale: Locale, i18n: &I18n, start: usize, count: usize) -> Markup {
+    let title = i18n.t(locale, "home.recent.title");
+    let creator = i18n.t(locale, "home.recent.creator");
+    let playing = i18n.format(locale, "home.recent.playing", &[("count", "0")]);
+    let tier_label = i18n.t(locale, "home.recent.tier_label");
+    let tiers = HOME_TIERS.map(|key| i18n.t(locale, key));
+    let start = start.min(HOME_RECOMMENDED_TOTAL);
+    let end = start.saturating_add(count).min(HOME_RECOMMENDED_TOTAL);
+    html! {
+        @for index in start..end {
+            li class="recommended__item" data-recommended-item="" {
+                a
+                    class="game-card"
+                    href="/games/1/placeholder-game-name"
+                    draggable="false" {
+                    (game_card_content(
+                        &title,
+                        &creator,
+                        &tier_label,
+                        &tiers[index % tiers.len()],
+                        &playing,
+                    ))
+                }
+            }
+        }
+    }
+}
+
+fn friends_section(locale: Locale, i18n: &I18n, friend_count: usize) -> Markup {
+    let heading = i18n.t(locale, "home.friends.heading");
+    let display_name = i18n.t(locale, "home.friends.display_name");
+    let requests = i18n.t(locale, "home.friends.requests");
+    let badge = i18n.t(locale, "home.friends.badge");
+    html! {
+        section class="friends" aria-labelledby="friends-heading" {
+            div class="section-header" {
+                (section_heading("friends-heading", "/friends", &heading))
+            }
+            ul class="friends__list" data-friends-list="" {
+                @for _ in 0..friend_count.min(HOME_FRIEND_LIMIT) {
+                    li class="friends__item" {
+                        a class="friend" href="/users/2/placeholder-username" {
+                            span class="friend__avatar" aria-hidden="true" {}
+                            span class="friend__name" { (&display_name) }
+                        }
+                    }
+                }
+                li class="friends__item" data-friends-request="" {
+                    a class="friend" href="/friends/requests" {
+                        span class="friend__avatar" aria-hidden="true" {
+                            (icon(IconName::UserPlus, "friend__avatar-icon"))
+                        }
+                        span class="friend__name" { (requests) }
+                        span class="friend__badge" {
+                            span class="visually-hidden" {
+                                (i18n.t(locale, "home.friends.badge_label"))
+                            }
+                            span aria-hidden="true" { (badge) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct RecommendedSection<'a> {
+    heading: &'a str,
+    heading_id: &'a str,
+    status_key: &'static str,
+    load_more_key: &'static str,
+    error_key: &'static str,
+    no_js_key: &'static str,
+}
+
+fn recommended_section(locale: Locale, i18n: &I18n, section: &RecommendedSection<'_>) -> Markup {
+    let status_template = i18n.t(locale, section.status_key);
+    let shown = HOME_RECOMMENDED_BATCH.to_string();
+    let total = HOME_RECOMMENDED_TOTAL.to_string();
+    let status = i18n.format(
+        locale,
+        section.status_key,
+        &[("shown", &shown), ("total", &total)],
+    );
+    let error = i18n.t(locale, section.error_key);
+    let load_more = i18n.t(locale, section.load_more_key);
+    let no_js = i18n.t(locale, section.no_js_key);
+    html! {
+        section class="recommended" aria-labelledby=(section.heading_id) {
+            div class="section-header" {
+                h2 class="section-heading" id=(section.heading_id) {
+                    (section.heading)
+                }
+            }
+            ul
+                class="recommended__grid"
+                data-recommended-list=""
+                data-recommended-feed="/recommended-feed"
+                data-recommended-total=(HOME_RECOMMENDED_TOTAL)
+                data-recommended-batch=(HOME_RECOMMENDED_BATCH)
+                data-recommended-status-template=(status_template)
+                data-recommended-error=(error) {
+                (recommended_items(locale, i18n, 0, HOME_RECOMMENDED_BATCH))
+            }
+            p
+                class="visually-hidden"
+                data-recommended-status=""
+                role="status"
+                aria-live="polite"
+                aria-atomic="true" {
+                (status)
+            }
+            div class="recommended__sentinel" data-recommended-sentinel="" aria-hidden="true" {}
+            button
+                class="recommended__more"
+                type="button"
+                data-recommended-more=""
+                hidden="" {
+                (load_more)
+            }
+            noscript {
+                p class="recommended__note" { (no_js) }
+            }
+        }
+    }
+}
+
+fn home_carousel(prefix: &str, slug: &str, href: &str, locale: Locale, i18n: &I18n) -> Markup {
+    let heading_key = format!("{prefix}.heading");
+    let previous_key = format!("{prefix}.previous");
+    let next_key = format!("{prefix}.next");
+    let heading = i18n.t(locale, &heading_key);
+    let previous = i18n.t(locale, &previous_key);
+    let next = i18n.t(locale, &next_key);
+    let card_title = i18n.t(locale, "home.recent.title");
+    let card_creator = i18n.t(locale, "home.recent.creator");
+    let playing = i18n.format(locale, "home.recent.playing", &[("count", "0")]);
+    let tier_label = i18n.t(locale, "home.recent.tier_label");
+    let tiers = HOME_TIERS.map(|key| i18n.t(locale, key));
+    let heading_id = format!("{slug}-heading");
+    let rail_id = format!("{slug}-rail");
+    html! {
+        section class="carousel" data-carousel="" aria-labelledby=(&heading_id) {
+            div class="section-header" {
+                (section_heading(&heading_id, href, &heading))
+                div class="carousel__controls" {
+                    button
+                        class="carousel__arrow"
+                        type="button"
+                        data-carousel-previous=""
+                        aria-label=(&previous)
+                        aria-controls=(&rail_id)
+                        disabled="" {
+                        (icon(IconName::ArrowLeft, "carousel__arrow-icon"))
+                    }
+                    button
+                        class="carousel__arrow"
+                        type="button"
+                        data-carousel-next=""
+                        aria-label=(&next)
+                        aria-controls=(&rail_id)
+                        disabled="" {
+                        (icon(IconName::ArrowRight, "carousel__arrow-icon"))
+                    }
+                }
+            }
+            ul
+                class="carousel__rail"
+                id=(&rail_id)
+                data-carousel-rail=""
+                tabindex="0"
+                aria-labelledby=(&heading_id) {
+                @for index in 0..HOME_RECENT_LIMIT {
+                    li class="carousel__item" {
+                        (game_card(
+                            &card_title,
+                            &card_creator,
+                            &tier_label,
+                            &tiers[index % tiers.len()],
+                            &playing,
+                        ))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Shell home.
+#[must_use]
+pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
+    let recommended_heading = i18n.t(locale, "home.recommended.heading");
+    let content = html! {
+        h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
+        div class="home-sections" {
+            (home_carousel(
+                "home.favourites",
+                "favourites",
+                "/discover/favourites",
+                locale,
+                i18n,
+            ))
+            (friends_section(locale, i18n, HOME_FRIEND_LIMIT))
+            (home_carousel("home.recent", "recent", "/recent", locale, i18n))
+            (recommended_section(
+                locale,
+                i18n,
+                &RecommendedSection {
+                    heading: &recommended_heading,
+                    heading_id: "recommended-heading",
+                    status_key: "home.recommended.status",
+                    load_more_key: "home.recommended.load_more",
+                    error_key: "home.recommended.error",
+                    no_js_key: "home.recommended.no_js",
+                },
+            ))
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "shell.home.title",
+        Some("/home"),
+        content,
+    )
+}
+
+/// Listing rails, built from the same recent-game carousel as the home page.
+#[must_use]
+pub fn listings_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
+    let content = html! {
+        h1 class="visually-hidden" { (i18n.t(locale, "shell.listings.heading")) }
+        div class="home-sections" {
+            @for (index, (slug, heading_key, href)) in LISTING_SECTIONS.iter().enumerate() {
+                (listing_carousel(index, slug, heading_key, href, locale, i18n))
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "shell.listings.title",
+        Some("/listings"),
+        content,
+    )
+}
+
+/// A standalone 400-card Recommended wall with a non-clickable title.
+#[must_use]
+pub fn recommended_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    title_key: &str,
+    heading_id: &str,
+    path: &str,
+) -> Markup {
+    let title = i18n.t(locale, title_key);
+    let content = html! {
+        h1 class="visually-hidden" { (&title) }
+        div class="home-sections" {
+            (recommended_section(
+                locale,
+                i18n,
+                &RecommendedSection {
+                    heading: &title,
+                    heading_id,
+                    status_key: "discover.status",
+                    load_more_key: "discover.load_more",
+                    error_key: "discover.error",
+                    no_js_key: "discover.no_js",
+                },
+            ))
+        }
+    };
+    layout(locale, i18n, assets, title_key, Some(path), content)
+}
+
+/// The selected character catalog tab.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CharacterTab {
+    /// Hair options.
+    Hair,
+    /// Shirt options.
+    Shirts,
+    /// Pants options.
+    Pants,
+    /// Body options.
+    Body,
+    /// Animation options.
+    Animations,
+}
+
+impl CharacterTab {
+    /// Every tab, in display order.
+    pub const ALL: [Self; 5] = [
+        Self::Hair,
+        Self::Shirts,
+        Self::Pants,
+        Self::Body,
+        Self::Animations,
+    ];
+
+    /// Parse the optional `tab` query value, defaulting to Hair.
+    #[must_use]
+    pub fn from_query(value: Option<&str>) -> Self {
+        match value {
+            Some("shirts") => Self::Shirts,
+            Some("pants") => Self::Pants,
+            Some("body") => Self::Body,
+            Some("animations") => Self::Animations,
+            _ => Self::Hair,
+        }
+    }
+
+    const fn slug(self) -> &'static str {
+        match self {
+            Self::Hair => "hair",
+            Self::Shirts => "shirts",
+            Self::Pants => "pants",
+            Self::Body => "body",
+            Self::Animations => "animations",
+        }
+    }
+
+    const fn label_key(self) -> &'static str {
+        match self {
+            Self::Hair => "character.tab.hair",
+            Self::Shirts => "character.tab.shirts",
+            Self::Pants => "character.tab.pants",
+            Self::Body => "character.tab.body",
+            Self::Animations => "character.tab.animations",
+        }
+    }
+}
+
+/// The character customization shell.
+#[must_use]
+pub fn character_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    tab: CharacterTab,
+) -> Markup {
+    let heading = i18n.t(locale, "shell.character.heading");
+    let slots_label = i18n.t(locale, "character.slots_label");
+    let preview_label = i18n.t(locale, "character.preview_label");
+    let catalog_label = i18n.t(locale, "character.catalog_label");
+    let tabs_label = i18n.t(locale, "character.tabs_label");
+    let items_label = i18n.t(locale, "character.items_label");
+    let item_label = i18n.t(locale, "catalog.item_label");
+    let content = html! {
+        h1 class="visually-hidden" { (&heading) }
+        div class="character" {
+            aside class="character__slots" aria-label=(&slots_label) {
+                ul class="character__slot-list" {
+                    @for index in 0..CHARACTER_SLOT_LIMIT {
+                        li class="character__slot" {
+                            button
+                                class="character__slot-select"
+                                type="button"
+                                aria-label=(i18n.format(
+                                    locale,
+                                    "character.slot_select",
+                                    &[("index", &(index + 1).to_string())],
+                                )) {
+                                span class="character__slot-art" aria-hidden="true" {}
+                            }
+                            button
+                                class="character__slot-remove"
+                                type="button"
+                                aria-label=(i18n.format(
+                                    locale,
+                                    "character.slot_remove",
+                                    &[("index", &(index + 1).to_string())],
+                                )) {
+                                (icon(IconName::X, "character__slot-remove-icon"))
+                            }
+                        }
+                    }
+                }
+            }
+            section class="character__preview" aria-label=(&preview_label) {
+                div class="character__stage" aria-hidden="true" {}
+            }
+            section class="character__catalog" aria-label=(&catalog_label) {
+                nav class="character__tabs" aria-label=(&tabs_label) {
+                    @for item in CharacterTab::ALL {
+                        a
+                            class="character__tab"
+                            href=(format!("?tab={}", item.slug()))
+                            aria-current=(if item == tab { "page" } else { "false" }) {
+                            (i18n.t(locale, item.label_key()))
+                        }
+                    }
+                }
+                div class="character__items" tabindex="0" aria-label=(&items_label) {
+                    @for _ in 0..CHARACTER_ITEM_LIMIT {
+                        div class="character__item" aria-hidden="true" {
+                            span class="character__item-art" {}
+                            span class="character__item-label" { (&item_label) }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "shell.character.title",
+        Some("/character"),
+        content,
+    )
+}
+
+/// The selected exchange category.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExchangeCategory {
+    /// Digital assets.
+    Assets,
+    /// Inventory items.
+    Items,
+    /// Character parts.
+    Character,
+    /// Studio plugins.
+    Plugins,
+    /// Games.
+    Games,
+    /// Work listings.
+    Jobs,
+}
+
+impl ExchangeCategory {
+    /// Every category, in display order.
+    pub const ALL: [Self; 6] = [
+        Self::Assets,
+        Self::Items,
+        Self::Character,
+        Self::Plugins,
+        Self::Games,
+        Self::Jobs,
+    ];
+
+    /// Parse the optional `category` query value, defaulting to Assets.
+    #[must_use]
+    pub fn from_query(value: Option<&str>) -> Self {
+        match value {
+            Some("items") => Self::Items,
+            Some("character") => Self::Character,
+            Some("plugins") => Self::Plugins,
+            Some("games") => Self::Games,
+            Some("jobs") => Self::Jobs,
+            _ => Self::Assets,
+        }
+    }
+
+    const fn slug(self) -> &'static str {
+        match self {
+            Self::Assets => "assets",
+            Self::Items => "items",
+            Self::Character => "character",
+            Self::Plugins => "plugins",
+            Self::Games => "games",
+            Self::Jobs => "jobs",
+        }
+    }
+
+    const fn label_key(self) -> &'static str {
+        match self {
+            Self::Assets => "exchange.category.assets",
+            Self::Items => "exchange.category.items",
+            Self::Character => "exchange.category.character",
+            Self::Plugins => "exchange.category.plugins",
+            Self::Games => "exchange.category.games",
+            Self::Jobs => "exchange.category.jobs",
+        }
+    }
+}
+
+fn exchange_filter(locale: Locale, i18n: &I18n, index: usize) -> Markup {
+    let label = i18n.t(locale, "exchange.filter");
+    let placeholder = i18n.t(locale, "exchange.filter_placeholder");
+    let menu_id = format!("exchange-filter-menu-{index}");
+    html! {
+        div class="exchange-filter" {
+            button
+                class="exchange-filter__summary"
+                type="button"
+                popovertarget=(&menu_id)
+                aria-controls=(&menu_id) {
+                span class="exchange-filter__label" { (&label) }
+                (icon(IconName::CaretDown, "exchange-filter__icon"))
+            }
+            div
+                class="exchange-filter__menu"
+                id=(&menu_id)
+                popover=""
+                role="group"
+                aria-label=(&label) {
+                span class="exchange-filter__item" aria-disabled="true" { (&placeholder) }
+            }
+        }
+    }
+}
+
+/// The exchange loading shell.
+#[must_use]
+pub fn exchange_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    category: ExchangeCategory,
+) -> Markup {
+    let heading = i18n.t(locale, "shell.exchange.heading");
+    let categories_label = i18n.t(locale, "exchange.categories_label");
+    let items_label = i18n.t(locale, "exchange.items_label");
+    let item_label = i18n.t(locale, "catalog.item_label");
+    let search_label = i18n.t(locale, "exchange.search_label");
+    let search_placeholder = i18n.t(locale, "nav.search_placeholder");
+    let content = html! {
+        h1 class="visually-hidden" { (&heading) }
+        div class="exchange" {
+            aside class="exchange__sidebar" aria-label=(&categories_label) {
+                nav aria-label=(&categories_label) {
+                    ul class="exchange__categories" {
+                        @for item in ExchangeCategory::ALL {
+                            li class="exchange__category-item" {
+                                a
+                                    class="exchange__category"
+                                    href=(format!("?category={}", item.slug()))
+                                    aria-current=(if item == category { "page" } else { "false" }) {
+                                    (i18n.t(locale, item.label_key()))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            section class="exchange__main" aria-labelledby="exchange-title" {
+                div class="exchange__toolbar" {
+                    h2 class="exchange__title" id="exchange-title" {
+                        (i18n.t(locale, category.label_key()))
+                    }
+                    @for index in 0..EXCHANGE_FILTER_LIMIT {
+                        (exchange_filter(locale, i18n, index))
+                    }
+                    form class="search exchange__search" role="search" action="/exchange" method="get" {
+                        label class="visually-hidden" for="exchange-search" { (&search_label) }
+                        (icon(IconName::Search, "search__icon"))
+                        input
+                            class="search__input"
+                            id="exchange-search"
+                            type="search"
+                            name="q"
+                            placeholder=(&search_placeholder)
+                            autocomplete="off"
+                            spellcheck="false";
+                        input type="hidden" name="category" value=(category.slug());
+                    }
+                    @for index in EXCHANGE_FILTER_LIMIT..EXCHANGE_FILTER_LIMIT * 2 {
+                        (exchange_filter(locale, i18n, index))
+                    }
+                }
+                div class="exchange__items" tabindex="0" aria-label=(&items_label) {
+                    @for _ in 0..EXCHANGE_ITEM_LIMIT {
+                        div class="exchange__item" aria-hidden="true" {
+                            span class="exchange__item-art" {}
+                            span class="exchange__item-label" { (&item_label) }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "shell.exchange.title",
+        Some("/exchange"),
+        content,
+    )
+}
+
+/// Placeholder handle shown in profile content until accounts are wired.
+pub const PLACEHOLDER_USERNAME: &str = "placeholder-username";
+
+/// The selected profile tab.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProfileTab {
+    /// The default profile overview.
+    About,
+    /// The profile's design tab.
+    Design,
+}
+
+impl ProfileTab {
+    /// Parse the optional `tab` query value, defaulting to About.
+    #[must_use]
+    pub fn from_query(value: Option<&str>) -> Self {
+        if value == Some("design") {
+            Self::Design
+        } else {
+            Self::About
+        }
+    }
+}
+
+fn profile_flag(label: &str) -> Markup {
+    html! {
+        span class="profile__flag" role="img" aria-label=(label) {
+            svg
+                class="profile__flag-icon"
+                viewBox="0 0 20 14"
+                aria-hidden="true"
+                focusable="false" {
+                rect width="20" height="14" fill="#ffffff" {}
+                @for stripe in 0..7 {
+                    rect
+                        x="0"
+                        y=(stripe * 2)
+                        width="20"
+                        height="1"
+                        fill="#b42318" {}
+                }
+                rect width="8" height="7" fill="#3c3b6e" {}
+                @for row in 0..3 {
+                    @for column in 0..3 {
+                        circle
+                            cx=(1.5 + f64::from(column) * 2.5)
+                            cy=(1.5 + f64::from(row) * 2.0)
+                            r="0.45"
+                            fill="#ffffff" {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn profile_actions(
+    is_self: bool,
+    friend: &str,
+    edit: &str,
+    confirm: &str,
+    actions_label: &str,
+    follow: &str,
+    message: &str,
+) -> Markup {
+    if is_self {
+        return html! {
+            div class="profile__actions" {
+                button
+                    class="profile__primary-action"
+                    type="button"
+                    data-profile-edit
+                    data-edit-label=(edit)
+                    data-confirm-label=(confirm)
+                    aria-controls="profile-bio-editor" {
+                    (edit)
+                }
+            }
+        };
+    }
+    html! {
+        div class="profile__actions" {
+            button class="profile__primary-action" type="button" {
+                (friend)
+            }
+            button
+                class="profile__menu-toggle"
+                type="button"
+                popovertarget="profile-actions"
+                aria-label=(actions_label) {
+                (icon(IconName::CaretRight, "profile__menu-icon"))
+            }
+            div class="profile__menu-panel" id="profile-actions" popover="" {
+                button
+                    class="profile__menu-item"
+                    type="button"
+                    data-profile-action="follow" {
+                    (follow)
+                }
+                button
+                    class="profile__menu-item"
+                    type="button"
+                    data-profile-action="message" {
+                    (message)
+                }
+            }
+        }
+    }
+}
+
+fn profile_stats(mutual_friends: &str, mutual_followers: &str, followers: &str) -> Markup {
+    html! {
+        ul class="profile__stats" {
+            li {
+                button
+                    class="profile__stat"
+                    type="button"
+                    data-profile-stat="mutual-friends" {
+                    (mutual_friends)
+                }
+            }
+            li {
+                button
+                    class="profile__stat"
+                    type="button"
+                    data-profile-stat="mutual-followers" {
+                    (mutual_followers)
+                }
+            }
+            li {
+                button
+                    class="profile__stat"
+                    type="button"
+                    data-profile-stat="followers" {
+                    (followers)
+                }
+            }
+        }
+    }
+}
+
+fn profile_tabs(tabs_label: &str, about: &str, design: &str, tab: ProfileTab) -> Markup {
+    let about_active = tab == ProfileTab::About;
+    let design_active = tab == ProfileTab::Design;
+    let about_class = if about_active {
+        "profile__tab profile__tab--active"
+    } else {
+        "profile__tab"
+    };
+    let design_class = if design_active {
+        "profile__tab profile__tab--active"
+    } else {
+        "profile__tab"
+    };
+    html! {
+        nav class="profile__tabs" aria-label=(tabs_label) {
+            a
+                class=(about_class)
+                href="?tab=about"
+                aria-current=(if about_active { "page" } else { "false" }) {
+                (about)
+            }
+            a
+                class=(design_class)
+                href="?tab=design"
+                aria-current=(if design_active { "page" } else { "false" }) {
+                (design)
+            }
+        }
+    }
+}
+
+fn profile_bio_font_picker(locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        details class="profile__bio-font" data-bio-font-picker {
+            summary class="profile__bio-font-toggle" {
+                span class="visually-hidden" {
+                    (i18n.t(locale, "profile.bio_font"))
+                }
+                span
+                    class="profile__bio-font-value"
+                    data-bio-font-label
+                    data-bio-font="roboto" {
+                    "Roboto"
+                }
+                (icon(IconName::CaretDown, "profile__bio-font-caret"))
+            }
+            div class="profile__bio-font-menu" {
+                @for (key, name) in PROFILE_BIO_FONTS {
+                    button
+                        class="profile__bio-font-option"
+                        type="button"
+                        data-bio-font-key=(key)
+                        aria-pressed=(if key == "roboto" { "true" } else { "false" }) {
+                        span class=(format!("profile__bio-font-name profile__bio-font-name--{key}")) {
+                            (name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn profile_bio_controls(locale: Locale, i18n: &I18n) -> Markup {
+    let bio_limit = PROFILE_BIO_LIMIT.to_string();
+    let bio_count = i18n.format(
+        locale,
+        "profile.bio_count",
+        &[("count", "0"), ("max", &bio_limit)],
+    );
+    html! {
+        div
+            class="profile__bio-group"
+            role="group"
+            aria-label=(i18n.t(locale, "profile.bio_text_style")) {
+            @for (command, label, icon_name) in [
+                ("bold", "profile.bold", IconName::TextB),
+                ("italic", "profile.italic", IconName::TextItalic),
+                ("underline", "profile.underline", IconName::TextUnderline),
+                ("strikeThrough", "profile.strikethrough", IconName::TextStrikethrough),
+            ] {
+                button
+                    class="profile__bio-format"
+                    type="button"
+                    data-bio-command=(command)
+                    aria-label=(i18n.t(locale, label))
+                    aria-pressed="false" {
+                    (icon(icon_name, "profile__bio-format-icon"))
+                }
+            }
+        }
+        div
+            class="profile__bio-group"
+            role="group"
+            aria-label=(i18n.t(locale, "profile.bio_lists")) {
+            @for (command, label, icon_name) in [
+                ("insertUnorderedList", "profile.bulleted_list", IconName::ListBullets),
+                ("insertOrderedList", "profile.numbered_list", IconName::ListNumbers),
+            ] {
+                button
+                    class="profile__bio-format"
+                    type="button"
+                    data-bio-command=(command)
+                    aria-label=(i18n.t(locale, label))
+                    aria-pressed="false" {
+                    (icon(icon_name, "profile__bio-format-icon"))
+                }
+            }
+        }
+        div
+            class="profile__bio-group"
+            role="group"
+            aria-label=(i18n.t(locale, "profile.bio_alignment")) {
+            @for (value, label, icon_name) in [
+                ("left", "profile.align_left", IconName::TextAlignLeft),
+                ("center", "profile.align_center", IconName::TextAlignCenter),
+                ("right", "profile.align_right", IconName::TextAlignRight),
+            ] {
+                button
+                    class="profile__bio-format"
+                    type="button"
+                    data-bio-align=(value)
+                    aria-label=(i18n.t(locale, label))
+                    aria-pressed=(if value == "left" { "true" } else { "false" }) {
+                    (icon(icon_name, "profile__bio-format-icon"))
+                }
+            }
+        }
+        span
+            class="profile__bio-count"
+            data-bio-count
+            data-bio-count-template=(i18n.t(locale, "profile.bio_count")) {
+            (bio_count)
+        }
+    }
+}
+
+fn profile_bio(locale: Locale, i18n: &I18n) -> Markup {
+    let bio = i18n.t(locale, "profile.bio");
+    html! {
+        div class="profile__bio-editor" data-profile-bio {
+            div class="profile__bio-toolbar" data-bio-toolbar hidden {
+                (profile_bio_font_picker(locale, i18n))
+                (profile_bio_controls(locale, i18n))
+            }
+            section class="profile__bio" aria-label=(bio) {
+                div
+                    class="profile__bio-text"
+                    id="profile-bio-editor"
+                    data-bio-text
+                    data-bio-limit=(PROFILE_BIO_LIMIT)
+                    data-bio-empty=(i18n.t(locale, "profile.bio_empty"))
+                    data-bio-font="roboto"
+                    data-bio-align="left"
+                    data-placeholder=(i18n.t(locale, "profile.bio_empty"))
+                    contenteditable="false"
+                    aria-label=(bio)
+                    spellcheck="true" {}
+            }
+        }
+    }
+}
+
+fn profile_prompt_actions(locale: Locale, i18n: &I18n, prompt_id: &str) -> Markup {
+    html! {
+        div class="profile__prompt-actions" {
+            button
+                class="profile__prompt-button profile__prompt-button--ghost"
+                type="button"
+                popovertarget=(prompt_id)
+                popovertargetaction="hide" {
+                (i18n.t(locale, "profile.cancel"))
+            }
+            button
+                class="profile__prompt-button"
+                type="button"
+                popovertarget=(prompt_id)
+                popovertargetaction="hide" {
+                (i18n.t(locale, "profile.confirm"))
+            }
+        }
+    }
+}
+
+fn profile_select(
+    name: &str,
+    group: &str,
+    label: &str,
+    selected: &str,
+    options: &[&str],
+) -> Markup {
+    let value_id = format!("{name}-value");
+    let menu_id = format!("{name}-menu");
+    html! {
+        div class="exchange-filter profile__select" data-profile-select=(group) {
+            button
+                class="exchange-filter__summary"
+                type="button"
+                popovertarget=(&menu_id)
+                aria-controls=(&menu_id) {
+                span class="profile__select-label" { (label) }
+                span
+                    class="profile__select-value"
+                    id=(&value_id)
+                    data-profile-select-value {
+                    (selected)
+                }
+                (icon(IconName::CaretDown, "exchange-filter__icon"))
+            }
+            div
+                class="exchange-filter__menu"
+                id=(&menu_id)
+                popover=""
+                role="group"
+                aria-label=(label) {
+                @for option in options {
+                    label class="exchange-filter__item profile__select-option" {
+                        input
+                            class="visually-hidden"
+                            type="radio"
+                            name=(name)
+                            value=(option)
+                            checked[*option == selected];
+                        (option)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn profile_meta_prompt(locale: Locale, i18n: &I18n) -> Markup {
+    let country = i18n.t(locale, "profile.country");
+    let age_band = i18n.t(locale, "profile.age_band");
+    html! {
+        div
+            class="profile__prompt profile__prompt--options"
+            id="profile-meta-prompt"
+            popover=""
+            role="dialog"
+            aria-labelledby="profile-meta-prompt-title" {
+            h2 class="profile__prompt-title" id="profile-meta-prompt-title" {
+                (i18n.t(locale, "profile.meta_title"))
+            }
+            p class="profile__prompt-hint" {
+                (i18n.t(locale, "profile.meta_hint"))
+            }
+            div class="profile__prompt-fields" {
+                (profile_select(
+                    "profile-country",
+                    "country",
+                    &country,
+                    "United States",
+                    PROFILE_COUNTRIES,
+                ))
+                (profile_select(
+                    "profile-age-band",
+                    "age",
+                    &age_band,
+                    PROFILE_AGE_BANDS[2],
+                    PROFILE_AGE_BANDS,
+                ))
+            }
+            (profile_prompt_actions(locale, i18n, "profile-meta-prompt"))
+        }
+    }
+}
+
+fn profile_field_prompt(locale: Locale, i18n: &I18n, field: &str, value: &str) -> Markup {
+    let slug = field.replace('_', "-");
+    let prompt_id = format!("profile-{slug}-prompt");
+    let title_id = format!("profile-{slug}-prompt-title");
+    let input_id = format!("profile-{slug}-input");
+    let title_key = format!("profile.change_{field}");
+    let hint_key = format!("profile.{field}_hint");
+    html! {
+        div
+            class="profile__prompt"
+            id=(&prompt_id)
+            popover=""
+            role="dialog"
+            aria-labelledby=(&title_id) {
+            h2 class="profile__prompt-title" id=(&title_id) {
+                (i18n.t(locale, &title_key))
+            }
+            p class="profile__prompt-hint" {
+                (i18n.t(locale, &hint_key))
+            }
+            input
+                class="profile__prompt-input"
+                id=(&input_id)
+                type="text"
+                value=(value)
+                autocomplete="off"
+                spellcheck="false";
+            (profile_prompt_actions(locale, i18n, &prompt_id))
+        }
+    }
+}
+
+/// A placeholder user profile. Every user gets the same layout until account
+/// data is wired; the self profile swaps the friend actions for an edit button.
+#[must_use]
+pub fn profile_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    id: u64,
+    path_username: &str,
+    is_self: bool,
+    tab: ProfileTab,
+) -> Markup {
+    let display_name = i18n.t(locale, "profile.display_name");
+    let age = i18n.t(locale, "profile.age");
+    let mutual_friends = i18n.format(locale, "profile.mutual_friends", &[("count", "0")]);
+    let followers = i18n.format(locale, "profile.followers", &[("count", "0")]);
+    let mutual_followers = i18n.format(locale, "profile.mutual_followers", &[("count", "0")]);
+    let current_path = format!("/users/{id}/{path_username}");
+    let content = html! {
+        section class="profile" aria-labelledby="profile-name" {
+            div class="profile__header" {
+                div class="profile__banner" aria-hidden="true" {}
+                div class="profile__details" {
+                    div class="profile__identity" {
+                        div class="profile__avatar" aria-hidden="true" {}
+                        div class="profile__name-row" {
+                            div class="profile__field" {
+                                h1 class="profile__name" id="profile-name" { (display_name) }
+                                @if is_self {
+                                    button
+                                        class="profile__edit"
+                                        type="button"
+                                        popovertarget="profile-display-name-prompt"
+                                        aria-label=(i18n.t(locale, "profile.edit_display_name")) {
+                                        (icon(IconName::PencilSimple, "profile__edit-icon"))
+                                    }
+                                }
+                            }
+                        }
+                        div class="profile__handle-row" {
+                            div class="profile__field" {
+                                p class="profile__handle" { "@" (PLACEHOLDER_USERNAME) }
+                                @if is_self {
+                                    button
+                                        class="profile__edit"
+                                        type="button"
+                                        popovertarget="profile-username-prompt"
+                                        aria-label=(i18n.t(locale, "profile.edit_username")) {
+                                        (icon(IconName::PencilSimple, "profile__edit-icon"))
+                                    }
+                                }
+                            }
+                        }
+                        div class="profile__meta-row" {
+                            div class="profile__field" {
+                                p class="profile__meta" {
+                                    (profile_flag(&i18n.t(locale, "profile.flag_label")))
+                                    span class="profile__age" { (age) }
+                                }
+                                @if is_self {
+                                    button
+                                        class="profile__edit"
+                                        type="button"
+                                        popovertarget="profile-meta-prompt"
+                                        aria-label=(i18n.t(locale, "profile.edit_meta")) {
+                                        (icon(IconName::PencilSimple, "profile__edit-icon"))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    (profile_stats(&mutual_friends, &mutual_followers, &followers))
+                    (profile_actions(
+                        is_self,
+                        &i18n.t(locale, "profile.friend"),
+                        &i18n.t(locale, "profile.edit"),
+                        &i18n.t(locale, "profile.confirm"),
+                        &i18n.t(locale, "profile.actions_label"),
+                        &i18n.t(locale, "profile.follow"),
+                        &i18n.t(locale, "profile.message"),
+                    ))
+                }
+            }
+            (profile_bio(locale, i18n))
+            (profile_tabs(
+                &i18n.t(locale, "profile.tabs_label"),
+                &i18n.t(locale, "profile.about"),
+                &i18n.t(locale, "profile.design"),
+                tab,
+            ))
+            div class="profile__panel" {}
+            @if is_self {
+                (profile_field_prompt(locale, i18n, "display_name", &display_name))
+                (profile_field_prompt(locale, i18n, "username", PLACEHOLDER_USERNAME))
+                (profile_meta_prompt(locale, i18n))
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "profile.title",
+        Some(&current_path),
+        content,
+    )
+}
+
+/// Error page that keeps the same shell and accessibility guarantees.
+#[must_use]
+pub fn error_page(
+    status: u16,
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    current_path: Option<&str>,
+    title_key: &str,
+    body_key: &str,
+) -> Markup {
+    let content = html! {
+        p class="eyebrow" { (status) " " (i18n.t(locale, "error.generic.title")) }
+        h1 { (i18n.t(locale, title_key)) }
+        p class="lede" { (i18n.t(locale, body_key)) }
+        p class="error-code" { "HTTP " (status) }
+    };
+    layout(locale, i18n, assets, title_key, current_path, content)
+}
+
+/// Hidden CSRF field for a server-rendered form.
+#[must_use]
+pub fn csrf_field(token: &str) -> Markup {
+    html! {
+        input type="hidden" name="csrf_token" value=(token);
+    }
+}
+
+/// A trusted, compile-time fragment. There is intentionally no public wrapper
+/// around `PreEscaped`; only this module may use it.
+#[must_use]
+pub fn trusted_fragment(markup: Markup) -> Markup {
+    markup
+}
+
+/// Direction value for consumers that need it outside HTML.
+#[must_use]
+pub const fn direction_attribute(direction: Direction) -> &'static str {
+    direction.as_str()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::AssetStore;
+    use std::fs;
+
+    fn fixture() -> (tempfile::TempDir, AssetStore) {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("tokens.css"), ":root{}").unwrap();
+        fs::write(directory.path().join("site.css"), "body{margin:0}").unwrap();
+        fs::write(directory.path().join("favicon.svg"), "<svg></svg>").unwrap();
+        fs::write(directory.path().join("carousel.js"), "void 0;").unwrap();
+        let store = AssetStore::load(directory.path()).unwrap();
+        (directory, store)
+    }
+
+    fn assert_placeholder_destinations(page: &str) {
+        assert!(page.contains("class=\"rail__link\" href=\"/users/1/placeholder-username\""));
+        assert_eq!(
+            page.matches("class=\"friend\" href=\"/users/2/placeholder-username\"")
+                .count(),
+            HOME_FRIEND_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
+                .count(),
+            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
+        );
+    }
+
+    fn assert_settings_menu(page: &str) {
+        assert!(page.contains("<div class=\"settings-menu\""));
+        assert!(page.contains("popovertarget=\"settings-menu\""));
+        assert!(page.contains("id=\"settings-menu\""));
+        assert!(page.contains("popover"));
+        assert!(!page.contains("class=\"balance\""));
+        assert!(page.contains("0 Debucks"));
+        assert!(page.contains("Buy Debucks"));
+        assert!(page.contains("href=\"/transactions\""));
+        assert!(
+            page.find("class=\"settings-menu__item\" href=\"/transactions\"")
+                .unwrap()
+                < page
+                    .find("class=\"settings-menu__item\" href=\"/store\"")
+                    .unwrap()
+        );
+        assert!(
+            page.find("class=\"settings-menu__item\" href=\"/store\"")
+                .unwrap()
+                < page
+                    .find("class=\"settings-menu__item\" href=\"/settings\"")
+                    .unwrap()
+        );
+    }
+
+    #[test]
+    fn f19_home_page_stays_within_budget() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = home_page(Locale::En, &i18n, &assets).into_string();
+        assert!(page.len() < 100_000);
+        assert!(page.starts_with("<!DOCTYPE html>"));
+        assert!(page.contains("lang=\"en\""));
+        assert!(page.contains("dir=\"ltr\""));
+        assert!(page.contains("<header class=\"topbar\""));
+        assert!(page.contains("<aside class=\"rail\""));
+        assert!(page.contains("<main id=\"main\""));
+        assert!(page.contains("<div class=\"main__inner\">"));
+        assert!(page.contains("aria-current=\"page\""));
+        assert!(page.contains("href=\"/listings\""));
+        assert!(page.contains("class=\"brand\" href=\"/home\""));
+        assert!(page.contains("class=\"rail__link\" href=\"/home\" aria-current=\"page\""));
+        assert_settings_menu(&page);
+        assert_placeholder_destinations(&page);
+        assert!(page.contains("href=\"/discover/trending\""));
+        assert!(page.contains("\u{00a9} 2026 Decay Corporation. All rights reserved."));
+        assert!(!page.contains("href=\"#\""));
+        assert!(page.contains("<script src=\"/assets/"));
+        assert!(page.contains("/carousel.js\""));
+        assert!(page.contains(" id=\"favourites-heading\""));
+        assert!(page.contains("class=\"section-heading__link\" href=\"/discover/favourites\""));
+        assert!(page.contains("Previous favourite games"));
+        assert!(
+            page.find("id=\"favourites-heading\"").unwrap()
+                < page.find("id=\"friends-heading\"").unwrap()
+        );
+        assert!(page.contains(" id=\"friends-heading\""));
+        assert!(page.contains("class=\"section-heading__link\" href=\"/friends\""));
+        assert!(page.contains("data-friends-list"));
+        assert!(page.contains("data-friends-request"));
+        assert!(page.contains("href=\"/friends/requests\""));
+        assert_eq!(page.matches("class=\"friend\"").count(), 15);
+        assert_eq!(page.matches("class=\"friend__name\"").count(), 15);
+        assert_eq!(page.matches(">Display Name<").count(), 14);
+        assert!(
+            page.find("id=\"friends-heading\"").unwrap()
+                < page.find("id=\"recent-heading\"").unwrap()
+        );
+        assert!(page.contains(" id=\"recent-heading\""));
+        assert!(page.contains("class=\"section-heading__link\" href=\"/recent\""));
+        assert!(
+            page.contains(
+                "<h2 class=\"section-heading\" id=\"recommended-heading\">Recommended</h2>"
+            )
+        );
+        assert!(page.contains("class=\"recommended__grid\""));
+        assert!(
+            page.find("id=\"recent-heading\"").unwrap()
+                < page.find("id=\"recommended-heading\"").unwrap()
+        );
+        assert!(page.contains("data-recommended-list"));
+        assert!(page.contains("data-recommended-feed=\"/recommended-feed\""));
+        assert!(page.contains("data-recommended-total=\"400\""));
+        assert!(page.contains("data-recommended-sentinel"));
+        assert!(!page.contains("recommended__tile"));
+        assert!(!page.contains("href=\"/recommended\""));
+        assert_eq!(
+            page.matches("recommended__item").count(),
+            HOME_RECOMMENDED_BATCH
+        );
+        assert_eq!(
+            page.matches("class=\"game-card\"").count(),
+            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
+        );
+        assert_eq!(
+            page.matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
+                .count(),
+            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
+        );
+        assert_eq!(
+            page.matches("class=\"game-card__heading\"").count(),
+            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
+        );
+        assert_eq!(
+            page.matches("class=\"game-card__tier\"").count(),
+            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
+        );
+        for tier in ["Legacy", "Light", "Standard", "Heavy", "Extreme"] {
+            assert!(page.contains(tier));
+        }
+        assert!(!page.contains("<script>"));
+        assert!(!page.contains("onclick="));
+        assert!(!page.contains("http://"));
+        assert!(!page.contains("https://"));
+        assert!(!page.contains("[nav."));
+        assert!(!page.contains("[rail."));
+        assert!(!page.contains("[footer."));
+    }
+
+    #[test]
+    fn f19_character_page_is_a_loading_editor_shell() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = character_page(Locale::En, &i18n, &assets, CharacterTab::Shirts).into_string();
+        assert!(page.len() < 100_000);
+        assert!(page.contains("lang=\"en\""));
+        assert!(page.contains("<h1 class=\"visually-hidden\">Your character</h1>"));
+        assert!(page.contains("class=\"rail__link\" href=\"/character\" aria-current=\"page\""));
+        assert_eq!(
+            page.matches("class=\"character__slot\"").count(),
+            CHARACTER_SLOT_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"character__slot-remove\"").count(),
+            CHARACTER_SLOT_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"character__slot-art\"").count(),
+            CHARACTER_SLOT_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"character__tab\"").count(),
+            CharacterTab::ALL.len()
+        );
+        assert!(page.contains("href=\"?tab=shirts\" aria-current=\"page\""));
+        assert_eq!(
+            page.matches("class=\"character__item\"").count(),
+            CHARACTER_ITEM_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"character__item-art\"").count(),
+            CHARACTER_ITEM_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"character__item-label\">Item name</span>")
+                .count(),
+            CHARACTER_ITEM_LIMIT
+        );
+        assert!(page.contains("class=\"character__stage\""));
+        assert!(!page.contains("href=\"#\""));
+        assert_eq!(
+            CharacterTab::from_query(Some("animations")),
+            CharacterTab::Animations
+        );
+        assert_eq!(
+            CharacterTab::from_query(Some("missing")),
+            CharacterTab::Hair
+        );
+    }
+
+    #[test]
+    fn f19_exchange_page_is_a_categorized_loading_shell() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = exchange_page(Locale::En, &i18n, &assets, ExchangeCategory::Items).into_string();
+        assert!(page.len() < 100_000);
+        assert!(page.contains("lang=\"en\""));
+        assert!(page.contains("<title>The Exchange \u{00b7} Decay</title>"));
+        assert!(page.contains("<h1 class=\"visually-hidden\">The Exchange</h1>"));
+        assert!(page.contains("<h2 class=\"exchange__title\" id=\"exchange-title\">Items</h2>"));
+        assert_eq!(
+            page.matches("class=\"exchange__category\"").count(),
+            ExchangeCategory::ALL.len()
+        );
+        assert!(page.contains("href=\"?category=items\" aria-current=\"page\""));
+        assert_eq!(
+            page.matches("class=\"exchange-filter\"").count(),
+            EXCHANGE_FILTER_LIMIT * 2
+        );
+        assert_eq!(
+            page.matches("class=\"exchange-filter__item\"").count(),
+            EXCHANGE_FILTER_LIMIT * 2
+        );
+        assert_eq!(
+            page.matches("id=\"exchange-filter-menu-").count(),
+            EXCHANGE_FILTER_LIMIT * 2
+        );
+        assert!(page.contains("popovertarget=\"exchange-filter-menu-0\""));
+        assert!(page.contains("id=\"exchange-filter-menu-7\""));
+        assert!(page.contains("class=\"search exchange__search\""));
+        assert!(page.contains("name=\"category\" value=\"items\""));
+        assert_eq!(
+            page.matches("class=\"exchange__item\"").count(),
+            EXCHANGE_ITEM_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"exchange__item-art\"").count(),
+            EXCHANGE_ITEM_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"exchange__item-label\">Item name</span>")
+                .count(),
+            EXCHANGE_ITEM_LIMIT
+        );
+        assert!(!page.contains("<select"));
+        assert!(!page.contains("href=\"#\""));
+        assert_eq!(
+            ExchangeCategory::from_query(Some("jobs")),
+            ExchangeCategory::Jobs
+        );
+        assert_eq!(
+            ExchangeCategory::from_query(Some("missing")),
+            ExchangeCategory::Assets
+        );
+    }
+
+    #[test]
+    fn f19_listings_page_stacks_eight_recent_carousels() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = listings_page(Locale::En, &i18n, &assets).into_string();
+
+        assert!(
+            page.len() < 100_000,
+            "listings page is {} bytes",
+            page.len()
+        );
+        assert!(page.contains("<title>Listings \u{00b7} Decay</title>"));
+        assert!(page.contains("<h1 class=\"visually-hidden\">Listings</h1>"));
+        assert!(page.contains("<div class=\"home-sections\">"));
+        assert_eq!(
+            page.matches("class=\"carousel\" data-carousel=\"\"")
+                .count(),
+            8
+        );
+        assert_eq!(page.matches("class=\"section-heading__link\"").count(), 8);
+        assert_eq!(page.matches("class=\"carousel__arrow\"").count(), 16);
+        assert_eq!(
+            page.matches("class=\"game-card\"").count(),
+            LISTING_SECTIONS.len() * LISTINGS_CAROUSEL_LIMIT
+        );
+        assert_eq!(
+            page.matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
+                .count(),
+            LISTING_SECTIONS.len() * LISTINGS_CAROUSEL_LIMIT
+        );
+        for (slug, _, href) in LISTING_SECTIONS {
+            assert!(page.contains(&format!("id=\"{slug}-heading\"")));
+            assert!(page.contains(&format!("id=\"{slug}-rail\"")));
+            assert!(page.contains(&format!("aria-labelledby=\"{slug}-heading\"")));
+            assert!(page.contains(&format!("aria-controls=\"{slug}-rail\"")));
+            assert!(page.contains(&format!("class=\"section-heading__link\" href=\"{href}\"")));
+        }
+        for heading in [
+            "Featured",
+            "Popular",
+            "Trending",
+            "Promising",
+            "Play with Friends",
+            "Most Returned To",
+            "Most Earning",
+            "Most Rated",
+        ] {
+            assert!(page.contains(heading));
+        }
+        assert!(!page.contains(" href=\"#\""));
+        assert!(!page.contains("<script>"));
+        assert!(!page.contains("onclick="));
+        assert!(!page.contains("http://"));
+        assert!(!page.contains("https://"));
+    }
+
+    #[test]
+    fn f19_discover_and_recent_pages_are_standalone_recommended_walls() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        for (title_key, heading_id, path, title) in [
+            (
+                "discover.popular.title",
+                "popular-heading",
+                "/discover/popular",
+                "Popular",
+            ),
+            (
+                "discover.trending.title",
+                "trending-heading",
+                "/discover/trending",
+                "Trending",
+            ),
+            (
+                "discover.promising.title",
+                "promising-heading",
+                "/discover/promising",
+                "Promising",
+            ),
+            (
+                "discover.recommended.title",
+                "discover-recommended-heading",
+                "/discover/recommended",
+                "Recommended",
+            ),
+            (
+                "home.favourites.heading",
+                "favourites-heading",
+                "/discover/favourites",
+                "Favourites",
+            ),
+            ("home.recent.heading", "recent-heading", "/recent", "Recent"),
+        ] {
+            let page = recommended_page(Locale::En, &i18n, &assets, title_key, heading_id, path)
+                .into_string();
+            assert!(page.len() < 100_000);
+            assert!(page.contains(&format!("<title>{title} \u{00b7} Decay</title>")));
+            assert!(page.contains(&format!(
+                "<h2 class=\"section-heading\" id=\"{heading_id}\">{title}</h2>"
+            )));
+            assert!(!page.contains("class=\"section-heading__link\""));
+            assert!(!page.contains("data-carousel"));
+            assert_eq!(page.matches("class=\"recommended__grid\"").count(), 1);
+            assert_eq!(
+                page.matches("data-recommended-item").count(),
+                HOME_RECOMMENDED_BATCH
+            );
+            assert_eq!(
+                page.matches("class=\"game-card\"").count(),
+                HOME_RECOMMENDED_BATCH
+            );
+            assert!(page.contains("data-recommended-feed=\"/recommended-feed\""));
+            assert!(page.contains("data-recommended-total=\"400\""));
+            assert!(page.contains("data-recommended-sentinel"));
+            assert!(
+                page.contains(&format!("href=\"{path}\" aria-current=\"page\""))
+                    || path == "/recent"
+                    || path == "/discover/favourites"
+            );
+        }
+    }
+
+    #[test]
+    fn f19_recommended_feed_batches_are_bounded() {
+        let i18n = I18n::builtin("en", false).unwrap();
+        let first = recommended_items(Locale::En, &i18n, 0, HOME_RECOMMENDED_BATCH).into_string();
+        assert_eq!(
+            first.matches("data-recommended-item").count(),
+            HOME_RECOMMENDED_BATCH
+        );
+        assert!(!first.contains("data-recommended-item=\"\" aria-hidden=\"true\""));
+        assert_eq!(
+            first
+                .matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
+                .count(),
+            HOME_RECOMMENDED_BATCH
+        );
+        assert!(first.contains(">Legacy<"));
+
+        let tail = recommended_items(Locale::En, &i18n, 380, HOME_RECOMMENDED_BATCH).into_string();
+        assert_eq!(tail.matches("data-recommended-item").count(), 20);
+        assert!(
+            recommended_items(Locale::En, &i18n, HOME_RECOMMENDED_TOTAL, 40)
+                .into_string()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn f19_friends_section_shows_only_requests_without_friends() {
+        let i18n = I18n::builtin("en", false).unwrap();
+        let markup = friends_section(Locale::En, &i18n, 0).into_string();
+        assert_eq!(markup.matches("class=\"friend\"").count(), 1);
+        assert_eq!(markup.matches("class=\"friend__name\"").count(), 1);
+        assert!(markup.contains("href=\"/friends/requests\""));
+        assert!(markup.contains(">Friend Requests<"));
+        assert!(!markup.contains("Display Name"));
+    }
+
+    #[test]
+    fn f19_friends_section_is_capped_at_fourteen() {
+        let i18n = I18n::builtin("en", false).unwrap();
+        let markup = friends_section(Locale::En, &i18n, usize::MAX).into_string();
+        assert_eq!(
+            markup.matches("class=\"friend\"").count(),
+            HOME_FRIEND_LIMIT + 1
+        );
+        assert_eq!(markup.matches(">Display Name<").count(), HOME_FRIEND_LIMIT);
+    }
+
+    fn profile_pages() -> (String, String) {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let own = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "placeholder-username",
+            true,
+            ProfileTab::About,
+        )
+        .into_string();
+        let other = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            2,
+            "placeholder-username",
+            false,
+            ProfileTab::About,
+        )
+        .into_string();
+        (own, other)
+    }
+
+    #[test]
+    fn profile_page_shares_the_shell() {
+        let (own, other) = profile_pages();
+        for page in [&own, &other] {
+            assert!(page.contains("class=\"profile\""));
+            assert!(page.contains("class=\"profile__banner\""));
+            assert!(page.contains("class=\"profile__name\" id=\"profile-name\">Display Name</h1>"));
+            assert!(page.contains("class=\"profile__handle\">@placeholder-username</p>"));
+            assert!(page.contains("aria-label=\"United States\""));
+            assert!(page.contains("class=\"profile__flag-icon\""));
+            assert!(!page.contains(">US<"));
+            assert!(page.contains(">18+<"));
+            assert!(page.contains("href=\"?tab=about\" aria-current=\"page\""));
+            assert!(page.contains("href=\"?tab=design\""));
+            assert!(page.contains("class=\"profile__stats\""));
+            assert_eq!(page.matches("class=\"profile__stat\"").count(), 3);
+            let mutual_friends = page.find(">0 Mutual Friends<").unwrap();
+            let mutual_followers = page.find(">0 Mutual Followers<").unwrap();
+            let followers = page.find(">0 Followers<").unwrap();
+            assert!(mutual_friends < mutual_followers && mutual_followers < followers);
+            assert!(page.contains("class=\"profile__bio\" aria-label=\"Bio\""));
+            assert!(page.find("profile__bio").unwrap() < page.find("profile__tabs").unwrap());
+            assert!(page.contains("data-bio-toolbar"));
+            assert!(page.contains("data-bio-text"));
+            assert!(page.contains("data-bio-command=\"bold\""));
+            assert!(page.contains("data-bio-command=\"italic\""));
+            assert!(page.contains("data-bio-command=\"underline\""));
+            assert!(page.contains("data-bio-command=\"strikeThrough\""));
+            assert!(page.contains("data-bio-command=\"insertUnorderedList\""));
+            assert!(page.contains("data-bio-command=\"insertOrderedList\""));
+            assert!(page.contains("data-bio-align=\"center\""));
+            assert!(page.contains("data-bio-font-picker"));
+            assert!(page.contains("data-bio-font=\"roboto\""));
+            assert!(page.contains(">JetBrains Mono<"));
+            assert!(page.contains(">Atkinson Hyperlegible<"));
+            assert_eq!(page.matches("data-bio-font-key=").count(), 8);
+            assert!(!page.contains("profile__bio-font-note"));
+            assert!(!page.contains(">Default<"));
+            assert!(page.contains("contenteditable=\"false\""));
+            assert!(page.contains("data-placeholder=\"No bio yet.\""));
+            assert!(page.contains("0 / 300"));
+            assert!(!page.contains("This is your profile."));
+            assert!(!page.contains("This is another user's profile."));
+        }
+    }
+
+    #[test]
+    fn profile_page_varies_the_actions() {
+        let (own, other) = profile_pages();
+        assert!(own.contains(">Edit<"));
+        assert!(own.contains("data-profile-edit"));
+        assert!(own.contains("data-confirm-label=\"Confirm\""));
+        assert!(own.contains("aria-controls=\"profile-bio-editor\""));
+        assert!(!other.contains("data-profile-edit"));
+        assert!(!other.contains("data-confirm-label"));
+        assert!(!own.contains("popovertarget=\"profile-actions\""));
+        assert!(!own.contains("data-profile-action"));
+        assert_eq!(own.matches("class=\"profile__edit\"").count(), 3);
+        assert!(own.contains("popovertarget=\"profile-display-name-prompt\""));
+        assert!(own.contains("popovertarget=\"profile-username-prompt\""));
+        assert!(own.contains("popovertarget=\"profile-meta-prompt\""));
+        assert!(own.contains("role=\"dialog\""));
+        assert_eq!(own.matches("popovertargetaction=\"hide\"").count(), 6);
+        assert_eq!(
+            own.matches("class=\"exchange-filter profile__select\"")
+                .count(),
+            2
+        );
+        assert_eq!(
+            own.matches("type=\"radio\"").count(),
+            PROFILE_COUNTRIES.len() + PROFILE_AGE_BANDS.len()
+        );
+        assert!(own.contains("id=\"profile-country-menu\""));
+        assert!(own.contains("id=\"profile-age-band-menu\""));
+        assert!(own.contains("aria-controls=\"profile-country-menu\""));
+        assert!(own.contains("name=\"profile-country\""));
+        assert!(own.contains("name=\"profile-age-band\""));
+        assert!(own.contains(">United States</span>"));
+        assert!(own.contains("value=\"United States\""));
+        assert!(own.contains("value=\"Zimbabwe\""));
+        assert!(own.contains("value=\"13–15\""));
+        assert!(own.contains("value=\"21+\""));
+        assert!(!own.contains("value=\"5–8\""));
+        assert!(!own.contains("value=\"9–12\""));
+        assert!(!other.contains("profile-display-name-prompt"));
+        assert!(!other.contains("profile-username-prompt"));
+        assert!(!other.contains("profile-meta-prompt"));
+        assert!(other.contains(">Friend<"));
+        assert!(other.contains("data-profile-action=\"follow\""));
+        assert!(other.contains("data-profile-action=\"message\""));
+        assert!(other.contains(">Follow<"));
+        assert!(other.contains(">Message<"));
+        assert!(own.contains("href=\"/users/1/placeholder-username\" aria-current=\"page\""));
+        assert!(!other.contains("href=\"/users/2/placeholder-username\" aria-current=\"page\""));
+    }
+
+    #[test]
+    fn profile_tab_selects_the_requested_panel() {
+        assert_eq!(ProfileTab::from_query(None), ProfileTab::About);
+        assert_eq!(ProfileTab::from_query(Some("about")), ProfileTab::About);
+        assert_eq!(ProfileTab::from_query(Some("design")), ProfileTab::Design);
+        assert_eq!(ProfileTab::from_query(Some("unknown")), ProfileTab::About);
+
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "placeholder-username",
+            true,
+            ProfileTab::Design,
+        )
+        .into_string();
+        assert!(page.contains("href=\"?tab=design\" aria-current=\"page\""));
+        assert!(!page.contains("href=\"?tab=about\" aria-current=\"page\""));
+    }
+
+    #[test]
+    fn profile_content_username_is_not_derived_from_the_path() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "different-username",
+            true,
+            ProfileTab::About,
+        )
+        .into_string();
+        assert!(page.contains("class=\"profile__handle\">@placeholder-username</p>"));
+        assert!(!page.contains("@different-username"));
+    }
+
+    #[test]
+    fn error_page_keeps_current_navigation_for_requested_path() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = error_page(
+            404,
+            Locale::En,
+            &i18n,
+            &assets,
+            Some("/users/1/placeholder-username"),
+            "error.not_found.title",
+            "error.not_found.body",
+        )
+        .into_string();
+        assert!(page.contains("href=\"/users/1/placeholder-username\" aria-current=\"page\""));
+        assert!(page.contains("HTTP 404"));
+    }
+
+    #[test]
+    fn error_page_has_no_current_navigation_for_unknown_path() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = error_page(
+            404,
+            Locale::En,
+            &i18n,
+            &assets,
+            None,
+            "error.not_found.title",
+            "error.not_found.body",
+        )
+        .into_string();
+        assert!(!page.contains("aria-current=\"page\""));
+        assert!(page.contains("HTTP 404"));
+    }
+
+    #[test]
+    fn csrf_field_escapes_values() {
+        let markup = csrf_field("\"><script>alert(1)</script>").into_string();
+        assert!(!markup.contains("<script>"));
+        assert!(markup.contains("&quot;"));
+    }
+}

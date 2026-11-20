@@ -1,0 +1,286 @@
+# Foundation requirements for the Decay website.
+#
+# This file is the machine-readable half of the plan. `cargo run -p xtask --
+# traceability` fails when a requirement has no module or no test, when a
+# module annotation names an unknown requirement, or when a requirement is
+# silently dropped. Product surfaces are deliberately absent: the foundation
+# exists so they can be added without changing the invariants below.
+#
+# `tier` is the verification tier that exists today. `target_tier` is the
+# minimum tier required before public launch (see the directives, W3). The
+# gap is intentional and visible; it is never silently waived.
+
+version = 1
+
+[[requirement]]
+id = "F-01"
+title = "Configuration is strict, fail-closed and secret-free"
+directives = ["W5", "W6", "W12"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["config.rs"]
+tests = ["f01_rejects_unknown_config_keys", "f01_production_requires_database", "f01_rejects_signing_key_material"]
+notes = "Unknown TOML keys and unknown DECAY_* environment variables are errors. Production requires HTTPS, Postgres and a CSRF key. Platform signing keys are rejected by name."
+
+[[requirement]]
+id = "F-02"
+title = "Exhaustive route enum and surface composition"
+directives = ["W6", "W27"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["routes/mod.rs", "routes/surfaces.rs"]
+tests = ["f02_every_surface_has_a_mount", "f02_route_paths_are_unique"]
+notes = "Product surfaces are empty routers mounted by an enum. Adding endpoints requires adding variants and methods, not ad-hoc strings."
+
+[[requirement]]
+id = "F-03"
+title = "Hardened response headers and no third-party requests"
+directives = ["W18"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["http/security_headers.rs"]
+tests = ["f03_clickjacking_headers_are_denied", "f03_hsts_only_in_production", "f03_referrer_and_sniffing_are_locked_down"]
+notes = "CSP denies scripts entirely until a configured island exists. The static lint rejects external URLs."
+
+[[requirement]]
+id = "F-04"
+title = "Opaque sessions with hashed storage and bounded cache"
+directives = ["W13"]
+status = "foundation"
+tier = "D"
+target_tier = "A"
+modules = ["auth/session.rs", "auth/session_cache.rs", "auth/session_pg.rs"]
+tests = ["f04_tokens_are_opaque_and_hashed", "f04_revocation_is_immediate_in_cache"]
+notes = "Tier A session-state proof is a pre-launch artifact. The token is 256 bits of OS entropy; only its SHA-256 hash is stored."
+
+[[requirement]]
+id = "F-05"
+title = "CSRF tokens bound to the session"
+directives = ["W18"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["auth/csrf.rs", "http/csrf.rs"]
+tests = ["f05_csrf_rejects_missing_and_foreign_tokens"]
+notes = "Double-submit token additionally signed with a server key and bound to the session hash. Cookies use the __Host- prefix."
+
+[[requirement]]
+id = "F-06"
+title = "One deny-by-default authorization point"
+directives = ["W17"]
+status = "foundation"
+tier = "D"
+target_tier = "A"
+modules = ["auth/authz.rs"]
+tests = ["f06_denies_by_default", "f06_authorized_token_carries_its_resource", "f06_pseudonym_never_leaks_account"]
+notes = "Authorized<Action, Resource> has a private constructor. Data accessors accept only this token. A Tier A proof of the decision function is pre-launch."
+
+[[requirement]]
+id = "F-07"
+title = "Recovery is as strong as the strongest factor"
+directives = ["W14"]
+status = "foundation"
+tier = "D"
+target_tier = "B"
+modules = ["auth/recovery.rs"]
+tests = ["f07_email_alone_cannot_take_over_passkey_account", "f07_recovery_revokes_everything"]
+notes = "Pure state machine with an explicit strongest-factor rule. Model checking (TLA+) is pre-launch."
+
+[[requirement]]
+id = "F-08"
+title = "Play handoff uses single-use, origin-bound launch codes"
+directives = ["W16"]
+status = "foundation"
+tier = "D"
+target_tier = "A"
+modules = ["play.rs"]
+tests = ["f08_launch_code_is_single_use_and_origin_bound", "f08_launch_code_never_carries_a_session"]
+notes = "consumed codes are removed atomically. The value maps to an experience id, never to a session or token."
+
+[[requirement]]
+id = "F-09"
+title = "PostgreSQL owns only web data; no ledger exists in the web schema"
+directives = ["W7", "W8"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["data/db.rs", "data/schema.rs"]
+tests = ["f09_web_schema_has_no_ledger"]
+notes = "SERIALIZABLE is the default multi-row isolation. The app role cannot run DDL; migrations use a separate command and credential."
+
+[[requirement]]
+id = "F-10"
+title = "Typed boundaries use a transactional outbox and idempotency keys"
+directives = ["W9", "W8"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["data/outbox.rs", "data/idempotency.rs"]
+tests = ["f10_idempotent_enqueue_and_claim", "f10_idempotency_key_is_typed"]
+notes = "Consumers are idempotent. Postgres implementations sit behind the same trait as the in-memory test doubles."
+
+[[requirement]]
+id = "F-11"
+title = "The Platform Data Actor is the only source of money and player state"
+directives = ["W8"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["platform/mod.rs", "platform/types.rs"]
+tests = ["f11_unavailable_platform_is_reported_not_faked", "f11_commands_require_idempotency_key"]
+notes = "Balance views are read-only snapshots. Commands carry IdempotencyKey. The web never computes or stores a balance."
+
+[[requirement]]
+id = "F-12"
+title = "Passwords use a vetted KDF and a breach-check seam"
+directives = ["W11", "W13"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["crypto.rs", "auth/password.rs"]
+tests = ["f12_argon2_hashes_and_verifies", "f12_password_policy_rejects_short"]
+notes = "Argon2 imports live only in crypto.rs. Breach checks fail closed when the checker is unavailable."
+
+[[requirement]]
+id = "F-13"
+title = "User content is quarantined and never auto-published"
+directives = ["W21", "W22"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["content/mod.rs", "content/moderation.rs", "content/upload.rs"]
+tests = ["f13_new_content_is_pending", "f13_rejected_content_is_never_public", "f13_quarantine_is_private"]
+notes = "Classifier outage holds content. A signed decision is required to leave quarantine. Human review quality remains a human gate."
+
+[[requirement]]
+id = "F-14"
+title = "Strings are externalized and pseudo-localization is testable"
+directives = ["W30"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["i18n/mod.rs"]
+tests = ["f14_locale_negotiation_and_pseudo_catalog", "f14_all_messages_have_pseudo_variants"]
+notes = "Catalan-style expansion is generated at runtime for CI. RTL screenshot diffs and assistive-technology testing remain human gates."
+
+[[requirement]]
+id = "F-15"
+title = "Design tokens are the only source of style values"
+directives = ["W29"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["assets.rs", "templates/mod.rs"]
+tests = ["f15_asset_urls_are_content_hashed", "f15_traversal_is_rejected"]
+notes = "Assets are immutable and content-addressed. The static lint rejects off-token colors, external fonts and JavaScript bytes."
+
+[[requirement]]
+id = "F-16"
+title = "Typed logs, RED metrics and a tamper-evident audit chain"
+directives = ["W37"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["telemetry/mod.rs", "telemetry/audit.rs", "telemetry/metrics.rs"]
+tests = ["f16_audit_chain_detects_tamper", "f16_audit_entries_link", "f16_metric_names_are_bounded", "f16_metrics_render_without_user_data"]
+notes = "PII is never logged. The audit anchor is an external write-once sink; dev uses a no-op anchor."
+
+[[requirement]]
+id = "F-17"
+title = "Layered rate limits and overload shedding"
+directives = ["W24", "W33"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["http/rate_limit.rs", "http/overload.rs"]
+tests = ["f17_burst_is_allowed_then_limited", "f17_buckets_refill_over_time", "f17_overload_sheds_instead_of_queueing"]
+notes = "Limit keys tolerate shared NAT; challenge options must stay accessible. The attack harness is pre-launch."
+
+[[requirement]]
+id = "F-18"
+title = "Every kill switch expires and degradation is explicit"
+directives = ["W35", "W38"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["degradation.rs"]
+tests = ["f18_expired_kill_switch_is_rejected", "f18_static_only_refuses_writes"]
+notes = "Switches are non-code levers with an expiry. The site never sits in a running session's path."
+
+[[requirement]]
+id = "F-19"
+title = "Server-rendered HTML with a byte budget and one small script island"
+directives = ["W27", "W32"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["templates/mod.rs", "templates/icons.rs", "routes/home.rs", "assets.rs"]
+tests = [
+  "f19_home_page_stays_within_budget",
+  "f19_recommended_feed_batches_are_bounded",
+  "f19_friends_section_shows_only_requests_without_friends",
+  "f19_friends_section_is_capped_at_fourteen",
+  "f19_icons_are_inline_and_decorative",
+  "f19_javascript_is_allowlisted_and_served",
+  "f19_javascript_over_budget_is_rejected",
+  "f19_unknown_asset_types_are_rejected",
+]
+notes = "The shell inlines icon geometry, renders the friends strip and carousel, and server-renders bounded Recommended batches behind an accessible scroll sentinel with a manual retry fallback. It ships one content-hashed, 8 KiB page enhancement; product content remains unmounted. Lab LCP, field INP and CLS remain explicit human gates."
+
+[[requirement]]
+id = "F-20"
+title = "Traceability and a deploy gate with no code bypass"
+directives = ["W1", "W2", "W36"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["../../xtask/src/main.rs"]
+tests = ["f20_unsigned_manifest_is_rejected", "f20_requirement_registry_is_complete"]
+notes = "The deploy gate verifies a signed manifest. Human signatures are an empty list in this scaffold and therefore fail closed."
+
+[[requirement]]
+id = "F-21"
+title = "Egress policy blocks internal ranges"
+directives = ["W21"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["content/egress.rs"]
+tests = ["f21_egress_denies_private_networks", "f21_egress_requires_https"]
+notes = "DNS rebinding must be re-checked at connect time inside the credential-free proxy; this module is the policy seam, not the proxy."
+
+[[requirement]]
+id = "F-22"
+title = "The web role cannot hold platform signing keys"
+directives = ["W12"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["platform/tokens.rs", "config.rs"]
+tests = ["f22_web_has_no_private_key_config", "f22_token_requests_are_outbound_only"]
+notes = "The token client can request a join token from the directory; it cannot mint one."
+
+[[requirement]]
+id = "F-23"
+title = "Every collected field has purpose, retention and deletion"
+directives = ["W23"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["data/inventory.rs"]
+tests = ["f23_every_table_column_is_inventoried"]
+notes = "The inventory is checked against migrations. Export and hard-erasure drills are operational pre-launch gates."
+
+[[requirement]]
+id = "F-24"
+title = "Readiness is honest and shutdown is graceful"
+directives = ["W35", "W37"]
+status = "foundation"
+tier = "D"
+target_tier = "D"
+modules = ["http/health.rs", "shutdown.rs"]
+tests = ["f24_readiness_requires_database_in_production", "f24_shutdown_is_idempotent_and_wakes_waiters"]
+notes = "Readiness never claims a dependency is up when it is not. Running shards are never contacted."

@@ -1,0 +1,127 @@
+# Website working rules
+
+This directory is the Decay website project. It is separate from the Decay engine in
+`../decay/`, and it is the repository that will be published as `lar-lip/decay-website`.
+
+The working rules at the workspace root still apply, especially: never rewrite a file from a
+read window, never commit generated files or backups, and use the owner's identity with no AI
+attribution. This file adds the rules that are specific to this project.
+
+## Read first
+
+1. `../plans/Website/MASTER-PLAN.md` is the target-state plan. When code and plan disagree, the
+   code and its evidence win until the plan is updated deliberately.
+2. `knowledge.md` records non-obvious traps. Add to it in the same change that discovers one.
+3. `spec/requirements.toml`, `spec/budgets.toml` and `spec/open-decisions.md` are constraints,
+   not suggestions. Do not raise a budget or silently waive a requirement.
+
+## Hosting decision
+
+Cloudflare is the edge provider and static product host. It is not, by itself, a host for the
+current Rust/Axum origin.
+
+The public surface is the product shell, not an engine advertisement. Keep the top bar, left rail,
+rails, cards and product empty states. Do not restore `/engine`, `/download`, `/press` or
+`/security`, and do not replace the shell with a landing page.
+
+- The production origin is the long-lived `decay-web` process with its public and admin
+  listeners and its Postgres database. Cloudflare sits in front of it for DNS, TLS, WAF, caching,
+  rate limiting and static fallback.
+- The static product shell is a real Cloudflare Pages project. It is captured from the existing
+  Rust templates, with generic preview cards and product empty states. Do not present preview
+  cards as real published experiences, balances or player counts, and do not add account UI or
+  download links that do not resolve.
+- Cloudflare Workers is not a drop-in runtime for this Axum application. Do not port the web
+  app to Workers as an incidental deployment change. If that is ever wanted, it is a planned
+  architecture change with its own design and tests.
+- Cloudflare Containers is the path to running the existing binary on Cloudflare, but it needs
+  Docker locally, a Workers paid plan and a container configuration. It is not enabled in this
+  checkout yet.
+
+### Account facts
+
+- Cloudflare account: the owner's account (verified through the API)
+- Account ID: `1b350116b48c07287b027af86fb3802e`
+- Workers subdomain: `kennyrobert2007-g1`
+- Live product shell: `https://decay-website.pages.dev/` (`decay-website`, production branch `main`)
+- R2 S3 endpoint: `https://1b350116b48c07287b027af86fb3802e.r2.cloudflarestorage.com`
+- R2 is enabled. Buckets: `decay-public`, `decay-private`, `decay-backups`; all Standard storage,
+  `r2.dev` public access disabled.
+- The account has no DNS zones at the time this file was written. There is no custom domain yet.
+- R2 is pay-as-you-go at a `$0` fixed price, not a hard-capped free plan. Stay within the monthly
+  free allowance: 10 GB-month Standard storage, 1M Class A operations, 10M Class B operations.
+  Do not enable Infrequent Access (it is billed from the first byte), Workers Paid, Containers,
+  Images, Stream or other paid products. R2 has no hard spend cap; the guardrail is the object
+  layout, lifecycle rules and a quota check before uploads are opened.
+
+### Credentials
+
+Cloudflare credentials are in `.env.cloudflare` at the project root. That file is ignored by
+Git. On Windows, restrict it to the current account with `icacls`; POSIX mode bits are not a
+reliable access control on this filesystem. It contains:
+
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+- `R2_ENDPOINT`
+
+Never copy those values into a committed file, a log, a screenshot or an issue. Never put them in
+this file. If a credential is exposed, rotate it in Cloudflare and update the ignored file.
+
+The API token is already present in a chat transcript, so treat it as exposed. Rotate it when the
+deployment is stable, then update `.env.cloudflare`.
+
+## Cloudflare commands
+
+```sh
+cd website
+set -a; . ./.env.cloudflare; set +a
+
+# Verify the token and account without printing the token.
+curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify"
+
+# Run the local gate only.
+python scripts/cloudflare_guard.py --local
+
+# Deploy the product shell through the zero-spend gate.
+scripts/deploy_pages.sh
+
+# Inspect the project.
+npx wrangler pages project list
+```
+
+The Pages project is `decay-website`. Its `*.pages.dev` hostname is the private product host, not
+a launch. Do not call `wrangler pages deploy` directly; the wrapper refuses an empty-R2 failure.
+Do not flip `robots.txt` to allow indexing, add a canonical production origin or announce a
+download until the Phase 1/2 launch gates in the master plan have evidence.
+
+## Production origin
+
+`config/production.example.toml` is the shape of the origin configuration. It is deliberately
+incomplete:
+
+- `base_url` is a placeholder and must become the real HTTPS origin.
+- `trusted_proxies` must contain Cloudflare's published egress ranges when the origin is behind
+  Cloudflare; do not use `0.0.0.0/0`.
+- `server.admin_bind` must stay on loopback and the admin origin must not share the public
+  session cookie.
+- `DECAY_DATABASE_URL` and `DECAY_CSRF_KEY` are environment-only. The server never reads
+  `.env` implicitly.
+- The static tree is loaded relative to the process working directory. Run the binary from the
+  repository root.
+
+Do not point a public hostname at an origin until the origin has a real database, a CSRF key,
+TLS, the Cloudflare proxy ranges and the deploy gate's evidence.
+
+## Change discipline
+
+- Public pages are static-cacheable and indexable only at launch. Authenticated pages are
+  `no-store`.
+- No third-party browser requests. No inline scripts or inline event handlers.
+- No web-owned balances, inventory or player state. The website is a client of platform truth.
+- A route added without a route-matrix row, cache policy and test is not finished.
+- A gate that cannot be made to fail is a decoration. Add the planted failure before trusting the
+  green result.
+- Record evidence under `tmp/evidence/`; `tmp/` is ignored.

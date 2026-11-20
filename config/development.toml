@@ -1,0 +1,45 @@
+# Strict developer configuration. Unknown keys are rejected. Secrets belong in
+# the environment, never in this file.
+schema_version = 1
+
+[server]
+environment = "development"
+bind = "127.0.0.1:8080"
+admin_bind = "127.0.0.1:9000"
+base_url = "http://127.0.0.1:8080"
+behind_proxy = false
+trusted_proxies = []
+
+[database]
+url = ""
+max_connections = 5
+acquire_timeout_secs = 5
+statement_timeout_ms = 5000
+
+[security]
+session_ttl_secs = 86400
+session_cache_ttl_secs = 30
+session_cache_capacity = 4096
+csrf_ttl_secs = 3600
+request_timeout_secs = 10
+max_body_bytes = 1048576
+concurrency_limit = 256
+rate_limit_per_minute = 120
+rate_limit_burst = 40
+trusted_proxy_header = "x-forwarded-for"
+
+[telemetry]
+log_format = "pretty"
+metrics_enabled = true
+
+[i18n]
+default_locale = "en"
+pseudo_locale = false
+
+[assets]
+static_dir = "static"
+
+[features]
+# Product surfaces remain unmounted until their requirements are ratified.
+surfaces = []
+kill_switches = []

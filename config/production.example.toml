@@ -1,0 +1,46 @@
+# Copy to config/production.toml on the host. Do not commit it.
+# Production validation requires HTTPS, Postgres and DECAY_CSRF_KEY.
+schema_version = 1
+
+[server]
+environment = "production"
+bind = "0.0.0.0:8080"
+admin_bind = "127.0.0.1:9001"
+base_url = "https://decay.example"
+behind_proxy = true
+trusted_proxies = ["10.0.0.0/8", "192.168.0.0/16"]
+
+[database]
+url = ""
+max_connections = 16
+acquire_timeout_secs = 3
+statement_timeout_ms = 3000
+
+[security]
+session_ttl_secs = 86400
+session_cache_ttl_secs = 15
+session_cache_capacity = 65536
+csrf_ttl_secs = 3600
+request_timeout_secs = 10
+max_body_bytes = 1048576
+concurrency_limit = 1024
+rate_limit_per_minute = 60
+rate_limit_burst = 30
+trusted_proxy_header = "x-forwarded-for"
+
+[telemetry]
+log_format = "json"
+metrics_enabled = true
+
+[i18n]
+default_locale = "en"
+pseudo_locale = false
+
+[assets]
+static_dir = "static"
+
+[features]
+surfaces = []
+# Every switch must carry an expiry. Example:
+# kill_switches = [{ name = "browse", state = "on", expires_at_unix = 1767225600 }]
+kill_switches = []

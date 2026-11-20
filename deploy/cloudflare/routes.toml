@@ -1,0 +1,242 @@
+# Public product route matrix for the static Cloudflare Pages surface.
+# The site is private development: every route is noindex and robots-disallowed.
+
+[[routes]]
+path = "/"
+file = "index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/home/"
+file = "home/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/listings/"
+file = "listings/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/exchange/"
+file = "exchange/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/character/"
+file = "character/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/users/1/moon/"
+file = "users/1/moon/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/users/2/star/"
+file = "users/2/star/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/discover/recommended/"
+file = "discover/recommended/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/recent/"
+file = "recent/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/games/1/untitled-experience/"
+file = "games/1/untitled-experience/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/about/"
+file = "about/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/privacy/"
+file = "privacy/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/terms/"
+file = "terms/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/friends/"
+file = "friends/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/friends/following/"
+file = "friends/following/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/friends/followers/"
+file = "friends/followers/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/friends/requests/"
+file = "friends/requests/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/connections/"
+file = "connections/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/fandoms/"
+file = "fandoms/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/settings/"
+file = "settings/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/disputes/"
+file = "disputes/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/transactions/"
+file = "transactions/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/store/"
+file = "store/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/search/"
+file = "search/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/games/"
+file = "games/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/design/"
+file = "design/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/news/"
+file = "news/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/help/"
+file = "help/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/cookies/"
+file = "cookies/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/*"
+file = "404.html"
+status = 404
+shell = "public"
+index = false
+cache = "no-store"

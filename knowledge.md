@@ -1,0 +1,444 @@
+# Field notes
+
+Only the things that are not obvious from reading the tree: environment traps, browser checks,
+and decisions made while implementing the shell. If a line here could be derived by opening the
+file it describes, it does not belong here.
+
+Append to this file in the same change that pays for the fact.
+
+---
+
+## Product surface, not marketing
+
+The 2026-11-20 direction change: the public site is a platform, not an engine advertisement. `/`
+and `/home` serve the product Home; Listings, Exchange, Character, profiles and discovery are
+product pages. Do not reintroduce `/engine`, `/download`, `/press` or `/security`, and do not
+replace the rail shell with hero copy, an engine brief or a press kit.
+
+The Pages edge was captured from the running `target/debug/decay-web.exe`. The server refuses a
+static tree over 512 KiB, so run it against a curated `tmp/app-static` containing the stylesheet,
+tokens, carousel and required fonts, then copy the content-hashed `/assets/...` URLs from the
+rendered pages and generated font CSS. `product-theme.css` is the only hand-written layer over the
+captured stylesheet.
+
+Generic preview cards and empty states are intentional. They must not be presented as real
+published experiences, balances or player counts.
+
+---
+
+## Toolchain and local server
+
+**There is no usable `cargo` on this machine's PATH.** `cargo.exe` is absent from the expected
+locations, but the rustup proxy works. Run commands through it:
+
+```powershell
+& 'C:\Users\kenny\.cargo\bin\rustup.exe' run stable cargo test -p decay-web
+& 'C:\Users\kenny\.cargo\bin\rustup.exe' run stable cargo run -q -p decay-web -- check
+```
+
+The `.bat` wrappers work because `scripts/env.bat` prepends the GNU toolchain, MinGW, and Cargo
+paths for their child process. A direct `cargo` invocation from a fresh terminal does not inherit
+those paths. Prefer `test.bat` / `check.bat` for the full suite, or the `rustup run` form above
+for one Cargo command.
+
+**`cargo run -p xtask -- budget` currently checks nothing.** `crates/xtask/src/main.rs` is a stub
+whose `main` is empty, so the command exits successfully with no output. That is not evidence the
+palette, type scale, gradients, shadows, or byte budgets pass. Check `spec/budgets.toml` and the
+relevant CSS by search until the budget tool is implemented. A zero-exit xtask command is the
+easiest false green in this repository.
+
+**The server resolves `static/` relative to the process working directory.** Run it from the
+repository root (`E:\Projects\idk\website`). Starting the executable from another directory fails
+asset loading during `AppState::build`, before either listener opens. `serve-local.bat` and
+`host-dev.bat` already `cd` to the repository root.
+
+**Static assets are loaded once at startup and URLs contain a BLAKE3 hash.** A running server keeps
+serving the old bytes and old `/assets/<hash>/...` URL after an edit. Restart `decay-web` before
+checking CSS, then read the new stylesheet URL from the HTML:
+
+```powershell
+Get-Process decay-web -ErrorAction SilentlyContinue | Stop-Process
+.\host.bat
+(Invoke-WebRequest http://127.0.0.1:8080/).Content |
+  Select-String -Pattern '/assets/[a-f0-9]{64}/site.css' -AllMatches
+```
+
+The asset endpoint sends `Cache-Control: public, max-age=31536000, immutable`, so a browser will
+not revalidate the old URL. Never judge a styling change against an old asset hash.
+
+**The font CSS files are generated in memory; they are not files under `static/`.** `assets.rs`
+builds `roboto.css`, `builder-sans.css`, and `bio-fonts.css` from files in `static/fonts/`. If a
+font file is missing, the generated stylesheet is still present but omits that `@font-face`, so
+startup succeeds and the page uses the fallback stack. Do not add generated CSS to `static/` to
+"fix" this. The bio families are Inter, IBM Plex Sans, Space Grotesk, Source Serif 4, Lora,
+Atkinson Hyperlegible, and JetBrains Mono; Atkinson has separate 400 and 700 files, the rest are
+variable 400-700. Their OFL texts are in `static/licenses/`.
+
+**The asset store rejects unknown extensions and symlinks.** CSS, images, fonts, and one budgeted
+first-party JavaScript island (`carousel.js`, at most 10 KiB) are allowed. The per-asset,
+JavaScript, and whole-tree byte limits are enforced during startup, so an oversized asset fails
+the server rather than a later check. The minified script is currently 8994 bytes, leaving
+1246 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
+Edit the readable source at `crates/decay-web/scripts/carousel.js`, not `static/carousel.js`, then
+regenerate it from the website directory with `npx terser crates/decay-web/scripts/carousel.js --compress --mangle
+--format comments=false -o static/carousel.js`. The served file keeps a source-path header comment.
+
+**`host-dev.bat` watches `crates/`, `config/`, and `static/`.** Changes outside those trees do not
+trigger a rebuild. `cargo-watch` restarts the server but does not make the old content-hashed
+asset URL valid; a browser refresh after the restart is still required.
+
+**The public site is 8080 and admin is 9000.** A bind failure on 8080 usually means an orphaned
+`decay-web` process is still running. Stop it before starting another server; otherwise screenshots
+can silently target the stale process.
+
+## Verification
+
+**Use Chrome DevTools Protocol against the live page for computed-style and layout checks.** The
+local Chrome exposes `http://localhost:9222/json/list`. Pick the `page` target whose URL starts with
+`http://127.0.0.1:8080`, connect to its `webSocketDebuggerUrl`, and use `Runtime.evaluate`,
+`Page.captureScreenshot`, and `Emulation.setDeviceMetricsOverride`. Waiting for
+`document.fonts.ready` plus two animation frames avoids screenshots taken with fallback metrics.
+
+Check at least `390`, `768`, `1024`, and `1440` CSS pixels. Confirm `scrollWidth <= clientWidth` at
+each width; responsive screenshots alone can hide a one-pixel horizontal overflow. For styling
+changes, assert computed values for type size, line height, colors, topbar height, rail width, tap
+target height, and active weight rather than relying on the image.
+
+**The rendered shell is the quickest way to verify the final asset URL and breakpoint behavior.**
+The home page at `/home` is the primary mounted page; `/users/{id}/{username}` mounts a placeholder
+profile shell, `/character` mounts the customization shell, `/exchange` mounts the categorized
+marketplace shell, and `/recommended-feed` exists only as an internal HTML fragment. The bare `/`
+permanently redirects to `/home`, and all home links use the canonical path. Other trailing-slash
+paths permanently redirect to their no-slash form with the query string preserved; unknown paths
+fall through to the styled 404 with no active rail item. Use
+`/users/1/placeholder-username` to verify the profile page and active Profile state, `/character` for
+the active Character state, `/exchange?category=jobs` to verify the exchange title and selected
+category, and `/nope` to test the no-selection state.
+
+**The home-page test has a 100,000-byte limit and rejects script tags, inline handlers, and
+third-party URLs.** It also rejects `href="#"`. Keep new navigation hrefs real, even while the
+destination is an unmounted product surface.
+
+## Styling decisions
+
+**The visual system uses one restrained page gradient.** `--gradient-page` is an achromatic
+top-to-bottom wash built only from `--color-text` mixed into `--color-canvas`; it reaches the
+canvas color by the first viewport so long pages settle into solid black. `--texture-noise` is a
+faint tiled SVG noise layer over that wash, present to dither the ramp and prevent visible
+banding. The topbar repeats both layers so its edge aligns with the page at rest. `body` owns the
+page background; the rail and main surface are transparent. The only other gradient is
+`--glint-band`, a wide, low-contrast achromatic loading wash on empty media placeholders. It is
+clipped by the game-card art frame, friend avatar, profile banner, or profile avatar and positioned
+from the registered `--glint-position` property. A single 2s `glint-clock` animation on `html` drives that shared
+value, so every placeholder—including offscreen cards and later infinite-feed batches—sweeps in
+lockstep. The pass takes 1.5s, then holds fully outside the field for 0.5s before repeating. The
+gradient is one continuous multi-stop ramp with white-alpha endpoints, no secondary band, and no
+hard stop. Each overlay is twice the size of its placeholder, and the shared pass moves it fully
+offscreen at both ends, so the ramp edges never stop inside a card. Only `:empty` placeholders
+glint: any child content, including the Friend Requests user-plus icon, is complete and gets no
+loading overlay. It remains a straight diagonal wash even inside the circular avatars; do not
+replace it with a radial mask or a radial highlight. There are no decorative box shadows or
+glows. Surface
+changes, borders, weight, and spacing still carry the hierarchy. Hover feedback is the 8% white
+overlay (`--color-hover`); it does not change text color. Do not add radial/mesh gradients or
+extra color stops outside the grayscale tokens.
+
+**The palette and type scale are hard budgets.** `spec/budgets.toml` allows 8 palette colors and
+6 type sizes. `--color-accent` and `--color-focus` deliberately alias `--color-text` so semantic
+CSS names do not add colors. All neutral tokens use equal RGB channels so the canvas, surfaces,
+text tiers, and borders stay achromatic. The canvas is `#0b0b0b` and the raised surface is
+`#141414`. The current type sizes are 12, 14, 16, 18, 24, and `clamp(2rem, 4.5vw, 3rem)` pixels.
+Do not introduce raw hex values or arbitrary `font-size` values; add tokens only with a reviewed
+budget change.
+
+**`--color-red` (`#b42318`) is the only non-neutral color, and only the friend-requests badge uses
+it.** It was added for the notification badge, taking distinct palette colors from 6 to 7 of the 8
+allowed; white text on it clears 4.5:1. It is not a general danger/error token yet — do not spend it
+on other accents without a budget review.
+
+**`--color-border` is for separation, not for control boundaries.** It is intentionally quieter
+than 3:1. The search field uses `--color-control-border` (`#6a6a6a`) so its boundary meets WCAG
+non-text contrast. A new input or outlined control needs the same contrast treatment, not the
+decorative border token.
+
+**The text hierarchy is three tiers, not two.** `--color-text` is primary content,
+`--color-muted` is supporting copy, icons, section headings, and placeholders, and
+`--color-subtle` is reserved for legal/footer text. The search placeholder uses muted, not subtle.
+A refactor that collapses muted and subtle regresses the reference-inspired hierarchy.
+
+**UI text is sentence case.** The only uppercase text is the `DECAY` brand and the small eyebrow.
+Sidebar section headings are 12px/600 muted sentence case. Do not return to all-caps section
+labels or letter-spaced headings; those read as a different product.
+
+**The topbar has equal thirds for its edge columns, and the three primary links share the available
+nav width equally.** At 1440px the nav links were 135.5px each. The hover underline spans the full
+link and sits on the topbar's bottom edge, with no transition. Do not shrink links to their text or
+animate the underline.
+
+**Main content is centered inside the area beside the rail.** Every page wraps its content in
+`.main__inner`, capped at `--size-content` (90rem) with auto inline margins. The rail and topbar
+stay viewport-anchored; the Favourites, Friends, and Recent sections inherit the same 90rem width
+and left/right edges. Center the content block, not individual headings or paragraphs. The wrapper is inside the
+main padding, so the available width is reduced before centering.
+
+**The topbar height is 56px and the rail is 248px.** Primary nav and sidebar text is 14px; the
+brand, search, “The Exchange”, and currency value are 16px so the header reads slightly larger
+than the body UI. Sidebar icons are 22px with a 16px icon-label gap; action controls are 40px
+high. At `64rem` the topbar becomes a two-row grid with search and primary nav below; at `56rem`
+the rail becomes a `<details>` block. Keep those breakpoints in sync with screenshots. The action
+group has one spacing rhythm: “The Exchange” carries no extra end margin, and its own padding
+matches the currency trigger's, so text-to-icon gaps measure 24px at 1440 and 20px on mobile.
+
+**A closed mobile rail must stay visible when the viewport returns to desktop.** Current browsers
+hide closed `<details>` content through `::details-content { content-visibility: hidden; }`. The
+desktop media query overrides that with `content-visibility: visible` and keeps the older
+`display: flex` fallback for engines that hide the content child directly. Removing either rule
+can leave a permanently blank sidebar. With the details closed on desktop, Chromium's
+accessibility tree still exposes the rail links; preserve that when changing the override.
+
+**Active sidebar state is weight only.** `aria-current="page"` and focus/active switch the label
+to 700; there is no filled background, color accent, or bar. The icons stay muted even on the
+current item. This is deliberate and should survive future navigation work.
+
+**The search field is a pill with a very faint border.** Its fill is `--color-surface`, and the
+border uses `--color-border`, deliberately only slightly lighter than the canvas. On keyboard
+focus the border brightens to a mix that is just a little lighter than the resting border; there
+is no bright outer ring. The visible `<label>` is screen-reader-only and the placeholder repeats
+"Search".
+
+**Roboto is the interface family; Builder Sans is used only for the menu balance amount.** Builder
+Sans is loaded from a local OTF, not a CDN, and is intentionally not a general second UI font. The
+balance's tabular-looking number is the only place it appears. Resist applying Builder Sans to
+headings. The additional bio fonts are user content choices only; they must not leak into the
+interface, headings, or controls.
+
+**Inline SVG icons come from Phosphor geometry in `templates/icons.rs`.** They are decorative
+(`aria-hidden="true"`, `focusable="false"`) and never create network requests. An icon-only link
+must carry its own `aria-label`; a visible icon paired with a label remains hidden from assistive
+technology. Do not replace these with an icon font or sprite.
+
+**Brand marks are separate from UI icons.** They live in `static/brand/`; `DefaultPack.svg` is
+the engine icon sheet and is not a website source. Use `logo.svg` and `wordmark.svg` inline so they
+stay first-party and inherit `currentColor`; never route them through a CDN or icon sprite.
+
+**Targets are at least 40px for primary UI, with 24px permitted only for the dense legal links.**
+The 40px standard still applies on mobile; do not collapse the search, topbar actions, or sidebar
+rows to text height to fit a narrow viewport. At `30rem` spacing tightens before target height
+does.
+
+**Reduced motion is handled globally, and forced colors has an explicit focus override.**
+Interactive motion must remain under the 200ms budget and must have a non-motion state. Ambient
+loading motion is the deliberate exception: the placeholder glint uses `--duration-glint` and
+starts and ends fully outside the clipped field, so the reduced-motion clamp leaves it invisible
+rather than flashing. Do not reuse that long duration for hover or navigation feedback. Test both
+modes if the interaction changes.
+
+## Content and navigation
+
+**The topbar labels live in `crates/decay-web/i18n/en.toml`; the templates consume key names.**
+The Marketplace surface is now “The Exchange” (`nav.exchange`) and links to `/exchange`. The
+product route is not mounted, like `/store`, `/design`, and `/transactions`; changing the label
+does not create the destination. `/listings` is mounted as a placeholder page. Placeholder identities use
+`/users/1/placeholder-username` for Profile, `/users/2/placeholder-username` for each friend, and
+`/games/1/placeholder-game-name` for each Recent game card. Numeric `/users/{id}` and `/games/{id}`
+paths permanently redirect to their canonical placeholder names.
+
+**The user profile is a placeholder shell, not account data.** `/users/{id}/{username}` validates
+the URL handle as a platform `Pseudonym` and renders a `no-store` page. The visible `@handle` is always
+`PLACEHOLDER_USERNAME` and is deliberately not derived from the URL. Every user gets the same centered
+profile layout: banner, an avatar inside the profile width that overlaps the banner and bottom-aligns
+with the name/handle/meta block, display name and handle, an inline US-flag SVG with `18+`, and
+About/Design tabs backed by `?tab=about` or `?tab=design`. The banner and profile avatar are empty
+`--color-surface` placeholders with the same synchronized glint as cards and friend avatars; do
+not restore the old user glyph or the lighter avatar fill. Other users get a Friend button with a
+native Follow/Message popover; user `1` is treated as self and gets only an Edit button. Action
+buttons and tabs are borderless light fills; keep borders on the popover menu, the short bio panel,
+and the About/Design content panel. Three borderless, clickable stats sit in one row between the
+identity and action controls, ordered "0 Mutual Friends", "0 Mutual Followers", "0 Followers".
+Style them like rail links: 14px/500, 40px targets, and a `--color-hover` fill on hover. A shorter
+bio panel sits above the About/Design tabs. Do not use the Unicode flag emoji: Windows renders
+`🇺🇸` as "US" initials, so the template draws the flag inline. There is no authentication or account lookup yet, and all current profile and friend links
+point at users `1` and `2`; the rail's Profile item is active only for user `1` because that is the
+link it represents. Do not treat this as the real profile feature.
+
+**The self-profile bio is a local-only editor state, not a save flow.** User `1` gets an Edit button
+that becomes Confirm and reveals a curated font picker plus Bold, Italic, Underline,
+Strikethrough, bulleted/numbered lists, and left/center/right alignment. The bio
+is a `contenteditable` region that starts read-only with "No bio yet."; entering edit mode hides
+the placeholder without focusing the text, and Enter inserts new lines in an otherwise empty
+bio. Confirm keeps the formatted text, font, and alignment in the DOM but returns the panel to
+read-only; a refresh renders the empty server placeholder again. Paste is forced to plain text,
+and an empty bio restores the read placeholder.
+
+Font and alignment are whole-bio choices stored as `data-bio-font` and `data-bio-align`, not
+per-selection `execCommand` state. Chrome's alignment commands write inline styles, which the
+`style-src 'self'` CSP blocks. Inline formatting commands run with `styleWithCSS` false so they
+produce semantic tags (`b`, `i`, `u`, `strike`, `ul`, `ol`) instead. The font picker is a native
+`<details>` summary with 8 options; the current label previews the selected face. All fonts are
+self-hosted with content-hashed URLs and OFL licenses. Formatting controls use visible
+`--color-button` fills; edit mode must not add a border highlight or a toolbar divider. The
+toolbar sits above the bordered bio panel so the panel keeps the same size in both modes; the
+text area is three lines tall by default and grows one line per line of content instead of
+scrolling. The behavior lives before the Recommended early return in `carousel.js`, because
+profiles have no Recommended list.
+
+**The self-profile display-name and username pencils exist only while editing.** Each pencil sits
+immediately after its text inside a `.profile__field` and is absolutely positioned, so it never
+changes the line height or adds a vertical gap between the name and handle. The buttons are hidden
+by default and revealed by the `profile--editing` class that `setEditing` toggles on the profile
+section alongside the bio toolbar. Each opens a native popover (`profile-display-name-prompt`,
+`profile-username-prompt`) sized `min(20rem, 88vmin)` square, centered with `inset: 0; margin:
+auto`. Inside, the title sits at the top with its description directly below, the field is
+centered in the remaining space, and Cancel/Confirm are pinned to the bottom; there is no separate
+field label because the title names it. The field is a searchbar-style pill (canvas fill, border
+color shifts on focus, no outline) and all text is center-aligned. Cancel and Confirm both dismiss
+via `popovertargetaction="hide"` and do not save yet.
+
+**The self-profile country and age band use a third edit-only pencil on the meta row.** It opens a
+same-square options popover (`profile-meta-prompt`) with no text field: two exchange-style
+dropdowns backed by visually hidden radios, listing all 195 countries and Roblox's teen/adult
+bands (`13–15`, `16–17`, `18–20`, `21+`). Each dropdown menu is its own native popover anchored to
+the trigger button, so it draws in the top layer instead of being clipped by the square panel,
+never changes the panel's layout, and scrolls internally; the panel itself never scrolls. While
+any profile prompt is open, `html` sets `overflow: hidden` so the page behind cannot scroll.
+Choosing an option updates that dropdown's value label and closes the menu; the visible profile
+meta is not saved, matching the other local-only popovers. Opening a menu focuses its checked
+radio, and typing builds a short-lived prefix buffer that selects and highlights the first
+matching option (`u` then `nited K` reaches United Kingdom); Enter closes the menu.
+
+**The character editor at `/character` is a three-column loading shell.** The left column is a
+vertically scrollable five-slot list: each slot is an empty circular `--color-surface` placeholder
+with a red friend-request-style notification badge containing an X at its top right. The center preview has no background,
+border, or outline; its empty `.character__stage` carries the same synchronized glint directly over
+the page. The right column keeps Hair, Shirts, Pants, Body, and Animations in five equal-width
+tab columns spanning the full divider, with a dim baseline and the topbar's white hover/active
+underline; the row never scrolls or wraps. Below it is a vertically scrollable four-column grid of
+50 loading tiles, separated by a responsive 16–24px gap rather than the tighter 12px
+spacing. Each tile is a square empty `.character__item-art` with a centered 14px muted "Item name" label underneath;
+the glint lives on the art, not the wrapper. Use `grid-auto-rows: max-content` so the empty
+aspect-ratio art sizes its row instead of overlapping. Tabs are real
+`/character?tab={slug}` links rendered server-side; only the active tab's tiles are emitted. At
+`70rem` the catalog moves below the slots and preview; at `40rem` everything stacks and the slots
+become a horizontal scroll row.
+
+**The exchange at `/exchange` is a categorized loading shell, not a storefront.** Assets, Items,
+Character, Plugins, Games, and Jobs are real `?category={slug}` links in a scrollable left column;
+the visible `h2` always names the selected category. The catalog area has an exact two-row toolbar
+on desktop: title plus four filters, then search plus four more filters. The exchange search reuses
+the navbar `.search` markup and styles; because the compact topbar rule sets `grid-area: search` on
+every `.search`, the toolbar needs the more specific `.exchange__toolbar .exchange__search`
+override, or it creates implicit grid columns and crushes the filters. Filters are custom native
+popovers (`popovertarget` + `popover=""`) opened by `.exchange-filter__summary` buttons, not native
+`<select>` or `<details>` elements, so no platform dropdown chrome appears and outside-click and
+Escape dismiss them. Each ends with exactly one non-interactive "No filters yet" placeholder.
+The item grid mirrors `/character`: six columns of 1:1 glinting art with the same centered 14px muted
+"Item name" placeholder label underneath, `grid-auto-rows: max-content`, and a 16–24px gap; it drops to five,
+four, and three columns as the viewport narrows.
+At `40rem` the categories become a horizontal scroll row and the toolbar becomes two columns.
+
+**The settings menu uses the native Popover API, not JavaScript.** The topbar shows only the gear button; no currency amount is displayed there. The button has `aria-label="Settings"` and `popovertarget="settings-menu"`. The right-aligned panel has three 40px rows in this order: "0 Debucks" -> `/transactions`, "Buy Debucks" -> `/store`, and "Settings" -> `/settings`. The balance amount appears only inside the menu. This gives click/keyboard toggling, outside-click light dismissal, and Escape dismissal without script. Anchor positioning places the panel under the gear where supported, with a fixed top-right fallback. Do not replace this with `<details>` (no light dismissal) or add JavaScript just for dismissal.
+
+**The home carousel is progressively enhanced.** Favourites sits above Friends and Recent below
+Friends; both are native horizontal scroll-snap lists with the same placeholder cards. The
+Favourites heading links to `/discover/favourites`, and Recent to `/recent`, each with a trailing
+right arrow like the sidebar. `static/carousel.js` adds mouse/pen drag, click suppression, and
+arrow paging; touch scrolling, keyboard scrolling, and every link work without it. Keep the
+`[data-carousel]` hooks and `carousel`/`game-card` classes generic for future rails. Do not add autoplay, looping, inline
+handlers, or another script without revisiting the 10 KiB asset budget.
+
+**The listings page stacks eight copies of the Recent carousel.** `/listings` uses the same
+`carousel`/`game-card` markup, seven cards per rail, and unique heading/rail IDs derived from each
+section slug. The sections are Featured, Popular, Trending, Promising, Play with Friends, Most
+Returned To, Most Earning, and Most Rated. Every section heading links to `/discovery/{slug}` with
+the same trailing arrow as Recent; each destination is a standalone Recommended wall. Keep all
+eight carousels progressively enhanced and avoid duplicating carousel JavaScript per section.
+
+**Recommended is a finite 400-card wall of full Recent-style placeholder game cards.** The Rust template server-renders the first 40 cards; `static/carousel.js` uses an `IntersectionObserver` sentinel to request `/recommended-feed?offset=40`, then continues in 40-card batches through offset 360. The endpoint is localized, uncached (`no-store`), hard-capped by `HOME_RECOMMENDED_TOTAL`, and
+returns a fragment rather than a page shell. The list uses CSS grid: two columns by default, three at `40rem`, and four at `103.75rem`. Every card is a real `<a>` to `/games/1/placeholder-game-name` (same placeholder as the Recent cards, `draggable="false"`), and the `<li>` items are not `aria-hidden`; loading progress announces through a polite live region. The manual retry button is hidden unless loading fails or `IntersectionObserver` is unavailable; with no JavaScript the page keeps the first 40 cards plus a note. Do not restore flex sizing, section scrolling, a clickable Recommended heading, or the old decorative (`div`, `aria-hidden`) card markup.
+
+**Discover, discovery, and recent pages reuse the same 400-card Recommended wall.**
+`/discover/popular`, `/discover/trending`, `/discover/promising`, `/discover/recommended`,
+`/discover/favourites`, and `/recent` each render one plain, non-clickable section heading plus the shared Recommended grid and
+infinite-scroll feed. The eight `/discovery/{section}` walls back the Listings headings: featured,
+popular, trending, promising, play-with-friends, most-returned-to, most-earning, and most-rated.
+They have no carousel. The rail highlights the matching `/discover/*` path; `/recent` and the
+`/discovery/*` walls have no dedicated rail row.
+
+**Game cards put the tier at the far right of the title row.** The five tiers are Legacy, Light,
+Standard, Heavy, and Extreme, cycled across the placeholder cards in that order. The muted 12px
+tier mirrors the right-aligned player count in the metadata row and has a screen-reader-only
+“Tier:” prefix. Keep the names externalized rather than using per-tier colors. Art frames and
+friend avatars are borderless; do not reintroduce decorative borders or hover border-color
+transitions. Keep the `:focus-visible` outlines for keyboard users.
+
+**The home friends strip is fixed, capped, and non-scrolling.** It server-renders up to 14
+blank-avatar placeholders labelled “Display Name”, followed by the always-last user-plus control
+labelled “Friend Requests”. With no friends that request control is the only item. Items use a
+fixed 0.75rem gap and the same `clamp(3rem, 8vw, 6rem)` starting width as their avatar circles.
+`static/carousel.js` measures how many fit on one row, hides the rest, then lets the visible items
+grow equally so their outer edge matches the Recent section exactly; it never hides the requests
+control. The no-JS fallback wraps. Below `56rem` it uses a larger 5rem minimum per item, so phones
+show fewer, bigger friends: 390px gets three friends plus requests at about 83px each. The 90rem
+content cap limits the wide layout to 12 friends plus requests at about 100px. Do not turn it into
+a carousel or hide labels; replace the placeholders when real friend data exists.
+
+**Sidebar highlighting is exact-path matching.** The helpers compare `current_path == Some("/...")`.
+Unknown paths therefore produce no active item, and nested product paths would not inherit their
+parent. If nested routes are added, change the matcher deliberately and add a test for both the
+parent and the unknown-path case.
+
+**Full product surfaces are still unmounted by design, apart from the placeholder home, listings,
+Recommended walls, profile shells, character editor, and exchange.** `config/development.toml` has
+`features.surfaces = []`. The public router mounts the home page, listings page,
+discover/discovery/recent Recommended walls, placeholder profiles, the character editor, the
+exchange, canonical
+user/game redirects, Recommended fragments, probes, assets, robots and the 404 fallback. A styled 404 with no current rail item is still the expected result for
+the game placeholder and other product links; do not treat that as a routing bug until the surface
+has actually been added to the route registry.
+
+## Reference material
+
+**The design extracts live in `C:\Users\kenny\Documents\design-extract-output`.** They contain
+Roblox, YouTube, and partial Epic Games material: tokens, CSS variables, layout notes, motion
+samples, and screenshots. Treat them as reference for hierarchy and density, not as assets to
+copy. Brand marks, custom artwork, and proprietary fonts from those sites stay out of this tree.
+
+**The Epic Games extraction is incomplete.** `store.epicgames.com` returned a Cloudflare challenge
+during capture. Do not cite missing Epic values as if they were measured; rerun capture if that
+part of the reference is needed. Roblox and YouTube extracts are complete enough to compare
+spacing and type behavior.
+
+**`Decay Website Directives for a Perfect Website.md` is the product constraint, not a mood
+board.** It is the source of the accessibility, budget, and restraint rules above. Read it before
+proposing visual expansion, and read `spec/budgets.toml` before adding tokens, assets, or new
+client-side behavior.
+
+## Deployment
+
+**Cloudflare is the edge, not the application origin.** The account is reachable and the API token
+is active, but there is no DNS zone, so there is no custom domain yet. Cloudflare Pages hosts the
+static-only fallback in `deploy/cloudflare/edge/` at `https://decay-website.pages.dev/`; the
+Rust/Axum origin still needs a long-lived process and Postgres. Do not treat a successful Pages deploy as evidence that the product site is
+hosted. Workers cannot run the current Axum binary, and Cloudflare Containers would require Docker,
+a Workers paid plan and a separate configuration that is not present here.
+
+**R2 is enabled and split by trust boundary.** `decay-public` holds release and docs assets;
+`decay-private` holds user media, uploads, exports and shard census snapshots; `decay-backups`
+holds encrypted Postgres, config and audit backups. All three are Standard storage and `r2.dev`
+public access is disabled. The S3 credentials have completed a real PUT/GET/DELETE round-trip in
+every bucket, so the endpoint and keys are proven, not assumed.
+
+**R2 is not a live shard registry.** The shard directory is platform presence with a seconds-long
+TTL; `decay-private/shards/` is only the 30-day export of census snapshots. Do not make a shard
+heartbeat depend on R2, and do not make the website a shard dependency.
+
+**R2 has a free allowance, not a hard cap.** The subscription is `R2 Paid` at a `$0` fixed price.
+Stay inside 10 GB-month Standard storage, 1M Class A operations and 10M Class B operations. Do not
+enable Infrequent Access (no free tier, 30-day minimum), versioning or replication while the
+account must remain at zero. R2 has no spending limit; lifecycle rules and a pre-upload quota check
+are the guardrails.
+
+**Cloudflare credentials live in `website/.env.cloudflare`, which is ignored and restricted to the
+current Windows account with `icacls`.** The website binary does not read that file. Never copy its
+values into `AGENTS.md`, source, logs or a committed config. The token was shared in a chat transcript, so rotate it after the deployment is
+stable and update only the ignored file.

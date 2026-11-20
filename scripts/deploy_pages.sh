@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Deploy the static public face only after the local and Cloudflare zero-spend
+# gates pass. This is the supported path; do not call `wrangler pages deploy`
+# directly for production.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+set -a
+# shellcheck disable=SC1091
+. ./.env.cloudflare
+set +a
+
+"${PYTHON:-python}" scripts/cloudflare_guard.py --local --cloudflare
+
+exec npx wrangler pages deploy deploy/cloudflare/edge \
+  --project-name decay-website \
+  --branch main \
+  --commit-dirty=true

@@ -1,0 +1,15 @@
+# Human ratification registry (W2). The deploy gate treats an empty list as a
+# closed gate. Each entry signs the hash of the exact diff it reviewed.
+#
+# [[ratification]]
+# subject = "spec"
+# diff_hash = "blake3:..."
+# name = "Named Human"
+# role = "security"
+# signed_at = "2026-01-01T00:00:00Z"
+# expires_at = "2026-04-01T00:00:00Z"
+# public_key = "base64url-encoded-ed25519-public-key"
+# signature = "base64url-encoded-ed25519-signature-over-diff_hash"
+
+version = 1
+ratifications = []

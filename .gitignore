@@ -1,0 +1,12 @@
+/target
+/dist
+/.env
+/.env.cloudflare
+/.dev.vars
+/.wrangler/
+/tmp/
+/config/production.toml
+/config/local.toml
+*.log
+.DS_Store
+Thumbs.db

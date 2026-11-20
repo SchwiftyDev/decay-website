@@ -1,0 +1,29 @@
+# Numeric budgets. `cargo run -p xtask -- budget` fails CI when one is exceeded.
+# Values are deliberately small and must be raised by a reviewed spec change.
+
+version = 1
+
+[code]
+direct_dependencies = 40          # workspace.dependencies entries
+languages = 1                     # Rust only for first-party code
+deployable_roles = 3              # all, web, admin
+endpoints = 32                    # product surfaces must stay small
+feature_flags = 24
+unsafe_blocks = 0
+
+[web]
+html_uncompressed_bytes = 100_000
+javascript_bytes = 10_240
+third_party_requests = 0
+type_sizes = 6
+palette_colors = 8
+motion_ms = 200
+
+[assets]
+static_total_bytes = 524_288
+single_asset_bytes = 262_144
+
+[operations]
+transactional_stores = 2          # Postgres + session cache
+rto_minutes = 30
+rpo_minutes = 5
