@@ -133,9 +133,9 @@ FRIEND_TABS = [
 ]
 
 FRIEND_COPY = {
-    "Friends": "Your friends appear here once the account service is connected.",
-    "Following": "Creators you follow appear here.",
-    "Followers": "People who follow you appear here.",
+    "Friends": "Your friends, once the account service is connected.",
+    "Following": "Creators you follow.",
+    "Followers": "People who follow you.",
     "Requests": "Requests waiting on you. Each names who sent it and what it came from.",
 }
 
@@ -203,7 +203,7 @@ SETTINGS = [
     ]),
 ]
 
-settings_body = page_head("Account", "Settings", "No account is signed in. These rows hold real values once one is.")
+settings_body = page_head("Account", "Settings", "No account is signed in. Every value below is unset.")
 settings_body += '<fieldset class="settings-switch"><legend class="settings-legend">Settings sections</legend>'
 settings_body += '<nav class="settings-nav" aria-label="Settings sections">'
 for index, (slug, label, _, _) in enumerate(SETTINGS):
@@ -394,7 +394,7 @@ help_body += """<div class="help-grid">
 <a class="help-card" href="/design"><h2>Start a project</h2><p>Creator workspaces and publishing.</p></a>
 <a class="help-card" href="/disputes"><h2>Reports and disputes</h2><p>What a report does, and what it does not.</p></a>
 <a class="help-card" href="/settings"><h2>Account and settings</h2><p>Where account controls live.</p></a>
-<a class="help-card" href="/about"><h2>About this build</h2><p>What is connected and what is not.</p></a>
+<a class="help-card" href="/about"><h2>What is connected</h2><p>What works, and what is off.</p></a>
 </div>
 """
 write("help/index.html", page("Help", help_body))
@@ -415,7 +415,7 @@ def legal(title: str, lede: str, sections) -> str:
 write(
     "privacy/index.html",
     legal("Privacy", "What this site keeps.", [
-        ("Nothing personal", "These pages are static: no cookies, no third-party scripts, no session."),
+        ("Storage", "These pages are static: no cookies, no third-party scripts, no session."),
         ("Delivery", "Cloudflare Pages serves the files and keeps standard request logs for security."),
         ("Search", "A search sends its query to the page. No index stores it."),
         ("Contact", "No contact channel is published while the product is private."),
@@ -596,7 +596,7 @@ creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__i
 <div class="creator-update"><p>No updates yet.</p></div>
 <h2>Learn</h2>
 <div class="creator-learn">
-<a class="creator-learn__link" href="/help">How this build works</a>
+<a class="creator-learn__link" href="/help">How it works</a>
 <a class="creator-learn__link" href="/about">About Decay</a>
 </div>
 </aside>
