@@ -1,8 +1,8 @@
 """Build the remaining product pages from the real Home document.
 
-Every page keeps Home's own header, rail and footer byte for byte, so the
-chrome cannot drift. Only the <title>, the main landmark's content and the
-rail/topbar current-item markers change.
+Every player page reuses Home's header, rail and footer byte for byte, so the
+chrome cannot drift. /design is the one page with its own creator shell, built
+from the same components and tokens.
 """
 
 import re
@@ -12,7 +12,18 @@ EDGE = Path("deploy/cloudflare/edge")
 TEMPLATE = (EDGE / "home/index.html").read_text(encoding="utf-8")
 MAIN = re.compile(r'<main id="main"[^>]*>.*?</main>', re.S)
 
+# Copy that made the pages read like a status report instead of a product.
+BANNED = ("in this build", "is invented", "rather than", "deliberately", "seamless", "elevate")
+
+
+def check_copy(text: str) -> None:
+    lowered = text.lower()
+    for phrase in BANNED:
+        assert phrase not in lowered, f"copy still says {phrase!r}"
+
+
 def page(title: str, content: str, rail: str | None = None, nav: str | None = None, busy: bool = False, extra: str = "") -> str:
+    check_copy(content)
     text = TEMPLATE
 
     home_title = "<title>Home · Decay</title>"
@@ -21,11 +32,6 @@ def page(title: str, content: str, rail: str | None = None, nav: str | None = No
 
     assert text.count("</head>") == 1, "template head moved"
     text = text.replace("</head>", f'<link rel="stylesheet" href="/focused.css">\n{extra}</head>')
-
-    broken = "\ufffd 2026 Decay. All rights reserved."
-    if broken in text:
-        assert text.count(broken) == 1, "footer glyph is ambiguous"
-        text = text.replace(broken, "\u00a9 2026 Decay. All rights reserved.")
 
     if rail and rail != "/home":
         assert text.count('href="/home" aria-current="page"') == 1, "rail home marker moved"
@@ -127,21 +133,20 @@ FRIEND_TABS = [
 ]
 
 FRIEND_COPY = {
-    "Friends": ("People", "Your friends load here. Names, presence and actions appear only after the account service returns data."),
-    "Following": ("People", "Creators you follow load here. Nothing is invented while the account service is unavailable."),
-    "Followers": ("People", "People who follow you load here. Names stay hidden until the account service answers."),
-    "Requests": ("People", "Incoming requests load here. Each request shows who sent it and what it is attached to before you accept."),
+    "Friends": "Your friends appear here once the account service is connected.",
+    "Following": "Creators you follow appear here.",
+    "Followers": "People who follow you appear here.",
+    "Requests": "Requests waiting on you. Each names who sent it and what it came from.",
 }
 
 
 def friends_page(tab: str) -> str:
-    kicker, lede = FRIEND_COPY[tab]
     action = (
         '<button class="button" type="button" disabled>Ignore all</button>'
         if tab == "Requests"
         else '<button class="button" type="button" disabled>Add friend</button>'
     )
-    body = page_head(kicker, tab, lede, action)
+    body = page_head("People", tab, FRIEND_COPY[tab], action)
     body += tabs(FRIEND_TABS, tab)
     body += """<div class="toolbar">
 <form class="page-search" role="search" action="/friends/" method="get">
@@ -156,88 +161,49 @@ def friends_page(tab: str) -> str:
 
 
 for _tab in ("Friends", "Following", "Followers", "Requests"):
-    slug = "" if _tab == "Friends" else _tab.lower() + "/"
-    write(f"friends/{slug}index.html", friends_page(_tab))
+    _slug = "" if _tab == "Friends" else _tab.lower() + "/"
+    write(f"friends/{_slug}index.html", friends_page(_tab))
 
 
 # ---------- Settings ----------
 
 SETTINGS = [
-    (
-        "account",
-        "Account",
-        "No signed-in account is attached to this build.",
-        [
-            ("Display name", "Not connected", True),
-            ("Username", "Not connected", True),
-            ("Email address", "Not connected", True),
-            ("Phone number", "Not connected", False),
-        ],
-    ),
-    (
-        "security",
-        "Security",
-        "Sign-in is not connected, so passwords, passkeys and recovery are unavailable.",
-        [
-            ("Password", "Not connected", False),
-            ("Passkeys", "None added", False),
-            ("Two-step verification", "Not configured", False),
-        ],
-    ),
-    (
-        "privacy",
-        "Privacy and content",
-        "Profile and search visibility become configurable when account truth exists.",
-        [
-            ("Profile visibility", "Not configured", False),
-            ("Search visibility", "Not configured", False),
-            ("Who can send requests", "Not configured", False),
-        ],
-    ),
-    (
-        "notifications",
-        "Notifications",
-        "No notification channel is connected.",
-        [
-            ("Email notifications", "Not configured", False),
-            ("Product updates", "Not configured", False),
-        ],
-    ),
-    (
-        "billing",
-        "Billing",
-        "Purchases, balances and payouts are not open in this build, so there is nothing to bill.",
-        [
-            ("Payment methods", "None", False),
-            ("Subscriptions", "None", False),
-            ("Payout account", "Not connected", False),
-        ],
-    ),
-    (
-        "sessions",
-        "Sessions",
-        "A signed-in session will appear here; this browser holds no account session.",
-        [
-            ("Active sessions", "None", False),
-            ("Current device", "This browser", False),
-        ],
-    ),
-    (
-        "appearance",
-        "Appearance",
-        "The product is dark by design while the platform is in development.",
-        [
-            ("Theme", "Dark (fixed)", False),
-            ("Motion", "Follows system", False),
-        ],
-    ),
+    ("account", "Account", "No signed-in account.", [
+        ("Display name", "—", True),
+        ("Username", "—", True),
+        ("Email address", "—", True),
+        ("Phone number", "—", False),
+    ]),
+    ("security", "Security", "Sign-in is not connected.", [
+        ("Password", "—", False),
+        ("Passkeys", "None", False),
+        ("Two-step verification", "—", False),
+    ]),
+    ("privacy", "Privacy and content", "Profile and search visibility.", [
+        ("Profile visibility", "—", False),
+        ("Search visibility", "—", False),
+        ("Who can send requests", "—", False),
+    ]),
+    ("notifications", "Notifications", "No channels connected.", [
+        ("Email notifications", "—", False),
+        ("Product updates", "—", False),
+    ]),
+    ("billing", "Billing", "No payment method, nothing to bill.", [
+        ("Payment methods", "None", False),
+        ("Subscriptions", "None", False),
+        ("Payouts", "—", False),
+    ]),
+    ("sessions", "Sessions", "This browser is not a session.", [
+        ("Active sessions", "None", False),
+        ("Current device", "This browser", False),
+    ]),
+    ("appearance", "Appearance", "Dark, fixed while the product is in development.", [
+        ("Theme", "Dark", False),
+        ("Motion", "System", False),
+    ]),
 ]
 
-settings_body = page_head(
-    "Account",
-    "Settings",
-    "Account truth is not connected in this build. Each row shows where a real value will appear; none is invented.",
-)
+settings_body = page_head("Account", "Settings", "No account is signed in. These rows hold real values once one is.")
 settings_body += '<fieldset class="settings-switch"><legend class="settings-legend">Settings sections</legend>'
 settings_body += '<nav class="settings-nav" aria-label="Settings sections">'
 for index, (slug, label, _, _) in enumerate(SETTINGS):
@@ -277,25 +243,25 @@ DISPUTE_ART = """<div class="dispute-art" aria-hidden="true">
 dispute_body = page_head(
     "Trust and safety",
     "Reports and disputes",
-    "A report is a request for review, not a removal. This build has no reports in review, so the table stays empty.",
+    "A report asks for review. It does not remove anything.",
     '<a class="button" href="/help">Review policy</a>',
 )
 dispute_body += f"""<section class="dispute-hero">
 <div>
-<h2>Nothing needs a decision right now.</h2>
-<p>A report stays attached to the content it describes and moves through review. If the creator deletes that content, the report closes without a public decision.</p>
+<h2>No reports yet.</h2>
+<p>A report stays with the content it names until a moderator decides. If the creator deletes that content, it closes with no decision.</p>
 <ul>
-<li>Content is not removed automatically when it is reported.</li>
-<li>Age restrictions are applied only after review.</li>
-<li>Every decision records its reason and its appeal path.</li>
+<li>Reporting never takes content down by itself.</li>
+<li>Age limits come from review, not from a report.</li>
+<li>Every decision records its reason and its appeal.</li>
 </ul>
 </div>
 {DISPUTE_ART}
 </section>
 <div class="steps">
-<div class="step"><strong>Report</strong><span>Choose the content and the reason.</span></div>
-<div class="step"><strong>Review</strong><span>A moderator checks context against policy.</span></div>
-<div class="step"><strong>Decision</strong><span>The outcome and appeal path are recorded.</span></div>
+<div class="step"><strong>Report</strong><span>Pick the content and a reason.</span></div>
+<div class="step"><strong>Review</strong><span>A moderator checks it against policy.</span></div>
+<div class="step"><strong>Decision</strong><span>Outcome and appeal are recorded.</span></div>
 </div>
 """
 dispute_body += tabs(
@@ -304,7 +270,7 @@ dispute_body += tabs(
 )
 dispute_body += """<div class="table" role="table" aria-label="Reports">
 <div class="table__head" role="row"><span role="columnheader">Type</span><span role="columnheader">Content</span><span role="columnheader">Reason</span><span role="columnheader">Status</span></div>
-<div class="table__empty" role="row">No reports in this view.</div>
+<div class="table__empty" role="row">No reports.</div>
 </div>
 """
 write("disputes/index.html", page("Reports and disputes", dispute_body, rail="/disputes"))
@@ -315,41 +281,27 @@ write("disputes/index.html", page("Reports and disputes", dispute_body, rail="/d
 store_body = page_head(
     "Marketplace",
     "Store",
-    "The catalogue and checkout are not connected. The Store shows its empty state rather than invented listings.",
+    "Nothing for sale yet.",
     '<a class="button" href="/exchange">Open the Exchange</a>',
 )
 store_body += tabs(
     [("Featured", "/store/"), ("Characters", "/store/?category=characters"), ("Items", "/store/?category=items"), ("Plugins", "/store/?category=plugins")],
     "Featured",
 )
-store_body += empty_panel(
-    "No items are available.",
-    "A listing appears here only after the catalogue and checkout are connected.",
-    "/exchange",
-    "Browse the Exchange",
-)
+store_body += empty_panel("The catalogue is empty.", "Listings arrive with checkout.", "/exchange", "Browse the Exchange")
 write("store/index.html", page("Store", store_body, nav="store"))
 
 
 # ---------- Search ----------
 
-search_body = page_head(
-    "Catalogue",
-    "Search",
-    "Search has no index behind it in this build. The field is real; the result source is not.",
-)
+search_body = page_head("Catalogue", "Search", "No index yet.")
 search_body += """<form class="page-search page-search--wide" role="search" action="/search" method="get">
 <label class="visually-hidden" for="page-search">Search Decay</label>
 <input id="page-search" type="search" name="q" placeholder="Search experiences and creators" autocomplete="off" spellcheck="false">
 <button class="button button--primary" type="submit">Search</button>
 </form>
 """
-search_body += empty_panel(
-    "No results yet.",
-    "Results will appear when the catalogue is connected. Until then, browse the listings that exist.",
-    "/listings",
-    "Browse Listings",
-)
+search_body += empty_panel("No results.", "Search starts working when the catalogue does.", "/listings", "Browse Listings")
 write("search/index.html", page("Search", search_body))
 
 
@@ -358,26 +310,17 @@ write("search/index.html", page("Search", search_body))
 games_body = page_head(
     "Creator",
     "Your games",
-    "Projects live in the Creator workspace. No project is open in this build.",
+    "Projects open in Creator.",
     '<a class="button" href="/design">Open Creator</a>',
 )
 games_body += tabs([("All", "/games/"), ("Drafts", "/games/?tab=drafts"), ("Published", "/games/?tab=published")], "All")
-games_body += empty_panel(
-    "No projects yet.",
-    "Create a project in the Creator workspace and it will appear here.",
-    "/design",
-    "Open Creator",
-)
+games_body += empty_panel("No projects.", "Start one in Creator.", "/design", "Open Creator")
 write("games/index.html", page("Your games", games_body, rail="/games", nav="design"))
 
 
 # ---------- Connections ----------
 
-connections_body = page_head(
-    "People",
-    "Connections",
-    "Following and followers load here. Names appear only after the account service returns data.",
-)
+connections_body = page_head("People", "Connections", "Following and followers, once the account service answers.")
 connections_body += tabs(
     [("Following", "/connections/?tab=following"), ("Followers", "/connections/?tab=followers")],
     "Following",
@@ -388,30 +331,17 @@ write("connections/index.html", page("Connections", connections_body, rail="/con
 
 # ---------- Fandoms ----------
 
-fandoms_body = page_head(
-    "Discovery",
-    "Fandoms",
-    "Communities you follow and their updates appear here once the catalogue exists.",
-)
-fandoms_body += empty_panel(
-    "No fandoms followed yet.",
-    "A fandom appears when you follow it from a listing.",
-    "/listings",
-    "Browse Listings",
-)
+fandoms_body = page_head("Discovery", "Fandoms", "Communities you follow.")
+fandoms_body += empty_panel("Nothing followed.", "Follow a fandom from a listing.", "/listings", "Browse Listings")
 write("fandoms/index.html", page("Fandoms", fandoms_body, rail="/fandoms"))
 
 
 # ---------- Transactions ----------
 
-transactions_body = page_head(
-    "Wallet",
-    "Transactions",
-    "Balances and history are not connected, so no amount is shown.",
-)
+transactions_body = page_head("Wallet", "Transactions", "No balance and no history.")
 transactions_body += """<div class="table" role="table" aria-label="Transactions">
 <div class="table__head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span><span role="columnheader">Amount</span><span role="columnheader">Status</span></div>
-<div class="table__empty" role="row">No transactions yet.</div>
+<div class="table__empty" role="row">No transactions.</div>
 </div>
 """
 write("transactions/index.html", page("Transactions", transactions_body))
@@ -419,35 +349,28 @@ write("transactions/index.html", page("Transactions", transactions_body))
 
 # ---------- About ----------
 
-about_body = page_head(
-    "Platform",
-    "About Decay",
-    "Decay is a real-time platform for creating, publishing and playing experiences. This site is its public product surface.",
-)
+about_body = page_head("Platform", "About Decay", "A platform for creating, publishing and playing experiences.")
 about_body += """<div class="about-grid">
 <article class="legal-copy">
 <h2>The product</h2>
-<p>Decay is built around experiences, characters and a shared exchange. The website is a client of platform truth, not a second source of truth for identity, builds, balances, inventory or running sessions.</p>
+<p>Experiences, characters and a shared exchange. This site is a client of platform state, not a second copy of it.</p>
 <h2>This build</h2>
-<p>Accounts, creation tools, the catalogue and payments are not connected. Loading shapes and empty states are deliberate: they show where data will appear without pretending that data exists.</p>
-<h2>Not here yet</h2>
+<p>Accounts, creation, the catalogue and payments are off. So the pages are empty.</p>
+<h2>Not here</h2>
 <ul>
-<li>No installer or download.</li>
-<li>No public account creation.</li>
-<li>No purchase, payout or persistent transaction.</li>
-<li>No invented catalogue, player counts or customer claims.</li>
+<li>No installer.</li>
+<li>No account creation.</li>
+<li>No purchases or payouts.</li>
 </ul>
-<h2>How pages are built</h2>
-<p>Every page is a static document served with the same header, sidebar and footer. There is no client framework, no external font or script host, and no third-party request behind any page.</p>
 </article>
 <aside class="about-note">
 <h2>Status</h2>
 <dl>
 <dt>Build</dt><dd>Private</dd>
-<dt>Accounts</dt><dd>Not connected</dd>
-<dt>Catalogue</dt><dd>Preview only</dd>
-<dt>Payments</dt><dd>Not connected</dd>
-<dt>Creator</dt><dd>Workspace preview</dd>
+<dt>Accounts</dt><dd>Off</dd>
+<dt>Catalogue</dt><dd>Preview</dd>
+<dt>Payments</dt><dd>Off</dd>
+<dt>Creator</dt><dd>Preview</dd>
 </dl>
 <a class="button" href="/privacy">Privacy</a>
 <a class="button" href="/terms">Terms</a>
@@ -459,32 +382,19 @@ write("about/index.html", page("About Decay", about_body))
 
 # ---------- News ----------
 
-news_body = page_head(
-    "Updates",
-    "News",
-    "Product notes appear here when there is something real to publish.",
-)
-news_body += empty_panel(
-    "No posts yet.",
-    "There is no editorial feed to keep current in this build, so nothing is backdated or invented.",
-    "/about",
-    "Read About Decay",
-)
+news_body = page_head("Updates", "News", "Product notes, when there are any.")
+news_body += empty_panel("No posts.", "Nothing is scheduled.", "/about", "Read About Decay")
 write("news/index.html", page("News", news_body))
 
 
 # ---------- Help ----------
 
-help_body = page_head(
-    "Support",
-    "Help",
-    "Short paths into the surfaces that exist. No help article is invented.",
-)
+help_body = page_head("Support", "Help", "Where things are.")
 help_body += """<div class="help-grid">
-<a class="help-card" href="/design"><h2>Start a project</h2><p>Open the Creator workspace and see the project, asset and publishing states.</p></a>
-<a class="help-card" href="/disputes"><h2>Reports and disputes</h2><p>Understand what happens after content is reported, and how a decision is appealed.</p></a>
-<a class="help-card" href="/settings"><h2>Account and settings</h2><p>See where account, privacy and session controls will live.</p></a>
-<a class="help-card" href="/about"><h2>About this build</h2><p>What is connected, what is not, and why the empty states exist.</p></a>
+<a class="help-card" href="/design"><h2>Start a project</h2><p>Creator workspaces and publishing.</p></a>
+<a class="help-card" href="/disputes"><h2>Reports and disputes</h2><p>What a report does, and what it does not.</p></a>
+<a class="help-card" href="/settings"><h2>Account and settings</h2><p>Where account controls live.</p></a>
+<a class="help-card" href="/about"><h2>About this build</h2><p>What is connected and what is not.</p></a>
 </div>
 """
 write("help/index.html", page("Help", help_body))
@@ -492,52 +402,48 @@ write("help/index.html", page("Help", help_body))
 
 # ---------- Legal ----------
 
-privacy_body = page_head("Legal", "Privacy", "This build keeps the data boundary small on purpose.")
-privacy_body += """<article class="legal-copy">
-<h2>What this site does</h2>
-<p>These pages are static files. They do not set cookies, load third-party scripts, or create an account session.</p>
-<h2>Delivery</h2>
-<p>Cloudflare Pages delivers the files and may record standard request metadata for security and operations. No analytics, session replay or advertising script is attached.</p>
-<h2>Data you enter</h2>
-<p>A search field submits a query to the page. There is no search index or account service behind it in this build, so the query is not stored.</p>
-<h2>Contact</h2>
-<p>No contact channel is published while the product is private. Do not send personal data through the site.</p>
-</article>
-"""
-write("privacy/index.html", page("Privacy", privacy_body))
 
-terms_body = page_head("Legal", "Terms", "This build is for evaluation, not production use.")
-terms_body += """<article class="legal-copy">
-<h2>Evaluation build</h2>
-<p>Decay is under development. The website may change or be unavailable without notice.</p>
-<h2>No transactions</h2>
-<p>No purchase, subscription, payout or balance is offered or guaranteed. Do not rely on this site for financial records.</p>
-<h2>No availability commitment</h2>
-<p>Running experiences are separate from this static surface. This site does not promise that any experience, account or catalogue entry remains available.</p>
-<h2>Content</h2>
-<p>Do not submit personal data, payment details, or content you do not have the rights to use.</p>
-</article>
-"""
-write("terms/index.html", page("Terms", terms_body))
+def legal(title: str, lede: str, sections) -> str:
+    body = page_head("Legal", title, lede)
+    body += '<article class="legal-copy">'
+    for heading, copy in sections:
+        body += f"<h2>{heading}</h2><p>{copy}</p>"
+    body += "</article>"
+    return page(title, body)
 
-cookies_body = page_head("Legal", "Cookies", "This site does not set cookies.")
-cookies_body += """<article class="legal-copy">
-<h2>No banner is needed</h2>
-<p>There are no analytics, advertising or preference cookies on these pages. The site does not create an account session, so there is nothing to consent to or withdraw.</p>
-<h2>Delivery logs</h2>
-<p>The CDN may record request metadata for security and operations. That is not a browser cookie and is not used to profile you on this site.</p>
-</article>
-"""
-write("cookies/index.html", page("Cookies", cookies_body))
+
+write(
+    "privacy/index.html",
+    legal("Privacy", "What this site keeps.", [
+        ("Nothing personal", "These pages are static: no cookies, no third-party scripts, no session."),
+        ("Delivery", "Cloudflare Pages serves the files and keeps standard request logs for security."),
+        ("Search", "A search sends its query to the page. No index stores it."),
+        ("Contact", "No contact channel is published while the product is private."),
+    ]),
+)
+
+write(
+    "terms/index.html",
+    legal("Terms", "An evaluation build.", [
+        ("Changes", "Decay is in development and may change or go offline without notice."),
+        ("No money", "Nothing here is sold, owed or guaranteed."),
+        ("Availability", "Experiences run elsewhere. This site promises no uptime."),
+        ("Content", "Do not submit personal data or content you lack the rights to use."),
+    ]),
+)
+
+write(
+    "cookies/index.html",
+    legal("Cookies", "This site sets no cookies.", [
+        ("No banner", "No analytics, ads or preference storage. Nothing to consent to."),
+        ("Logs", "The CDN keeps request metadata for security. That is not a cookie."),
+    ]),
+)
 
 
 # ---------- Experience detail (loading) ----------
 
-game_body = page_head(
-    "Experience",
-    "Loading experience",
-    "The listing is loading. No title, creator, player count or build is invented while the catalogue is unavailable.",
-)
+game_body = page_head("Experience", "Loading experience", "Loading the listing.")
 game_body += """<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/listings">Listings</a><span aria-hidden="true">/</span><span>Loading experience</span></nav>
 <div class="detail-grid">
 <div>
@@ -548,7 +454,7 @@ game_body += """<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/listin
 <aside class="detail-panel">
 <p class="detail-status">Loading</p>
 <button class="button button--primary" type="button" disabled>Play</button>
-<p class="field-value">The experience is not loaded in this build, so nothing is playable here.</p>
+<p class="field-value">Not loaded.</p>
 <a class="button" href="/listings">Back to Listings</a>
 </aside>
 </div>
@@ -558,13 +464,8 @@ write("games/1/untitled-experience/index.html", page("Loading experience", game_
 
 # ---------- 404 ----------
 
-not_found = page_head("Error 404", "Page not found", "The page you followed does not exist.")
-not_found += empty_panel(
-    "Nothing here.",
-    "Return to the product Home or browse the listings that exist.",
-    "/home",
-    "Back to Home",
-)
+not_found = page_head("Error 404", "Page not found", "This page does not exist.")
+not_found += empty_panel("Nothing here.", "Go back to Home, or browse the listings that exist.", "/home", "Back to Home")
 write("404.html", page("Page not found", not_found))
 
 
@@ -605,7 +506,7 @@ creator_head = creator_head.replace(
 
 creator_topbar = f"""<header class="topbar creator-topbar">
 <div class="topbar__inner">
-<div class="topbar__lead">{BRAND_HTML}<span class="creator-topbar__rule" aria-hidden="true"></span><span class="creator-topbar__product">Creator</span><span class="creator-topbar__project">No project selected</span></div>
+<div class="topbar__lead">{BRAND_HTML}<span class="creator-topbar__rule" aria-hidden="true"></span><span class="creator-topbar__product">Creator</span><span class="creator-topbar__project">No project</span></div>
 {SEARCH_HTML}
 <div class="topbar__actions"><a class="topbar__link" href="/home">Back to Decay</a><a class="icon-button" href="/settings" aria-label="Account settings">{GEAR_SVG}</a></div>
 </div>
@@ -645,7 +546,7 @@ creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__i
 <div class="creator-head" id="creator-home">
 <p class="page-kicker">Workspace</p>
 <h1 class="page-title">Creator home</h1>
-<p class="page-lede">Projects, assets and publishing in the creator shell. Nothing is invented while the editor, asset and catalogue services are unavailable.</p>
+<p class="page-lede">Projects, assets and publishing. The editor is not connected yet.</p>
 <div class="page-actions"><button class="button button--primary" type="button" disabled>New project</button></div>
 </div>
 <div class="creator-grid">
@@ -653,12 +554,11 @@ creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__i
 <section class="creator-hero">
 <div class="creator-panel creator-hero__copy">
 <h2>Start with a project</h2>
-<p>A project holds the build, its assets and its publishing history. Create one when the editor service is connected; until then the workspace stays empty.</p>
+<p>A project holds a build, its assets and its publishing history. Create one when the editor is connected.</p>
 <div class="creator-actions"><button class="button" type="button" disabled>Open editor</button></div>
 </div>
 <div class="creator-panel">
-<h2>Publishing checklist</h2>
-<p>Every project passes the same three gates before it reaches the catalogue.</p>
+<h2>Before you publish</h2>
 <ul class="creator-checklist">
 <li class="creator-check">Create the project</li>
 <li class="creator-check">Test the build in a session</li>
@@ -668,32 +568,32 @@ creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__i
 </section>
 <section class="creator-section" id="creator-projects">
 <div class="creator-section__head"><h2>Projects</h2><span class="creator-section__meta">0 projects</span></div>
-<div class="creator-empty">No project selected. New and recent projects appear here.</div>
+<div class="creator-empty">No projects yet.</div>
 </section>
 <section class="creator-section" id="creator-assets">
 <div class="creator-section__head"><h2>Assets</h2><span class="creator-section__meta">0 assets</span></div>
-<div class="creator-empty">No assets uploaded. Models, images and audio appear here once the asset service is connected.</div>
+<div class="creator-empty">No assets yet.</div>
 </section>
 <section class="creator-section" id="creator-publish">
 <div class="creator-section__head"><h2>Publishing</h2><span class="creator-section__meta">Idle</span></div>
-<div class="creator-empty">No project is ready to publish. A build appears after it passes its test session.</div>
+<div class="creator-empty">Nothing to publish.</div>
 </section>
 <section class="creator-section" id="creator-insights">
 <div class="creator-section__head"><h2>Insights</h2><span class="creator-section__meta">No data</span></div>
-<div class="creator-empty">No project data yet. Retention and session metrics appear after a build is live. <a class="creator-learn__link" href="/games">Open your games</a></div>
+<div class="creator-empty">No data until a build is live. <a href="/games">Your games</a></div>
 </section>
 <section class="creator-section" id="creator-team">
 <div class="creator-section__head"><h2>Team</h2><span class="creator-section__meta">1 seat</span></div>
-<div class="creator-empty">No collaborators. Project roles appear here when a project is open.</div>
+<div class="creator-empty">No collaborators yet.</div>
 </section>
 <section class="creator-section" id="creator-settings">
 <div class="creator-section__head"><h2>Workspace settings</h2><span class="creator-section__meta">Not configured</span></div>
-<div class="creator-empty">Workspace settings are not configured. <a class="creator-learn__link" href="/settings">Open account settings</a></div>
+<div class="creator-empty">Not configured. <a href="/settings">Account settings</a></div>
 </section>
 </div>
 <aside class="creator-updates">
 <h2>Updates</h2>
-<div class="creator-update"><p>No creator updates yet. Notes appear here when there is something real to publish.</p></div>
+<div class="creator-update"><p>No updates yet.</p></div>
 <h2>Learn</h2>
 <div class="creator-learn">
 <a class="creator-learn__link" href="/help">How this build works</a>
@@ -717,6 +617,7 @@ CREATOR_DOC = f"""<!doctype html>
 </html>
 """
 
+check_copy(CREATOR_DOC)
 assert CREATOR_DOC.count("<main") == 1
 assert CREATOR_DOC.count("<h1") == 1
 write("design/index.html", CREATOR_DOC)
