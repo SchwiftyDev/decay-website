@@ -64,13 +64,14 @@ def write(path: str, content: str) -> None:
     print(f"wrote {path}")
 
 
-def page_head(kicker: str, title: str, lede: str, actions: str = "") -> str:
+def page_head(kicker: str, title: str, lede: str = "", actions: str = "") -> str:
     action_markup = f'<div class="page-actions">{actions}</div>' if actions else ""
+    lede_markup = f'<p class="page-lede">{lede}</p>' if lede else ""
     return f"""<header class="page-head">
 <div>
 <p class="page-kicker">{kicker}</p>
 <h1 class="page-title">{title}</h1>
-<p class="page-lede">{lede}</p>
+{lede_markup}
 </div>
 {action_markup}
 </header>
@@ -244,7 +245,6 @@ dispute_body = page_head(
     "Trust and safety",
     "Reports and disputes",
     "A report asks for review. It does not remove anything.",
-    '<a class="button" href="/help">Review policy</a>',
 )
 dispute_body += f"""<section class="dispute-hero">
 <div>
@@ -264,10 +264,6 @@ dispute_body += f"""<section class="dispute-hero">
 <div class="step"><strong>Decision</strong><span>Outcome and appeal are recorded.</span></div>
 </div>
 """
-dispute_body += tabs(
-    [("All", "/disputes/"), ("Open", "/disputes/?status=open"), ("Resolved", "/disputes/?status=resolved")],
-    "All",
-)
 dispute_body += """<div class="table" role="table" aria-label="Reports">
 <div class="table__head" role="row"><span role="columnheader">Type</span><span role="columnheader">Content</span><span role="columnheader">Reason</span><span role="columnheader">Status</span></div>
 <div class="table__empty" role="row">No reports.</div>
@@ -278,16 +274,7 @@ write("disputes/index.html", page("Reports and disputes", dispute_body, rail="/d
 
 # ---------- Store ----------
 
-store_body = page_head(
-    "Marketplace",
-    "Store",
-    "Nothing for sale yet.",
-    '<a class="button" href="/exchange">Open the Exchange</a>',
-)
-store_body += tabs(
-    [("Featured", "/store/"), ("Characters", "/store/?category=characters"), ("Items", "/store/?category=items"), ("Plugins", "/store/?category=plugins")],
-    "Featured",
-)
+store_body = page_head("Marketplace", "Store", "Nothing for sale yet.")
 store_body += empty_panel("The catalogue is empty.", "Listings arrive with checkout.", "/exchange", "Browse the Exchange")
 write("store/index.html", page("Store", store_body, nav="store"))
 
@@ -307,13 +294,7 @@ write("search/index.html", page("Search", search_body))
 
 # ---------- Games ----------
 
-games_body = page_head(
-    "Creator",
-    "Your games",
-    "Projects open in Creator.",
-    '<a class="button" href="/design">Open Creator</a>',
-)
-games_body += tabs([("All", "/games/"), ("Drafts", "/games/?tab=drafts"), ("Published", "/games/?tab=published")], "All")
+games_body = page_head("Creator", "Your games", "Projects open in Creator.")
 games_body += empty_panel("No projects.", "Start one in Creator.", "/design", "Open Creator")
 write("games/index.html", page("Your games", games_body, rail="/games", nav="design"))
 
@@ -321,10 +302,6 @@ write("games/index.html", page("Your games", games_body, rail="/games", nav="des
 # ---------- Connections ----------
 
 connections_body = page_head("People", "Connections", "Following and followers, once the account service answers.")
-connections_body += tabs(
-    [("Following", "/connections/?tab=following"), ("Followers", "/connections/?tab=followers")],
-    "Following",
-)
 connections_body += skeleton_cards(6)
 write("connections/index.html", page("Connections", connections_body, rail="/connections", busy=True))
 
@@ -389,7 +366,7 @@ write("news/index.html", page("News", news_body))
 
 # ---------- Help ----------
 
-help_body = page_head("Support", "Help", "Where things are.")
+help_body = page_head("Support", "Help", "Start here.")
 help_body += """<div class="help-grid">
 <a class="help-card" href="/design"><h2>Start a project</h2><p>Creator workspaces and publishing.</p></a>
 <a class="help-card" href="/disputes"><h2>Reports and disputes</h2><p>What a report does, and what it does not.</p></a>
@@ -443,7 +420,7 @@ write(
 
 # ---------- Experience detail (loading) ----------
 
-game_body = page_head("Experience", "Loading experience", "Loading the listing.")
+game_body = page_head("Experience", "Loading experience")
 game_body += """<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/listings">Listings</a><span aria-hidden="true">/</span><span>Loading experience</span></nav>
 <div class="detail-grid">
 <div>
@@ -464,7 +441,7 @@ write("games/1/untitled-experience/index.html", page("Loading experience", game_
 
 # ---------- 404 ----------
 
-not_found = page_head("Error 404", "Page not found", "This page does not exist.")
+not_found = page_head("Error 404", "Page not found")
 not_found += empty_panel("Nothing here.", "Go back to Home, or browse the listings that exist.", "/home", "Back to Home")
 write("404.html", page("Page not found", not_found))
 
@@ -518,7 +495,7 @@ creator_rail = f"""<aside class="rail creator-rail" aria-label="Creator navigati
 <div class="rail__body">
 <nav class="rail__nav" aria-label="Creator">
 <section class="rail__section">
-<h2 class="rail__heading"><span>Workspace</span></h2>
+<h2 class="rail__heading"><span>Create</span></h2>
 <ul class="rail__list">
 {rail_item("Home", "#creator-home", "/home", True)}
 {rail_item("Projects", "#creator-projects", "/games")}
@@ -537,7 +514,7 @@ creator_rail = f"""<aside class="rail creator-rail" aria-label="Creator navigati
 <ul class="rail__list rail__list--tail">
 <li><a class="rail__link" href="#creator-settings">{gear_rail_icon}<span class="rail__link-label">Workspace settings</span></a></li>
 </ul>
-<p class="rail__copyright">Creator is where projects, assets and publishing live.</p>
+<p class="rail__copyright">© 2026 Decay</p>
 </div>
 </details>
 </aside>"""
@@ -583,7 +560,7 @@ creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__i
 <div class="creator-empty">No data until a build is live. <a href="/games">Your games</a></div>
 </section>
 <section class="creator-section" id="creator-team">
-<div class="creator-section__head"><h2>Team</h2><span class="creator-section__meta">1 seat</span></div>
+<div class="creator-section__head"><h2>Team</h2></div>
 <div class="creator-empty">No collaborators yet.</div>
 </section>
 <section class="creator-section" id="creator-settings">
