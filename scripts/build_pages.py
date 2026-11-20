@@ -568,15 +568,87 @@ not_found += empty_panel(
 write("404.html", page("Page not found", not_found))
 
 
-# ---------- Design: creator dashboard inside the shared rail layout ----------
+# ---------- Design: its own creator shell ----------
 
-creator_body = page_head(
-    "Workspace",
-    "Creator",
-    "Your projects, assets and publishing states, in the same frame as the rest of Decay. Nothing is invented while the editor, asset and catalogue services are unavailable.",
-    '<button class="button button--primary" type="button" disabled>New project</button>',
+BRAND_HTML = re.search(r'<a class="brand".*?</a>', TEMPLATE, re.S)
+assert BRAND_HTML is not None, "brand block missing from the Home document"
+BRAND_HTML = BRAND_HTML.group(0)
+
+SEARCH_HTML = re.search(r'<form class="search".*?</form>', TEMPLATE, re.S).group(0)
+GEAR_SVG = re.search(r'<svg class="icon-button__icon".*?</svg>', TEMPLATE, re.S).group(0)
+RAIL_HTML = re.search(r'<aside class="rail".*?</aside>', TEMPLATE, re.S).group(0)
+HEAD_HTML = re.search(r'<head>.*?</head>', TEMPLATE, re.S).group(0)
+
+
+def rail_icon(href: str) -> str:
+    block = re.search(r'<a class="rail__link" href="' + re.escape(href) + r'"[^>]*>.*?</a>', RAIL_HTML, re.S)
+    assert block is not None, f"no rail icon for {href}"
+    return re.search(r'<svg class="rail__link-icon".*?</svg>', block.group(0), re.S).group(0)
+
+
+def rail_item(label: str, target: str, icon_href: str, current: bool = False) -> str:
+    mark = ' aria-current="page"' if current else ""
+    return (
+        f'<li><a class="rail__link" href="{target}"{mark}>{rail_icon(icon_href)}'
+        f'<span class="rail__link-label">{label}</span></a></li>'
+    )
+
+
+gear_rail_icon = GEAR_SVG.replace("icon-button__icon", "rail__link-icon", 1)
+
+creator_head = HEAD_HTML.replace("<title>Home · Decay</title>", "<title>Creator · Decay</title>")
+assert creator_head != HEAD_HTML, "creator title not set"
+creator_head = creator_head.replace(
+    "</head>",
+    '<link rel="stylesheet" href="/focused.css">\n<link rel="stylesheet" href="/creator.css">\n</head>',
 )
-creator_body += """<div class="creator-grid">
+
+creator_topbar = f"""<header class="topbar creator-topbar">
+<div class="topbar__inner">
+<div class="topbar__lead">{BRAND_HTML}<span class="creator-topbar__rule" aria-hidden="true"></span><span class="creator-topbar__product">Creator</span><span class="creator-topbar__project">No project selected</span></div>
+{SEARCH_HTML}
+<div class="topbar__actions"><a class="topbar__link" href="/home">Back to Decay</a><a class="icon-button" href="/settings" aria-label="Account settings">{GEAR_SVG}</a></div>
+</div>
+</header>"""
+
+creator_rail = f"""<aside class="rail creator-rail" aria-label="Creator navigation">
+<details class="rail__details" open="">
+<summary class="rail__toggle"><span>Creator</span></summary>
+<div class="rail__body">
+<nav class="rail__nav" aria-label="Creator">
+<section class="rail__section">
+<h2 class="rail__heading"><span>Workspace</span></h2>
+<ul class="rail__list">
+{rail_item("Home", "#creator-home", "/home", True)}
+{rail_item("Projects", "#creator-projects", "/games")}
+{rail_item("Assets", "#creator-assets", "/character")}
+{rail_item("Publish", "#creator-publish", "/discover/promising")}
+</ul>
+</section>
+<section class="rail__section">
+<h2 class="rail__heading"><span>Grow</span></h2>
+<ul class="rail__list">
+{rail_item("Insights", "#creator-insights", "/discover/popular")}
+{rail_item("Team", "#creator-team", "/connections")}
+</ul>
+</section>
+</nav>
+<ul class="rail__list rail__list--tail">
+<li><a class="rail__link" href="#creator-settings">{gear_rail_icon}<span class="rail__link-label">Workspace settings</span></a></li>
+</ul>
+<p class="rail__copyright">Creator is where projects, assets and publishing live.</p>
+</div>
+</details>
+</aside>"""
+
+creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__inner">
+<div class="creator-head" id="creator-home">
+<p class="page-kicker">Workspace</p>
+<h1 class="page-title">Creator home</h1>
+<p class="page-lede">Projects, assets and publishing in the creator shell. Nothing is invented while the editor, asset and catalogue services are unavailable.</p>
+<div class="page-actions"><button class="button button--primary" type="button" disabled>New project</button></div>
+</div>
+<div class="creator-grid">
 <div>
 <section class="creator-hero">
 <div class="creator-panel creator-hero__copy">
@@ -594,27 +666,27 @@ creator_body += """<div class="creator-grid">
 </ul>
 </div>
 </section>
-<section class="creator-section" id="projects">
+<section class="creator-section" id="creator-projects">
 <div class="creator-section__head"><h2>Projects</h2><span class="creator-section__meta">0 projects</span></div>
 <div class="creator-empty">No project selected. New and recent projects appear here.</div>
 </section>
-<section class="creator-section" id="assets">
+<section class="creator-section" id="creator-assets">
 <div class="creator-section__head"><h2>Assets</h2><span class="creator-section__meta">0 assets</span></div>
 <div class="creator-empty">No assets uploaded. Models, images and audio appear here once the asset service is connected.</div>
 </section>
-<section class="creator-section" id="publish">
+<section class="creator-section" id="creator-publish">
 <div class="creator-section__head"><h2>Publishing</h2><span class="creator-section__meta">Idle</span></div>
 <div class="creator-empty">No project is ready to publish. A build appears after it passes its test session.</div>
 </section>
-<section class="creator-section" id="insights">
+<section class="creator-section" id="creator-insights">
 <div class="creator-section__head"><h2>Insights</h2><span class="creator-section__meta">No data</span></div>
 <div class="creator-empty">No project data yet. Retention and session metrics appear after a build is live. <a class="creator-learn__link" href="/games">Open your games</a></div>
 </section>
-<section class="creator-section" id="team">
+<section class="creator-section" id="creator-team">
 <div class="creator-section__head"><h2>Team</h2><span class="creator-section__meta">1 seat</span></div>
 <div class="creator-empty">No collaborators. Project roles appear here when a project is open.</div>
 </section>
-<section class="creator-section" id="workspace-settings">
+<section class="creator-section" id="creator-settings">
 <div class="creator-section__head"><h2>Workspace settings</h2><span class="creator-section__meta">Not configured</span></div>
 <div class="creator-empty">Workspace settings are not configured. <a class="creator-learn__link" href="/settings">Open account settings</a></div>
 </section>
@@ -629,6 +701,23 @@ creator_body += """<div class="creator-grid">
 </div>
 </aside>
 </div>
+</div></main>"""
+
+CREATOR_DOC = f"""<!doctype html>
+<html lang="en" dir="ltr">
+{creator_head}
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+{creator_topbar}
+<div class="workspace">
+{creator_rail}
+{creator_main}
+</div>
+</body>
+</html>
 """
-write("design/index.html", page("Creator", creator_body, nav="design", extra='<link rel="stylesheet" href="/creator.css">\n'))
+
+assert CREATOR_DOC.count("<main") == 1
+assert CREATOR_DOC.count("<h1") == 1
+write("design/index.html", CREATOR_DOC)
 print("all pages built from the Home shell")

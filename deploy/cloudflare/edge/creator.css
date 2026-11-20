@@ -167,7 +167,66 @@
   }
 }
 
+/* Creator shell: own top bar and rail, built from the same components. */
+.creator-topbar .topbar__inner {
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 22rem) auto;
+}
+
+.creator-topbar__rule {
+  inline-size: var(--border-width);
+  block-size: 1.25rem;
+  background: var(--color-border);
+}
+
+.creator-topbar__product {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.creator-topbar__project {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--color-subtle);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.creator-rail .rail__link[aria-current="page"] {
+  background: var(--color-hover);
+}
+
+.creator-head {
+  margin-block-end: var(--space-5);
+}
+
+.creator-head .page-kicker {
+  margin: 0 0 var(--space-2);
+}
+
+.creator-head .page-title {
+  margin-block-end: var(--space-2);
+}
+
+.creator-head .page-lede {
+  margin-block-end: var(--space-4);
+}
+
+@media (max-width: 70rem) {
+  .creator-hero {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 50rem) {
+  .creator-topbar__project,
+  .creator-topbar__rule {
+    display: none;
+  }
+
   .creator-hero {
     grid-template-columns: 1fr;
   }
