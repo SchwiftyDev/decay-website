@@ -250,11 +250,6 @@ dispute_body += f"""<section class="dispute-hero">
 <div>
 <h2>No reports yet.</h2>
 <p>A report stays with the content it names until a moderator decides. If the creator deletes that content, it closes with no decision.</p>
-<ul>
-<li>Reporting never takes content down by itself.</li>
-<li>Age limits come from review, not from a report.</li>
-<li>Every decision records its reason and its appeal.</li>
-</ul>
 </div>
 {DISPUTE_ART}
 </section>
@@ -274,14 +269,14 @@ write("disputes/index.html", page("Reports and disputes", dispute_body, rail="/d
 
 # ---------- Store ----------
 
-store_body = page_head("Marketplace", "Store", "Nothing for sale yet.")
+store_body = page_head("Marketplace", "Store", "Games, characters and items.")
 store_body += empty_panel("The catalogue is empty.", "Listings arrive with checkout.", "/exchange", "Browse the Exchange")
 write("store/index.html", page("Store", store_body, nav="store"))
 
 
 # ---------- Search ----------
 
-search_body = page_head("Catalogue", "Search", "No index yet.")
+search_body = page_head("Catalogue", "Search", "Experiences and creators.")
 search_body += """<form class="page-search page-search--wide" role="search" action="/search" method="get">
 <label class="visually-hidden" for="page-search">Search Decay</label>
 <input id="page-search" type="search" name="q" placeholder="Search experiences and creators" autocomplete="off" spellcheck="false">
@@ -315,7 +310,7 @@ write("fandoms/index.html", page("Fandoms", fandoms_body, rail="/fandoms"))
 
 # ---------- Transactions ----------
 
-transactions_body = page_head("Wallet", "Transactions", "No balance and no history.")
+transactions_body = page_head("Wallet", "Transactions", "Balance and history.")
 transactions_body += """<div class="table" role="table" aria-label="Transactions">
 <div class="table__head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span><span role="columnheader">Amount</span><span role="columnheader">Status</span></div>
 <div class="table__empty" role="row">No transactions.</div>
@@ -331,14 +326,8 @@ about_body += """<div class="about-grid">
 <article class="legal-copy">
 <h2>The product</h2>
 <p>Experiences, characters and a shared exchange. This site is a client of platform state, not a second copy of it.</p>
-<h2>This build</h2>
-<p>Accounts, creation, the catalogue and payments are off. So the pages are empty.</p>
-<h2>Not here</h2>
-<ul>
-<li>No installer.</li>
-<li>No account creation.</li>
-<li>No purchases or payouts.</li>
-</ul>
+<h2>Right now</h2>
+<p>Accounts, creation, the catalogue and payments are off, so the pages are empty.</p>
 </article>
 <aside class="about-note">
 <h2>Status</h2>
@@ -359,7 +348,7 @@ write("about/index.html", page("About Decay", about_body))
 
 # ---------- News ----------
 
-news_body = page_head("Updates", "News", "Product notes, when there are any.")
+news_body = page_head("Updates", "News", "Product notes.")
 news_body += empty_panel("No posts.", "Nothing is scheduled.", "/about", "Read About Decay")
 write("news/index.html", page("News", news_body))
 
@@ -523,7 +512,7 @@ creator_main = """<main id="main" class="main" tabindex="-1"><div class="main__i
 <div class="creator-head" id="creator-home">
 <p class="page-kicker">Workspace</p>
 <h1 class="page-title">Creator home</h1>
-<p class="page-lede">Projects, assets and publishing. The editor is not connected yet.</p>
+<p class="page-lede">Projects, assets and publishing.</p>
 <div class="page-actions"><button class="button button--primary" type="button" disabled>New project</button></div>
 </div>
 <div class="creator-grid">
