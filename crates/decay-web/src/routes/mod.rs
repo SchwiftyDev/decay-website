@@ -19,6 +19,7 @@ pub mod home;
 pub mod not_found;
 pub mod placeholders;
 pub mod play;
+pub mod presence;
 pub mod settings;
 pub mod surfaces;
 
@@ -27,7 +28,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{StatusCode, header};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -118,6 +119,11 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             PublicSurface::PlayExchange.path(),
             post(play::exchange_endpoint),
         )
+        .route(
+            PublicSurface::Presence.path(),
+            put(presence::put_endpoint).delete(presence::delete_endpoint),
+        )
+        .route(PublicSurface::MePresence.path(), get(presence::me_endpoint))
         .route(
             PublicSurface::DeviceStart.path(),
             post(device::start_endpoint),

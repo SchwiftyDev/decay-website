@@ -39,6 +39,13 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0005_play.sql"
         )),
     ),
+    (
+        "0006_presence.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0006_presence.sql"
+        )),
+    ),
 ];
 
 /// Concatenated migration SQL for structural checks.
@@ -142,5 +149,6 @@ mod tests {
         assert!(tables.contains(&"device_code".to_owned()));
         assert!(tables.contains(&"device_chain".to_owned()));
         assert!(tables.contains(&"launch_code".to_owned()));
+        assert!(tables.contains(&"presence".to_owned()));
     }
 }

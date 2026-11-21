@@ -367,3 +367,29 @@ purpose = "When a launcher redeemed it; null until then."
 [[table.column]]
 name = "consumed_jti"
 purpose = "The `jti` recorded at consumption, paired with the timestamp."
+
+[[table]]
+name = "presence"
+retention = "Sixty seconds without a heartbeat"
+deletion = "Filtered at read time; expired rows are swept opportunistically."
+[[table.column]]
+name = "account_pseudonym"
+purpose = "The player whose presence this is; never shown to another player."
+[[table.column]]
+name = "experience"
+purpose = "The game the account is in."
+[[table.column]]
+name = "session"
+purpose = "The shard session, so a leaving batch removes only its own rows."
+[[table.column]]
+name = "region"
+purpose = "A coarse label for the live panel; no address is stored."
+[[table.column]]
+name = "is_editor"
+purpose = "Separates a creator's test editor from play."
+[[table.column]]
+name = "joined_ms"
+purpose = "The origin's consumed-ticket time; newest join wins arbitration."
+[[table.column]]
+name = "expires_at"
+purpose = "One TTL after the last heartbeat; reads filter on it."

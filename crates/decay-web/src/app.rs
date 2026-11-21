@@ -21,11 +21,13 @@ use crate::auth::{
 use crate::config::Settings;
 use crate::content::{MemoryModeration, ModerationQueue};
 use crate::crypto::LocalKey;
+use crate::data::presence::{MemoryPresence, PgPresence, PresenceStore};
 use crate::data::{Db, MemoryOutbox, OutboxStore, PgOutbox};
 use crate::degradation::KillSwitches;
 use crate::error::{Error, Result};
 use crate::http::edge::EdgeSigner;
 use crate::http::origin::HostPolicy;
+use crate::http::shard::ShardSigner;
 use crate::http::{Overload, RateLimiter};
 use crate::i18n::I18n;
 use crate::play::{LaunchCodeStore, MemoryLaunchCodeStore, PgLaunchCodeStore};
@@ -78,6 +80,10 @@ pub struct AppState {
     pub launch_codes: Arc<dyn LaunchCodeStore>,
     /// Editor device authorizations and refresh chains.
     pub device_flow: Arc<DeviceFlow>,
+    /// Private presence, written by signed shard batches.
+    pub presence: Arc<dyn PresenceStore>,
+    /// Shard signature verifier. Absent disables presence ingestion.
+    pub shard: Option<Arc<ShardSigner>>,
 }
 
 impl AppState {
@@ -150,6 +156,7 @@ impl AppState {
             .security
             .edge_key()?
             .map(|key| Arc::new(EdgeSigner::new(key)));
+        let (presence_store, shard) = presence_state(db.as_ref(), &settings)?;
         let launch_store: Arc<dyn LaunchCodeStore> = match db.as_ref() {
             Some(database) => Arc::new(PgLaunchCodeStore::new(database.pool().clone())),
             None => Arc::new(MemoryLaunchCodeStore::new()),
@@ -176,6 +183,8 @@ impl AppState {
             kills,
             launch_codes: launch_store,
             device_flow,
+            presence: presence_store,
+            shard,
         })
     }
 
@@ -184,6 +193,20 @@ impl AppState {
     pub fn now(&self) -> i64 {
         self.clock.unix_secs()
     }
+}
+
+type PresenceState = (Arc<dyn PresenceStore>, Option<Arc<ShardSigner>>);
+
+fn presence_state(db: Option<&Db>, settings: &Settings) -> Result<PresenceState> {
+    let store: Arc<dyn PresenceStore> = match db {
+        Some(database) => Arc::new(PgPresence::new(database.pool().clone())),
+        None => Arc::new(MemoryPresence::new()),
+    };
+    let shard = settings
+        .security
+        .presence_key()?
+        .map(|key| Arc::new(ShardSigner::new(key)));
+    Ok((store, shard))
 }
 
 fn session_store(db: Option<&Db>) -> Arc<dyn SessionStore> {

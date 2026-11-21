@@ -16,6 +16,7 @@ pub mod overload;
 pub mod rate_limit;
 pub mod request_id;
 pub mod security_headers;
+pub mod shard;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

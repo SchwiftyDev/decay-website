@@ -24,9 +24,10 @@ use decay_web::crypto::{LocalKey, hash_password, verify_password};
 use decay_web::data::accounts::{
     AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
 };
+use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
 use decay_web::data::storage::Storage;
 use decay_web::ids::{ExperienceId, Pseudonym};
-use decay_web::play::{self, Consume, LaunchCodeStore, Origin};
+use decay_web::play::{self, Consume, LaunchCodeStore, LaunchTicket, Origin};
 use decay_web::play_pg::PgLaunchCodeStore;
 
 async fn database() -> Option<PgPool> {
@@ -251,6 +252,132 @@ async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chai
         .execute(&pool)
         .await
         .expect("cleanup");
+}
+
+async fn consume_ticket(
+    launch: &dyn LaunchCodeStore,
+    experience: ExperienceId,
+    account: &Pseudonym,
+    origin: &Origin,
+    at: i64,
+) -> LaunchTicket {
+    let ticket = play::mint(launch, experience, account.clone(), origin, at)
+        .await
+        .expect("mint");
+    assert!(matches!(
+        launch
+            .consume(&ticket.code, origin, account, at + 1)
+            .await
+            .expect("consume"),
+        Consume::Consumed(_)
+    ));
+    ticket
+}
+
+#[tokio::test]
+async fn presence_requires_a_consumed_ticket_and_arbitrates_by_origin_join() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (_, moon) = account(&accounts, 1_000).await;
+    let (_, other) = account(&accounts, 1_000).await;
+    let launch: Arc<dyn LaunchCodeStore> = Arc::new(PgLaunchCodeStore::new(pool.clone()));
+    let store = PgPresence::new(pool.clone());
+    let origin = Origin::parse("https://d8.ie").expect("origin");
+    let experience = ExperienceId::new(Uuid::new_v4());
+    let now = 1_700_000_000;
+    let session = Uuid::new_v4();
+
+    let unbound = Batch {
+        session,
+        experience,
+        region: "eu".to_owned(),
+        is_editor: false,
+        claims: vec![(Uuid::new_v4(), moon.clone())],
+    };
+    let refused = store.upsert(&unbound, now).await.expect("upsert");
+    assert_eq!(refused.accepted, 0);
+    assert_eq!(
+        refused.refused_unbound.len(),
+        1,
+        "a made-up jti is not a launch"
+    );
+
+    let first = consume_ticket(launch.as_ref(), experience, &moon, &origin, now).await;
+
+    let stolen = Batch {
+        session,
+        experience,
+        region: "eu".to_owned(),
+        is_editor: false,
+        claims: vec![(first.jti, other.clone())],
+    };
+    let refused = store.upsert(&stolen, now + 2).await.expect("upsert");
+    assert_eq!(
+        refused.refused_unbound.len(),
+        1,
+        "a ticket authorises its own account"
+    );
+
+    let bound = Batch {
+        claims: vec![(first.jti, moon.clone())],
+        ..stolen
+    };
+    let accepted = store.upsert(&bound, now + 2).await.expect("upsert");
+    assert_eq!(accepted.accepted, 1);
+    let rows = store.for_account(&moon, now + 2).await.expect("read");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].joined_ms,
+        (now + 1) * 1_000,
+        "the origin's consumed time decides who is newest"
+    );
+
+    let second = consume_ticket(launch.as_ref(), experience, &moon, &origin, now + 5).await;
+    let newer = Batch {
+        session: Uuid::new_v4(),
+        claims: vec![(second.jti, moon.clone())],
+        ..bound.clone()
+    };
+    let newer_result = store.upsert(&newer, now + 7).await.expect("upsert");
+    assert_eq!(newer_result.accepted, 1);
+    let older = Batch {
+        claims: vec![(first.jti, moon.clone())],
+        ..bound
+    };
+    let late = store.upsert(&older, now + 8).await.expect("upsert");
+    assert_eq!(late.accepted, 0);
+    assert_eq!(
+        late.refused_older,
+        vec![moon.clone()],
+        "an older join is refused, not merged"
+    );
+
+    let expired = store
+        .for_account(&moon, now + 7 + PRESENCE_TTL_SECS)
+        .await
+        .expect("read");
+    assert_eq!(expired.len(), 0, "a heartbeat that stopped is not live");
+    let removed = store
+        .remove(Uuid::new_v4(), std::slice::from_ref(&moon), now)
+        .await
+        .expect("remove");
+    assert_eq!(removed, 0, "a leaving batch removes only its own session");
+
+    sqlx::query("DELETE FROM presence WHERE account_pseudonym IN ($1, $2)")
+        .bind(moon.as_str())
+        .bind(other.as_str())
+        .execute(&pool)
+        .await
+        .expect("cleanup presence");
+    sqlx::query("DELETE FROM launch_code WHERE account_pseudonym IN ($1, $2)")
+        .bind(moon.as_str())
+        .bind(other.as_str())
+        .execute(&pool)
+        .await
+        .expect("cleanup launches");
 }
 
 #[tokio::test]

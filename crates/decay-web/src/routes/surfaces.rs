@@ -74,11 +74,15 @@ pub enum PublicSurface {
     SettingsDeviceRevoke,
     /// Change the password, which ends every session and editor (A3).
     SettingsSecurity,
+    /// Signed shard presence batch (A5).
+    Presence,
+    /// The signed-in account's own presence (A5).
+    MePresence,
 }
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 34] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -111,6 +115,8 @@ impl PublicSurface {
         Self::SettingsSignoutAll,
         Self::SettingsDeviceRevoke,
         Self::SettingsSecurity,
+        Self::Presence,
+        Self::MePresence,
     ];
 
     /// Route path registered on the public listener.
@@ -149,6 +155,8 @@ impl PublicSurface {
             Self::SettingsSignoutAll => "/settings/signout-all",
             Self::SettingsDeviceRevoke => "/settings/devices/revoke",
             Self::SettingsSecurity => "/settings/security",
+            Self::Presence => "/v1/presence",
+            Self::MePresence => "/v1/me/presence",
         }
     }
 }
@@ -188,7 +196,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 32);
+        assert_eq!(PublicSurface::ALL.len(), 34);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

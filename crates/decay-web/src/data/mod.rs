@@ -13,6 +13,7 @@ pub mod db;
 pub mod idempotency;
 pub mod inventory;
 pub mod outbox;
+pub mod presence;
 pub mod schema;
 pub mod storage;
 
@@ -27,5 +28,9 @@ pub use idempotency::{
     BeginOutcome, IdempotencyStore, MemoryIdempotency, PgIdempotency, StoredResponse,
 };
 pub use outbox::{MemoryOutbox, NewOutboxEvent, OutboxEvent, OutboxStore, PgOutbox};
+pub use presence::{
+    BINDING_TTL_SECS, Batch, MAX_BATCH, MemoryPresence, PRESENCE_TTL_SECS, PgPresence, Presence,
+    PresenceStore, Upsert,
+};
 pub use schema::{MIGRATIONS, migration_sql};
 pub use storage::{Claim, CommitOutcome, Decision, Limits, Refusal, Reservation, Storage, Usage};
