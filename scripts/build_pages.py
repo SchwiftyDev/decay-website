@@ -45,9 +45,7 @@ RAIL_FOOTER = take(r'<footer class="rail__footer">.*?</footer>', RAIL_HTML, "rai
 RECENT_CARD = take(r'<div class="recent">.*?</div>', RAIL_HTML, "recent card")
 TOGGLE_ICON = take(r'<svg class="rail__toggle-icon".*?</svg>', RAIL_HTML, "toggle icon")
 HEADING_ARROW = take(r'<svg class="rail__heading-icon".*?</svg>', RAIL_HTML, "heading arrow")
-REQUEST_ICON = take(r'<svg class="friend__avatar-icon".*?</svg>', HOME, "request icon")
 
-FRIENDS = ("Moon", "Star", "Dizzy", "Kite", "Ash", "Rin", "Nova", "Sage", "Echo", "Mika", "Juno", "Pip")
 
 
 ICON_ALIASES = {"/friends": "/connections"}
@@ -103,6 +101,14 @@ def render_rail(active: str | None = None) -> str:
         + '</span><span class="recent__copy"><span class="recent__title">No friends</span>'
         '<span class="recent__body">People you add will collect here.</span></span></div>'
     )
+    friends_heading = (
+        '<h2 class="rail__heading rail__heading--action" id="rail-friends-heading">'
+        '<a class="rail__heading-link" href="/friends"><span>Friends</span>'
+        '<span class="rail-badge" aria-hidden="true">99+</span>'
+        '<span class="visually-hidden">99 or more pending friend requests</span>'
+        + HEADING_ARROW
+        + "</a></h2>"
+    )
     heading = (
         '<h2 class="rail__heading rail__heading--action" id="{id}">'
         '<a class="rail__heading-link" href="{href}"><span>{label}</span>' + HEADING_ARROW + "</a></h2>"
@@ -116,12 +122,7 @@ def render_rail(active: str | None = None) -> str:
         '<h2 class="rail__heading" id="rail-yours-heading"><span>You</span></h2>'
         f'<ul class="rail__list">{you}</ul></section>'
         '<section class="rail__section" aria-labelledby="rail-friends-heading">'
-        + heading.format(id="rail-friends-heading", href="/friends", label="Friends")
-        + '<a class="rail-request" href="/friends/requests">'
-        f'<span class="rail-request__icon" aria-hidden="true">{REQUEST_ICON}</span>'
-        '<span class="rail-request__label">Requests</span>'
-        '<span class="rail-request__badge" aria-hidden="true">99+</span>'
-        '<span class="visually-hidden">99 or more pending friend requests</span></a>'
+        + friends_heading
         + friends_card
         + "</section>"
         '<section class="rail__section" aria-labelledby="rail-recent-heading">'
@@ -224,7 +225,11 @@ def page(title: str, content: str, rail: str | None = None, nav: str | None = No
 
 # ---------- Home ----------
 
-FRIENDS_SECTION = take(r'<section class="friends".*?</section>', HOME, "home friends section")
+FRIENDS_BLOCK = take(r'<section class="friends".*?</section>', HOME, "home friends section")
+FRIENDS_SECTION, request_items = re.subn(
+    r'<li class="friends__item" data-friends-request="">.*?</li>', "", FRIENDS_BLOCK, flags=re.S
+)
+assert request_items == 1, "home requests card moved"
 FRIENDS_RAIL = FRIENDS_SECTION.replace(
     '<ul class="friends__list" data-friends-list="">',
     '<div class="friends__rail" data-drag="y"><ul class="friends__list" data-friends-list="" data-drag-rail="" tabindex="0" aria-label="Friends">',
@@ -236,8 +241,8 @@ FRIENDS_RAIL = FRIENDS_RAIL.replace("</ul>", "</ul></div>")
 home = HOME
 home, count = re.subn(r'<aside class="rail".*?</aside>', lambda _: render_rail("/home"), home, flags=re.S)
 assert count == 1, "home rail"
-assert home.count(FRIENDS_SECTION) == 1, "home friends section moved"
-home = home.replace(FRIENDS_SECTION, FRIENDS_RAIL)
+assert home.count(FRIENDS_BLOCK) == 1, "home friends section moved"
+home = home.replace(FRIENDS_BLOCK, FRIENDS_RAIL)
 home, count = re.subn(r'<h1 class="home-title">Home</h1>', '<h1 class="visually-hidden">Home</h1>', home)
 assert count == 1, "home title"
 home = apply_common(home)

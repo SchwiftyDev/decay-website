@@ -65,10 +65,8 @@ def main() -> int:
                 fail(f"{relative}: rail missing")
             if rail.group(0).replace('aria-current="page"', 'aria-current="false"') != canonical:
                 fail(f"{relative}: rail differs from home")
-            if 'aria-label="Requests"' not in markup and "/friends/requests" not in markup:
-                fail(f"{relative}: requests action missing from the rail")
-            if "99+" not in markup:
-                fail(f"{relative}: requests badge missing")
+            if 'class="rail-badge"' not in markup or "99+" not in markup:
+                fail(f"{relative}: pending-request badge missing from the friends heading")
 
         for container in re.finditer(r'<[^>]*data-drag="(x|y)"[^>]*>', markup):
             if "data-drag-rail" not in markup[container.end() : container.end() + 20000]:
