@@ -22,6 +22,7 @@ use crate::config::Settings;
 use crate::content::{MemoryModeration, ModerationQueue};
 use crate::crypto::LocalKey;
 use crate::data::presence::{MemoryPresence, PgPresence, PresenceStore};
+use crate::data::publish::TicketSigner;
 use crate::data::{Db, MemoryOutbox, OutboxStore, PgOutbox};
 use crate::degradation::KillSwitches;
 use crate::error::{Error, Result};
@@ -84,6 +85,8 @@ pub struct AppState {
     pub presence: Arc<dyn PresenceStore>,
     /// Shard signature verifier. Absent disables presence ingestion.
     pub shard: Option<Arc<ShardSigner>>,
+    /// Publish ticket signer. Absent disables publish starts.
+    pub tickets: Option<Arc<TicketSigner>>,
 }
 
 impl AppState {
@@ -157,6 +160,10 @@ impl AppState {
             .edge_key()?
             .map(|key| Arc::new(EdgeSigner::new(key)));
         let (presence_store, shard) = presence_state(db.as_ref(), &settings)?;
+        let tickets = settings
+            .security
+            .publish_key()?
+            .map(|key| Arc::new(TicketSigner::new(key)));
         let launch_store: Arc<dyn LaunchCodeStore> = match db.as_ref() {
             Some(database) => Arc::new(PgLaunchCodeStore::new(database.pool().clone())),
             None => Arc::new(MemoryLaunchCodeStore::new()),
@@ -185,6 +192,7 @@ impl AppState {
             device_flow,
             presence: presence_store,
             shard,
+            tickets,
         })
     }
 

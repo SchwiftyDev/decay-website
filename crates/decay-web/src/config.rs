@@ -171,6 +171,10 @@ pub struct SecurityConfig {
     /// than accepting unauthenticated claims.
     #[serde(default)]
     pub presence_hmac_key: Option<SecretString>,
+    /// Web-local key that signs publish tickets (A7). Absent disables publish starts; it is never a platform key and
+    /// never an R2 token.
+    #[serde(default)]
+    pub publish_hmac_key: Option<SecretString>,
     /// Whole-request timeout.
     pub request_timeout_secs: u64,
     /// Maximum request body accepted by default.
@@ -207,6 +211,16 @@ impl SecurityConfig {
     /// Parse the shard presence secret. Empty is absent, and absent disables ingestion.
     pub fn presence_key(&self) -> Result<Option<LocalKey>> {
         self.presence_hmac_key
+            .as_ref()
+            .map(|secret| secret.expose_secret().trim())
+            .filter(|value| !value.is_empty())
+            .map(LocalKey::parse_encoded)
+            .transpose()
+    }
+
+    /// Parse the publish ticket secret. Empty is absent, and absent disables ticket minting.
+    pub fn publish_key(&self) -> Result<Option<LocalKey>> {
+        self.publish_hmac_key
             .as_ref()
             .map(|secret| secret.expose_secret().trim())
             .filter(|value| !value.is_empty())
@@ -297,6 +311,7 @@ impl Settings {
             "DECAY_STATIC_DIR",
             "DECAY_EDGE_HMAC_KEY",
             "DECAY_PRESENCE_KEY",
+            "DECAY_PUBLISH_KEY",
         ];
 
         for key in env.keys().filter(|key| key.starts_with("DECAY_")) {
@@ -358,6 +373,9 @@ impl Settings {
         }
         if let Some(value) = non_empty(env, "DECAY_PRESENCE_KEY") {
             self.security.presence_hmac_key = Some(value.to_owned().into());
+        }
+        if let Some(value) = non_empty(env, "DECAY_PUBLISH_KEY") {
+            self.security.publish_hmac_key = Some(value.to_owned().into());
         }
         Ok(())
     }
@@ -523,6 +541,7 @@ impl Settings {
         let _ = security.csrf_key()?;
         let _ = security.edge_key()?;
         let _ = security.presence_key()?;
+        let _ = security.publish_key()?;
         Ok(())
     }
 

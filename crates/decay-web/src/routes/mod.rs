@@ -21,6 +21,7 @@ pub mod not_found;
 pub mod placeholders;
 pub mod play;
 pub mod presence;
+pub mod publish;
 pub mod settings;
 pub mod surfaces;
 
@@ -125,6 +126,14 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             put(presence::put_endpoint).delete(presence::delete_endpoint),
         )
         .route(PublicSurface::MePresence.path(), get(presence::me_endpoint))
+        .route(
+            PublicSurface::PublishTicket.path(),
+            post(publish::ticket_endpoint),
+        )
+        .route(
+            PublicSurface::UploadReserve.path(),
+            post(publish::reserve_endpoint),
+        )
         .route(
             PublicSurface::CreatorAnalytics.path(),
             get(creator::analytics_endpoint),

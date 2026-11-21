@@ -8,6 +8,7 @@
 
 pub mod accounts;
 pub mod analytics;
+pub mod analytics_bundle;
 pub mod budget;
 pub mod catalogue;
 pub mod db;
@@ -15,6 +16,7 @@ pub mod idempotency;
 pub mod inventory;
 pub mod outbox;
 pub mod presence;
+pub mod publish;
 pub mod schema;
 pub mod storage;
 
@@ -25,6 +27,10 @@ pub use accounts::{
 pub use analytics::{
     AnalyticsStore, Daily, K_ANONYMITY, MAX_DAYS, MemoryAnalytics, OwnedExperience, PgAnalytics,
     public_days,
+};
+pub use analytics_bundle::{
+    Event, EventKind, MAX_EVENTS, MAX_SEGMENT_BYTES, Quota, QuotaRefusal, QuotaUsage, Segment,
+    admit_quota, consolidate, parse_segment, rollup,
 };
 pub use budget::{Budget, BudgetTable, Line, REQUIRED_METRICS, Verdict, window_for};
 pub use catalogue::{Catalogue, Entry, Moderation};
