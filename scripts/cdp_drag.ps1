@@ -51,10 +51,19 @@ $geometry = @'
   const arrow = heading && heading.querySelector('.section-heading__icon');
   const box = avatar.getBoundingClientRect();
   const cs = getComputedStyle(first);
+  const column = document.querySelector('.home-sections > .friends');
+  const link = heading.querySelector('.section-heading__link');
+  const cr = column.getBoundingClientRect();
+  const lr = link.getBoundingClientRect();
   return JSON.stringify({
     x: Math.round(box.x + box.width / 2),
     y: Math.round(box.y + box.height / 2),
     avatar: Math.round(box.width),
+    centers: {
+      column: Math.round(cr.x + cr.width / 2),
+      heading: Math.round(lr.x + lr.width / 2),
+      avatar: Math.round(box.x + box.width / 2)
+    },
     pitch: Math.round(second.getBoundingClientRect().top - first.getBoundingClientRect().top),
     clientH: list.clientHeight,
     scrollH: list.scrollHeight,
@@ -74,6 +83,24 @@ $geometry = @'
 $geo = Evaluate 2 $geometry
 $geo | ConvertTo-Json -Compress | Write-Output
 if ($geo.scrollH -le $geo.clientH) { throw 'friends list has nothing to drag' }
+
+Send-Cdp 30 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = $geo.x; y = $geo.y; button = 'none'; buttons = 0 }
+$null = Receive-Cdp
+Start-Sleep -Milliseconds 150
+$hover = Evaluate 31 @'
+(() => {
+  const link = document.querySelector('[data-drag-rail] .friend');
+  const cs = getComputedStyle(link);
+  return JSON.stringify({
+    background: cs.backgroundColor,
+    shadow: cs.boxShadow,
+    outline: cs.outlineStyle
+  });
+})()
+'@
+$hover | ConvertTo-Json -Compress | Write-Output
+if ($hover.background -ne 'rgba(0, 0, 0, 0)') { throw "hover changes the row background: $($hover.background)" }
+if ($hover.shadow -ne 'none') { throw "hover adds a shadow: $($hover.shadow)" }
 
 Send-Cdp 3 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $geo.x; y = $geo.y; button = 'left'; buttons = 1; clickCount = 1; pointerType = 'mouse' }
 $null = Receive-Cdp
@@ -106,8 +133,10 @@ if ($geo.rows -ne 14) { throw "expected 14 friend rows, saw $($geo.rows)" }
 if ($geo.names -ne 0) { throw "expected no name labels, saw $($geo.names)" }
 if ($geo.badge -ne '99+') { throw 'home friends badge missing' }
 if (-not $geo.badgeBeforeArrow) { throw 'badge is not before the arrow' }
-if ($geo.pitch -lt 72 -or $geo.pitch -gt 84) { throw "row pitch wrong: $($geo.pitch)" }
-if ($geo.avatar -lt 60) { throw "avatar too small: $($geo.avatar)" }
+if ($geo.pitch -lt 88 -or $geo.pitch -gt 96) { throw "row pitch wrong: $($geo.pitch)" }
+if ($geo.avatar -lt 76) { throw "avatar too small: $($geo.avatar)" }
+if ([Math]::Abs($geo.centers.heading - $geo.centers.column) -gt 2) { throw "heading off centre: $($geo.centers | ConvertTo-Json -Compress)" }
+if ([Math]::Abs($geo.centers.avatar - $geo.centers.column) -gt 2) { throw "avatars off centre: $($geo.centers | ConvertTo-Json -Compress)" }
 if ($geo.scrollbarWidth -ne 'none' -or $geo.scrollbarPx -ne 0) { throw "visible scrollbar: $($geo.scrollbarWidth) / $($geo.scrollbarPx)px" }
 if ($geo.listBottom -gt $geo.viewport) { throw "friends list runs past the viewport: $($geo.listBottom) > $($geo.viewport)" }
 Write-Output 'DRAG_OK'

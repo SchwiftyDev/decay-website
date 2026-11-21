@@ -968,6 +968,17 @@ exchange__item-label.sk-line,
 
 .home-sections > .friends .section-header {
   flex: 0 0 auto;
+  justify-content: center;
+  text-align: center;
+}
+
+.home-sections > .friends .section-heading__link {
+  justify-content: center;
+  margin-inline-start: 0;
+}
+
+.home-sections > .friends .section-heading__link:hover {
+  background: none;
 }
 
 .home-sections > .friends .friends__rail {
@@ -982,6 +993,9 @@ exchange__item-label.sk-line,
   min-block-size: 0;
   flex-direction: column;
   flex-wrap: nowrap;
+  /* site.css starts the row list at flex-start; the column rows must span
+     the column so their avatars can centre on the Friends heading. */
+  align-items: stretch;
   gap: var(--space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1008,22 +1022,23 @@ exchange__item-label.sk-line,
 .home-sections > .friends .friend {
   flex-direction: row;
   align-items: center;
-  gap: var(--space-3);
-  min-block-size: 4rem;
-  padding-inline: var(--space-2);
+  justify-content: center;
+  gap: 0;
+  min-block-size: 5rem;
+  padding-inline: 0;
   border-radius: var(--radius-round);
   -webkit-user-drag: none;
   user-drag: none;
 }
 
 .home-sections > .friends .friend:hover {
-  background: var(--color-hover);
+  background: none;
 }
 
 .home-sections > .friends .friend__avatar {
   flex: 0 0 auto;
-  inline-size: 4rem;
-  block-size: 4rem;
+  inline-size: 5rem;
+  block-size: 5rem;
 }
 
 @media (max-width: 64rem) {
