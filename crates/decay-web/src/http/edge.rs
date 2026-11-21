@@ -1,0 +1,276 @@
+//! Edge authentication: the origin refuses a request that did not come through the Worker (P2, D4).
+//!
+//! The Worker is the only public door once P2 lands. A request that reaches the Fly hostname directly is either
+//! a scanner or an attempt to skip the Worker's map, so the origin answers 404 and logs the miss - it never
+//! explains that it is the origin. The signature is a keyed hash over the method, the path, the body digest and a
+//! timestamp; the timestamp bounds replay to [`MAX_SKEW_SECS`], and the body digest means a captured header
+//! cannot carry different bytes to the same path inside that window.
+//!
+//! Buffering the body to hash it is bounded by `security.max_body_bytes` and only happens on dynamic paths, which
+//! are the ones that carry a form or a `/v1` command. A rendered page never comes through here.
+//!
+//! When no key is configured the check is off, which is the development and test state. Production refuses to
+//! start without a key (see `config::validate_production`), so "off" is never a production accident.
+//!
+//! @requirements F-03, F-05
+
+use axum::body::{Body, to_bytes};
+use axum::extract::{Request, State};
+use axum::http::{HeaderValue, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+
+use crate::app::AppState;
+use crate::crypto::{LocalKey, ct_eq, decode_hex, hex_lower, sha256};
+use crate::error::AppError;
+
+/// Header carrying the signature.
+pub const SIGNATURE_HEADER: &str = "x-decay-edge";
+/// Header carrying the Unix seconds the signature was made for.
+pub const TIMESTAMP_HEADER: &str = "x-decay-edge-ts";
+/// How far a signature's clock may differ from the origin's.
+pub const MAX_SKEW_SECS: i64 = 60;
+
+/// Paths the origin serves itself: sessions, account pages, the play endpoint, moderation.
+///
+/// A rendered page is in the manifest, so anything here is by definition dynamic. The list is a prefix test
+/// rather than a router table because a table is a second inventory that drifts from `routes::router`.
+///
+/// Health probes are deliberately absent: the platform checks the origin directly, so they are D4's named
+/// exception rather than a path the Worker has to sign.
+pub const DYNAMIC_PREFIXES: &[&str] = &["/login", "/signup", "/signout", "/v1/", "/admin/"];
+
+/// Whether a path must come through the edge.
+#[must_use]
+pub fn is_dynamic(path: &str) -> bool {
+    DYNAMIC_PREFIXES.iter().any(|prefix| {
+        if let Some(prefix) = prefix.strip_suffix('/') {
+            // A directory prefix owns everything under it.
+            path == prefix || path.starts_with(&format!("{prefix}/"))
+        } else {
+            // A page prefix owns itself and its children, never a word that merely starts the same.
+            path == *prefix || path.starts_with(&format!("{prefix}/"))
+        }
+    })
+}
+
+/// The body digest the signature binds: lowercase hex SHA-256, empty body included.
+#[must_use]
+pub fn body_digest(bytes: &[u8]) -> String {
+    hex_lower(&sha256(bytes))
+}
+
+/// Signs and verifies edge requests with the shared secret.
+#[derive(Clone)]
+pub struct EdgeSigner {
+    key: LocalKey,
+}
+
+impl EdgeSigner {
+    /// Bind a signer.
+    #[must_use]
+    pub fn new(key: LocalKey) -> Self {
+        Self { key }
+    }
+
+    /// The signature for one request: lowercase hex over method, path, body digest and timestamp.
+    ///
+    /// Hex rather than base64url because every other digest this crate compares is hex, and one encoding is one
+    /// thing to get wrong.
+    #[must_use]
+    pub fn sign(&self, method: &str, path: &str, body_digest: &str, timestamp: i64) -> String {
+        let stamp = timestamp.to_string();
+        hex_lower(&self.key.keyed_hash(&[
+            method.as_bytes(),
+            path.as_bytes(),
+            body_digest.as_bytes(),
+            stamp.as_bytes(),
+        ]))
+    }
+
+    /// Verify a presented signature. A stale timestamp is a refusal even when the digest matches.
+    #[must_use]
+    pub fn verify(
+        &self,
+        method: &str,
+        path: &str,
+        body_digest: &str,
+        timestamp: &str,
+        signature: &str,
+        now: i64,
+    ) -> bool {
+        let Ok(stamp) = timestamp.parse::<i64>() else {
+            return false;
+        };
+        if (now - stamp).abs() > MAX_SKEW_SECS {
+            return false;
+        }
+        let Ok(given) = decode_hex::<32>(signature) else {
+            return false;
+        };
+        let expected = self.key.keyed_hash(&[
+            method.as_bytes(),
+            path.as_bytes(),
+            body_digest.as_bytes(),
+            stamp.to_string().as_bytes(),
+        ]);
+        ct_eq(&given, &expected)
+    }
+}
+
+/// Refuse a dynamic request that did not come through the Worker.
+pub async fn require(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let Some(edge) = state.edge.as_ref() else {
+        return next.run(request).await;
+    };
+    let path = request.uri().path().to_owned();
+    if !is_dynamic(&path) {
+        return next.run(request).await;
+    }
+
+    let limit = state.settings.security.max_body_bytes;
+    let (parts, body) = request.into_parts();
+    let Ok(bytes) = to_bytes(body, limit).await else {
+        return AppError::PayloadTooLarge.into_response();
+    };
+    let method = parts.method.as_str().to_owned();
+    let timestamp = parts
+        .headers
+        .get(TIMESTAMP_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let signature = parts
+        .headers
+        .get(SIGNATURE_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let digest = body_digest(&bytes);
+    if edge.verify(&method, &path, &digest, timestamp, signature, state.now()) {
+        return next
+            .run(Request::from_parts(parts, Body::from(bytes)))
+            .await;
+    }
+
+    tracing::warn!(path = %path, "request refused: not signed by the edge");
+    // Not 403: the origin must not confirm that it is the origin.
+    let mut response = AppError::NotFound.into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn signer() -> EdgeSigner {
+        EdgeSigner::new(
+            LocalKey::parse_encoded("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").expect("key"),
+        )
+    }
+
+    #[test]
+    fn f03_a_signed_request_verifies_and_a_changed_path_does_not() {
+        let edge = signer();
+        let now = 1_795_219_200;
+        let digest = body_digest(b"");
+        let signature = edge.sign("POST", "/login", &digest, now);
+        assert!(edge.verify("POST", "/login", &digest, &now.to_string(), &signature, now));
+        assert!(!edge.verify(
+            "POST",
+            "/signup",
+            &digest,
+            &now.to_string(),
+            &signature,
+            now
+        ));
+        assert!(!edge.verify("GET", "/login", &digest, &now.to_string(), &signature, now));
+    }
+
+    #[test]
+    fn f03_a_different_body_cannot_ride_a_captured_header() {
+        let edge = signer();
+        let now = 1_795_219_200;
+        let signed = edge.sign("POST", "/signup", &body_digest(b"name=moon"), now);
+        assert!(edge.verify(
+            "POST",
+            "/signup",
+            &body_digest(b"name=moon"),
+            &now.to_string(),
+            &signed,
+            now
+        ));
+        assert!(!edge.verify(
+            "POST",
+            "/signup",
+            &body_digest(b"name=admin"),
+            &now.to_string(),
+            &signed,
+            now
+        ));
+    }
+
+    #[test]
+    fn f03_a_replayed_signature_expires() {
+        let edge = signer();
+        let now = 1_795_219_200;
+        let digest = body_digest(b"");
+        let signature = edge.sign("POST", "/login", &digest, now);
+        assert!(edge.verify(
+            "POST",
+            "/login",
+            &digest,
+            &now.to_string(),
+            &signature,
+            now + MAX_SKEW_SECS
+        ));
+        assert!(!edge.verify(
+            "POST",
+            "/login",
+            &digest,
+            &now.to_string(),
+            &signature,
+            now + MAX_SKEW_SECS + 1
+        ));
+        let older = now - MAX_SKEW_SECS - 1;
+        assert!(!edge.verify(
+            "POST",
+            "/login",
+            &digest,
+            &older.to_string(),
+            &edge.sign("POST", "/login", &digest, older),
+            now
+        ));
+    }
+
+    #[test]
+    fn f03_a_malformed_signature_is_refused_rather_than_parsed() {
+        let edge = signer();
+        let now = 1_795_219_200;
+        let digest = body_digest(b"");
+        assert!(!edge.verify("POST", "/login", &digest, &now.to_string(), "not-hex", now));
+        assert!(!edge.verify("POST", "/login", &digest, &now.to_string(), "", now));
+        assert!(!edge.verify(
+            "POST",
+            "/login",
+            &digest,
+            "nope",
+            &edge.sign("POST", "/login", &digest, now),
+            now
+        ));
+    }
+
+    #[test]
+    fn f02_the_dynamic_prefixes_are_exact_or_prefixed() {
+        assert!(is_dynamic("/login"));
+        assert!(is_dynamic("/login/"));
+        assert!(is_dynamic("/v1/me/presence"));
+        assert!(!is_dynamic("/home"));
+        assert!(!is_dynamic("/loginfo"));
+        assert!(is_dynamic("/signup/confirm"));
+        // The platform's own health checks reach the origin directly (D4's exception).
+        assert!(!is_dynamic("/healthz"));
+        assert!(!is_dynamic("/readyz"));
+    }
+}

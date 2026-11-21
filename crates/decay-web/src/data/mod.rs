@@ -6,15 +6,26 @@
 //!
 //! @requirements F-09, F-10, F-23
 
+pub mod accounts;
+pub mod budget;
+pub mod catalogue;
 pub mod db;
 pub mod idempotency;
 pub mod inventory;
 pub mod outbox;
 pub mod schema;
+pub mod storage;
 
+pub use accounts::{
+    AccountRole, AccountRow, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT,
+    RecoveryCode, RecoveryCodeHash, check_handle, generate_recovery_codes,
+};
+pub use budget::{Budget, BudgetTable, Line, REQUIRED_METRICS, Verdict, window_for};
+pub use catalogue::{Catalogue, Entry, Moderation};
 pub use db::Db;
 pub use idempotency::{
     BeginOutcome, IdempotencyStore, MemoryIdempotency, PgIdempotency, StoredResponse,
 };
 pub use outbox::{MemoryOutbox, NewOutboxEvent, OutboxEvent, OutboxStore, PgOutbox};
 pub use schema::{MIGRATIONS, migration_sql};
+pub use storage::{Claim, CommitOutcome, Decision, Limits, Refusal, Reservation, Storage, Usage};

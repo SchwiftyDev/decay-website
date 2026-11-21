@@ -96,6 +96,8 @@ pub struct Settings {
     pub assets: AssetsConfig,
     /// Product surface enablement and kill switches.
     pub features: FeaturesConfig,
+    /// Cloudflare allowance table, when the origin is expected to meter.
+    pub budget: Option<BudgetConfig>,
 }
 
 /// Listener and public URL configuration.
@@ -161,6 +163,10 @@ pub struct SecurityConfig {
     pub csrf_ttl_secs: i64,
     /// Web-local CSRF signing key. This is never a platform signing key.
     pub csrf_key: Option<SecretString>,
+    /// Shared secret the router Worker signs dynamic requests with (P2). Absent disables the check outside
+    /// production, where the origin is the only door and there is nothing to refuse.
+    #[serde(default)]
+    pub edge_hmac_key: Option<SecretString>,
     /// Whole-request timeout.
     pub request_timeout_secs: u64,
     /// Maximum request body accepted by default.
@@ -181,6 +187,16 @@ impl SecurityConfig {
         self.csrf_key
             .as_ref()
             .map(|secret| LocalKey::parse_encoded(secret.expose_secret()))
+            .transpose()
+    }
+
+    /// Parse the edge signature secret. Empty is absent, not a zero key.
+    pub fn edge_key(&self) -> Result<Option<LocalKey>> {
+        self.edge_hmac_key
+            .as_ref()
+            .map(|secret| secret.expose_secret().trim())
+            .filter(|value| !value.is_empty())
+            .map(LocalKey::parse_encoded)
             .transpose()
     }
 }
@@ -223,6 +239,15 @@ pub struct FeaturesConfig {
     pub kill_switches: Vec<KillSwitchConfig>,
 }
 
+/// The budget gate's source of truth.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BudgetConfig {
+    /// Path to the Cloudflare allowance table the deploy guard also reads.
+    /// Absent means the gate is not configured, which refuses metered writes.
+    pub cloudflare_toml: String,
+}
+
 impl Settings {
     /// Load, apply environment overrides and validate.
     pub fn load(path: &Path) -> Result<Self> {
@@ -256,6 +281,7 @@ impl Settings {
             "DECAY_ENVIRONMENT",
             "DECAY_LOG_FORMAT",
             "DECAY_STATIC_DIR",
+            "DECAY_EDGE_HMAC_KEY",
         ];
 
         for key in env.keys().filter(|key| key.starts_with("DECAY_")) {
@@ -311,6 +337,9 @@ impl Settings {
         }
         if let Some(value) = non_empty(env, "DECAY_STATIC_DIR") {
             value.clone_into(&mut self.assets.static_dir);
+        }
+        if let Some(value) = non_empty(env, "DECAY_EDGE_HMAC_KEY") {
+            self.security.edge_hmac_key = Some(value.to_owned().into());
         }
         Ok(())
     }
@@ -474,6 +503,7 @@ impl Settings {
             ));
         }
         let _ = security.csrf_key()?;
+        let _ = security.edge_key()?;
         Ok(())
     }
 
@@ -529,6 +559,13 @@ impl Settings {
         if self.security.csrf_key()?.is_none() {
             return Err(Error::Config(
                 "production requires security.csrf_key (or DECAY_CSRF_KEY)".to_owned(),
+            ));
+        }
+        if self.security.edge_key()?.is_none() {
+            return Err(Error::Config(
+                "production requires security.edge_hmac_key (or DECAY_EDGE_HMAC_KEY): the origin must refuse \
+                 requests that did not come through the router Worker"
+                    .to_owned(),
             ));
         }
         if self.telemetry.log_format != LogFormat::Json {

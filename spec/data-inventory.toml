@@ -116,3 +116,222 @@ purpose = "Tamper detection."
 [[table.column]]
 name = "payload"
 purpose = "Non-sensitive event detail."
+
+[[table]]
+name = "account"
+retention = "Life of the account; a deleted row keeps its id and loses its handle"
+deletion = "State changes to deleted and the handle is released; the row stays for audit."
+[[table.column]]
+name = "id"
+purpose = "Stable public account identity; never the pseudonym a session carries."
+[[table.column]]
+name = "pseudonym"
+purpose = "The value a session row is bound to instead of the account id."
+[[table.column]]
+name = "handle"
+purpose = "The creator-visible name, unique among live accounts."
+[[table.column]]
+name = "role"
+purpose = "Player, creator or staff, in the authorizer's own vocabulary."
+[[table.column]]
+name = "state"
+purpose = "Active, suspended or deleted; drives sign-in and handle release."
+[[table.column]]
+name = "created_at"
+purpose = "Ordering and retention."
+[[table.column]]
+name = "deleted_at"
+purpose = "When the handle was released; never shown to another account."
+
+[[table]]
+name = "account_credential"
+retention = "Life of the account"
+deletion = "Deleted with the account row."
+[[table.column]]
+name = "account_id"
+purpose = "The account this credential authenticates."
+[[table.column]]
+name = "argon2id"
+purpose = "A salted argon2id hash; the password itself is never stored or logged."
+[[table.column]]
+name = "updated_at"
+purpose = "When the credential last changed."
+
+[[table]]
+name = "recovery_code"
+retention = "Until used, or the life of the account"
+deletion = "Deleted with the account; used rows keep only the digest and a timestamp."
+[[table.column]]
+name = "account_id"
+purpose = "Owner of the code."
+[[table.column]]
+name = "code_id"
+purpose = "The lookup prefix the user types, which is not secret."
+[[table.column]]
+name = "argon2id"
+purpose = "An argon2id hash of the secret half, so a database read cannot produce a working code."
+[[table.column]]
+name = "created_at"
+purpose = "When the set was issued."
+[[table.column]]
+name = "used_at"
+purpose = "A used code is never accepted twice."
+
+[[table]]
+name = "budget_meter"
+retention = "Two windows per metric are kept; older rows are dropped by the window job"
+deletion = "Delete rows whose window ended more than one period ago."
+[[table.column]]
+name = "metric"
+purpose = "The Cloudflare line name from spec/cloudflare.toml."
+[[table.column]]
+name = "window_start"
+purpose = "The day or month the count belongs to."
+[[table.column]]
+name = "used"
+purpose = "Units spent in this window."
+[[table.column]]
+name = "reserved"
+purpose = "Units claimed and not yet spent; counted against the cap."
+[[table.column]]
+name = "blocked_at"
+purpose = "When the window hit its cap; a block is sticky until the window resets."
+
+[[table]]
+name = "experience"
+retention = "Life of the account; unpublishing keeps the row and retires its objects"
+deletion = "Deleted with the account; a removed experience loses its handle to the next claimant."
+[[table.column]]
+name = "id"
+purpose = "Stable identity of one published experience."
+[[table.column]]
+name = "account_id"
+purpose = "The account that owns it, which is also what the storage ceilings count per."
+[[table.column]]
+name = "handle"
+purpose = "The address a player types, unique among live experiences."
+[[table.column]]
+name = "moderation"
+purpose = "Visible, hidden or removed; hidden still owns its bytes, removed releases the handle."
+[[table.column]]
+name = "created_at"
+purpose = "Ordering, and the seven day start of the storage ramp."
+[[table.column]]
+name = "published_at"
+purpose = "The last successful publish; a moderated publish lifts the account's ramp."
+
+[[table]]
+name = "storage_object"
+retention = "Until every document drops it, plus a seven day reclaimable window"
+deletion = "Zero references past reclaim_after are deleted by the sweep, which frees the budget line."
+[[table.column]]
+name = "experience_id"
+purpose = "Which experience's document names this object."
+[[table.column]]
+name = "hash"
+purpose = "Content hash; the same bytes under any name are one object."
+[[table.column]]
+name = "bytes"
+purpose = "The object's size, which is what the ledger charges."
+[[table.column]]
+name = "refcount"
+purpose = "How many documents name it; a republish of unchanged bytes costs nothing."
+[[table.column]]
+name = "committed_at"
+purpose = "When the bytes became stored, for retention and diagnosis."
+[[table.column]]
+name = "reclaim_after"
+purpose = "The end of the window in which a deleted object is still recoverable."
+
+[[table]]
+name = "storage_reservation"
+retention = "Life of the upload; spent rows are kept for one window of diagnosis"
+deletion = "Committed and released rows are deleted by the retention worker after the window."
+[[table.column]]
+name = "id"
+purpose = "The claim a publisher commits or releases; never derived from the hash."
+[[table.column]]
+name = "account_id"
+purpose = "Whose ceiling the claim counts against."
+[[table.column]]
+name = "experience_id"
+purpose = "Which experience the bytes are for."
+[[table.column]]
+name = "hash"
+purpose = "The object the claim is for, so a commit can find an existing copy."
+[[table.column]]
+name = "bytes"
+purpose = "The bytes claimed, which are returned to the ceiling if the upload never arrives."
+[[table.column]]
+name = "window_start"
+purpose = "The budget window the global line was claimed in, so release refunds the right one."
+[[table.column]]
+name = "created_at"
+purpose = "When the claim was taken, for expiry of abandoned uploads."
+[[table.column]]
+name = "committed_at"
+purpose = "One of the two endings; set means the bytes are stored."
+[[table.column]]
+name = "released_at"
+purpose = "The other ending; set means the claim was abandoned and refunded."
+
+[[table]]
+name = "device_code"
+retention = "Expiry, plus 30 days for diagnosis"
+deletion = "Delete rows whose expires_at is older than the retention window."
+[[table.column]]
+name = "id"
+purpose = "Row identity, so an approval updates exactly one waiting request."
+[[table.column]]
+name = "code_hash"
+purpose = "A SHA-256 of the device code; the code itself is never stored."
+[[table.column]]
+name = "user_code"
+purpose = "The eight characters a person types; single use and unusable once approved."
+[[table.column]]
+name = "device_name"
+purpose = "What the editor claims to be called, shown before it is approved."
+[[table.column]]
+name = "platform"
+purpose = "What the editor claims to run on, shown before it is approved."
+[[table.column]]
+name = "created_at"
+purpose = "Request age, which the approval page shows."
+[[table.column]]
+name = "expires_at"
+purpose = "Ten-minute lifetime; a poll after it is refused."
+[[table.column]]
+name = "last_poll_at"
+purpose = "Enforces the five-second poll interval per code."
+[[table.column]]
+name = "approved_account"
+purpose = "The pseudonym that approved; null while waiting."
+[[table.column]]
+name = "approved_at"
+purpose = "When approval happened, and proof it cannot happen twice."
+[[table.column]]
+name = "consumed_at"
+purpose = "When the editor collected the authorization."
+
+[[table]]
+name = "device_chain"
+retention = "Ninety days from created_at, then re-approval"
+deletion = "Delete rows past the absolute cap or revoked and older than the window."
+[[table.column]]
+name = "id"
+purpose = "The chain identity a refresh token names; not a credential by itself."
+[[table.column]]
+name = "account_pseudonym"
+purpose = "Whose editor this is, so sign-out can revoke exactly it."
+[[table.column]]
+name = "counter"
+purpose = "The rotation count the MAC is derived over; a successor is never stored."
+[[table.column]]
+name = "created_at"
+purpose = "Starts the ninety-day cap."
+[[table.column]]
+name = "last_rotation"
+purpose = "Opens and closes the thirty-second idempotent retry window."
+[[table.column]]
+name = "revoked_at"
+purpose = "Sign-out or reuse; a revoked chain is refused from then on."

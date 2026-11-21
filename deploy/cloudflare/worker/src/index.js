@@ -1,0 +1,159 @@
+// The router Worker (P2).
+//
+// It holds no template. There is one map object in R2 (`site/manifest.json`), the renderer writes it last, and
+// this Worker reads it, caches it for sixty seconds, and streams the page object the map names. A path the map
+// does not name gets the fallback shell the same manifest points at. Dynamic paths (sessions, accounts, /v1) are
+// proxied to the origin with a signature, and the origin refuses anything that did not come through here.
+//
+// Why a Worker rather than a static host (D1): a publish has to be visible within sixty seconds and a static
+// host's build queue cannot promise that. The Worker holds no page and no data - it holds one pointer.
+
+const MAP_TTL_MS = 60_000;
+const HTML = "text/html; charset=utf-8";
+const SIGNATURE_HEADER = "x-decay-edge";
+const TIMESTAMP_HEADER = "x-decay-edge-ts";
+
+// Paths the origin answers itself. Kept in step with `http::edge::DYNAMIC_PREFIXES`; health probes are absent
+// on purpose, because the platform checks the origin directly (D4's exception).
+const DYNAMIC_PREFIXES = ["/login", "/signup", "/signout", "/v1/", "/admin/"];
+
+function isDynamic(path) {
+  return DYNAMIC_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix));
+}
+
+function hex(bytes) {
+  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function digestOf(bytes) {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+
+// D4 binds the signature to the body as well as the path: a captured header cannot carry different bytes.
+async function bodyDigest(request) {
+  if (request.method === "GET" || request.method === "HEAD") {
+    return digestOf(new Uint8Array(0));
+  }
+  return digestOf(new Uint8Array(await request.clone().arrayBuffer()));
+}
+
+async function signature(secret, method, path, digest, timestamp) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const body = encoder.encode(`${method}\n${path}\n${digest}\n${timestamp}`);
+  const signed = await crypto.subtle.sign("HMAC", key, body);
+  return hex(signed);
+}
+
+export function createRouter(options) {
+  const {
+    bucket,
+    mapKey = "site/manifest.json",
+    origin = null,
+    originSecret = null,
+    fetchOrigin = (request) => fetch(request),
+    now = () => Date.now(),
+  } = options;
+
+  let cached = null;
+  let cachedAt = 0;
+
+  async function loadMap() {
+    const at = now();
+    if (cached && at - cachedAt < MAP_TTL_MS) {
+      return cached;
+    }
+    const object = await bucket.get(mapKey);
+    if (!object) {
+      cached = null;
+      cachedAt = at;
+      return null;
+    }
+    const text = await object.text();
+    cached = JSON.parse(text);
+    cachedAt = at;
+    return cached;
+  }
+
+  async function serveObject(key, status, cache) {
+    const object = await bucket.get(key);
+    if (!object) {
+      return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
+    }
+    return new Response(object.body, {
+      status,
+      headers: {
+        "content-type": HTML,
+        "cache-control": cache,
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+      },
+    });
+  }
+
+  async function fallback(map) {
+    if (!map || !map.fallback || !map.fallback.object) {
+      return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
+    }
+    return serveObject(map.fallback.object, 404, "no-store");
+  }
+
+  async function fetch(request) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (isDynamic(path)) {
+      if (!origin) {
+        return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
+      }
+      const target = new URL(path + url.search, origin);
+      const forwarded = new Request(target, request);
+      if (originSecret) {
+        const timestamp = Math.floor(now() / 1000);
+        forwarded.headers.set(TIMESTAMP_HEADER, String(timestamp));
+        forwarded.headers.set(
+          SIGNATURE_HEADER,
+          await signature(
+            originSecret,
+            request.method,
+            path,
+            await bodyDigest(request),
+            timestamp,
+          ),
+        );
+      }
+      return fetchOrigin(forwarded);
+    }
+
+    const map = await loadMap();
+    if (!map || map.version !== 1) {
+      return fallback(map);
+    }
+    const page = map.pages.find(
+      (entry) => entry.path === path || entry.path === path.replace(/\/?$/, "/"),
+    );
+    if (!page) {
+      return fallback(map);
+    }
+    return serveObject(page.object, page.status, page.cache);
+  }
+
+  return { fetch };
+}
+
+export default {
+  async fetch(request, env) {
+    return createRouter({
+      bucket: env.SITE,
+      mapKey: env.MAP_KEY || "site/manifest.json",
+      origin: env.ORIGIN || null,
+      originSecret: env.ORIGIN_SECRET || null,
+    }).fetch(request);
+  },
+};

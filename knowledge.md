@@ -90,6 +90,19 @@ asset URL valid; a browser refresh after the restart is still required.
 `decay-web` process is still running. Stop it before starting another server; otherwise screenshots
 can silently target the stale process.
 
+**Local Postgres runs as a Windows service, not from an elevated shell.** PostgreSQL refuses to run
+from an administrator token (`Execution of PostgreSQL by a user with administrative permissions is
+not permitted`), and a `pg_ctl`-started server dies with its children when the tool that started it
+is cleaned up. `bash scripts/local_postgres.sh` downloads the official portable Windows build into
+`tmp/edb/`, initialises `tmp/pgdata/`, and registers a loopback-only service (`decaypgtest`, port
+55434, user `decay`, database `decay_test`); `--stop` unregisters it. The integration tests skip
+unless `TEST_POSTGRES_URL` is set, and that name deliberately has no `DECAY_` prefix because the
+configuration layer rejects any unknown `DECAY_` variable.
+
+**`SUM(bigint)` returns `NUMERIC` in Postgres.** sqlx fails at decode time with `mismatched types;
+Rust type i64 ... is not compatible with SQL type NUMERIC`, not at SQL time. Ledger sums cast to
+`BIGINT` explicitly; keep the cast when adding aggregates, or the Postgres test will catch it.
+
 ## Verification
 
 **Use Chrome DevTools Protocol against the live page for computed-style and layout checks.** The

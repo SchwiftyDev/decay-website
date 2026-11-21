@@ -88,6 +88,36 @@ The fallback is intentionally `noindex, nofollow`, has no JavaScript, no cookies
 third-party requests. It is the edge rung that stays available when the origin is down. Do not
 put fake catalogue data, account UI or unresolved download links on it.
 
+## Router Worker (P2)
+
+`worker/` holds the Worker that will serve the apex once the origin exists. It holds no template: it reads one map
+object, caches it for 60 s, and streams the page object the map names.
+
+```sh
+cd website
+cargo run -q -p decay-web -- render --out tmp/capture     # 26 objects + site/manifest.json
+node --test deploy/cloudflare/worker/test/index.test.js    # the Worker against an in-memory bucket
+```
+
+The manifest contract is `render::Manifest` / `D47`: `version` 1, `fallback` (path `/*`), and `pages` of
+`{path, object, status, cache}`. Objects are content-addressed, so re-rendering unchanged pages writes nothing, and
+the manifest is written last.
+
+Dynamic paths (`/login`, `/signup`, `/signout`, `/v1/`, `/admin/`) are proxied to the origin with `x-decay-edge`
+and `x-decay-edge-ts`; the signature covers the method, the path, the SHA-256 of the body and the timestamp, inside
+a 60 s window (D4). The origin refuses an unsigned dynamic request with 404 when `security.edge_hmac_key` (or
+`DECAY_EDGE_HMAC_KEY`) is set, and production refuses to start without it.
+
+`ORIGIN_SECRET` is a Worker secret, never a var in `wrangler.toml`:
+
+```sh
+cd website/deploy/cloudflare/worker
+npx wrangler secret put ORIGIN_SECRET
+```
+
+Routing is deliberately not flipped yet: `d8.ie` and `www.d8.ie` are still the Pages custom domains (D45), and the
+`[[routes]]` block in `wrangler.toml` stays commented until the origin answers.
+
 ## Future origin
 
 The production origin is `config/production.example.toml` plus environment-only secrets. Before

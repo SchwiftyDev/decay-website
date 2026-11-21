@@ -110,6 +110,17 @@ pub fn blake3_hex(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
 }
 
+/// Lowercase hexadecimal. Every digest this crate prints or compares uses this one encoding.
+#[must_use]
+pub fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(output, "{byte:02x}");
+    }
+    output
+}
+
 /// Constant-time comparison for equal-length values.
 #[must_use]
 pub fn ct_eq(left: &[u8], right: &[u8]) -> bool {

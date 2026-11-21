@@ -47,7 +47,13 @@ rails, cards and product empty states. Do not restore `/engine`, `/download`, `/
 - R2 S3 endpoint: `https://1b350116b48c07287b027af86fb3802e.r2.cloudflarestorage.com`
 - R2 is enabled. Buckets: `decay-public`, `decay-private`, `decay-backups`; all Standard storage,
   `r2.dev` public access disabled.
-- The account has no DNS zones at the time this file was written. There is no custom domain yet.
+- DNS: the zone `d8.ie` is in this account and active on Cloudflare's nameservers (`elaine`, `tate`), so the
+  registry delegation is finished. The apex and `www` are proxied `CNAME`s to `decay-website.pages.dev` and the
+  Pages project lists both as custom domains: `https://d8.ie/` serves the product shell. That is an interim
+  host — D1 still says Pages is not the product host, and P2 replaces the DNS target with a Worker custom domain.
+- Email: the Email Routing records are published (three `MX` routes, `v=spf1 include:_spf.mx.cloudflare.net ~all`,
+  DKIM `cf2024-1._domainkey`, DMARC `p=none`), but Email Routing has no verified destination address yet, so
+  `hello@d8.ie` does not deliver until one is added and confirmed in the owner's inbox.
 - R2 is pay-as-you-go at a `$0` fixed price, not a hard-capped free plan. Stay within the monthly
   free allowance: 10 GB-month Standard storage, 1M Class A operations, 10M Class B operations.
   Do not enable Infrequent Access (it is billed from the first byte), Workers Paid, Containers,
@@ -114,6 +120,24 @@ incomplete:
 
 Do not point a public hostname at an origin until the origin has a real database, a CSRF key,
 TLS, the Cloudflare proxy ranges and the deploy gate's evidence.
+
+## Local Postgres (integration tests)
+
+`cargo test -p decay-web` skips the database tests unless `TEST_POSTGRES_URL` is set. A disposable
+cluster can be run without installing Postgres system-wide:
+
+```sh
+bash scripts/local_postgres.sh
+export TEST_POSTGRES_URL=postgres://decay@127.0.0.1:55434/decay_test
+cargo test -p decay-web
+bash scripts/local_postgres.sh --stop
+```
+
+The script downloads the official portable Windows build into `tmp/edb/`, creates `tmp/pgdata/`, and
+registers a loopback-only local service (`decaypgtest`) because PostgreSQL refuses to run from an
+elevated shell. `--stop` unregisters it. The directory and the service are disposable; never point
+them at production data. The test variable must not start with `DECAY_`: the server rejects any
+`DECAY_` variable that is not in its allowlist.
 
 ## Change discipline
 

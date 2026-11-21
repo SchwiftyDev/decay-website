@@ -1,19 +1,69 @@
 # Cloudflare zero-spend policy for the Decay website.
-# This is deliberately stricter than the published free allowance. The guard
-# refuses a deploy when the local site or the account crosses these numbers.
+#
+# Every line below is a Cloudflare **Free plan** allowance, re-read from the
+# dashboard at provisioning. `tiers` turns a line into three thresholds by
+# fraction, so lifting a limit is a number here and no code change:
+#
+#   warn     alert only; the monthly report and /health/quota say the number
+#   restrict new accounts, new experiences, renders and analytics ingest stop
+#   block    every write on that metric is refused until the window resets;
+#            reads keep being served, because a read cannot be refused
+#
+# Fractions ascend and stay below 1.0: the account never reaches a line, so R2
+# (the one metered product) cannot bill. The guard refuses a table that breaks
+# that, and `--usage` prints the headroom in the same units.
 
-[pages]
+version = 2
+
+[static_tree]
+# Caps for the deployed static tree. Since D45's interim host landed, the tree is
+# served from the Pages project `decay-website` (apex and `www` are its custom
+# domains); after P2 the same bytes are served by the Worker, so these numbers
+# bound the tree rather than the host that happens to serve it.
 max_files = 20_000
 max_total_bytes = 52_428_800
 max_file_bytes = 26_214_400
 
 [free_tier]
-r2_storage_bytes = 10_000_000_000
-r2_class_a_operations = 1_000_000
-r2_class_b_operations = 10_000_000
+r2_storage_bytes = 10_000_000_000        # GB-month, metered: the only billable line
+r2_class_a_operations = 1_000_000        # writes and lists, per month
+r2_class_b_operations = 10_000_000       # cache misses, per month
+worker_requests_per_day = 100_000
+kv_reads_per_day = 100_000
+kv_writes_per_day = 1_000
+d1_reads_per_day = 5_000_000
+d1_writes_per_day = 100_000
+d1_storage_bytes = 5_000_000_000
+pages_builds_per_month = 500
+
+[tiers]
+# Fractions of the line above. 0.80 of 10 GB is 8 GB, 0.80 of 100 k is 80 k.
+warn = 0.50
+restrict = 0.70
+block = 0.80
+
+[tiers.overrides]
+# Per-metric deviation, same three keys, same fractions of that metric's line.
+# r2_class_b_operations = { warn = 0.50, restrict = 0.60, block = 0.70 }
+
+[unbound]
+# Products this site does not bind. A binding appearing is a gate failure.
+kv = true
+d1 = true
+queues = true
+# `pages_product` is deliberately absent. The account has held the Pages project
+# `decay-website` since before this policy was written, and D45's interim host
+# made it public: `d8.ie` and `www.d8.ie` are its custom domains. Claiming it is
+# unbound made `--cloudflare` fail on the truth. It is not exempt from the gate —
+# `pages_builds_per_month` bounds it like every other line, and D1 still says it is
+# not the product host: P2 moves the apex to a Worker custom domain.
 
 [zero_spend]
 r2_buckets = ["decay-public", "decay-private", "decay-backups"]
+# Zero until P1: the correct cap for an account holding nothing is zero. P1
+# raises these to the ledger's numbers, never above tiers.block of the line.
 r2_max_objects = 0
 r2_max_bytes = 0
-max_fixed_subscription_usd = 0
+# D21's ceiling, stated once. Cloudflare's own share is $0 as a rule rather than
+# a number: `--cloudflare` fails any subscription with a positive fixed price.
+monthly_ceiling_usd = 40

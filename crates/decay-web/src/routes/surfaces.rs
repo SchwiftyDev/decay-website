@@ -50,11 +50,33 @@ pub enum PublicSurface {
     Live,
     /// Readiness probe.
     Ready,
+    /// Account creation form.
+    Signup,
+    /// Sign-in form.
+    Login,
+    /// One launch handoff: a code and a deep link (P4).
+    Play,
+    /// Start an editor device authorization (A2).
+    DeviceStart,
+    /// Collect an approved editor device authorization (A2).
+    DeviceToken,
+    /// Approve an editor from a signed-in browser (A2).
+    DeviceApprove,
+    /// Account, storage and editor settings (A3).
+    Settings,
+    /// Sign this browser out (A3).
+    Signout,
+    /// Sign out every browser session and editor (A3).
+    SettingsSignoutAll,
+    /// Revoke one signed-in editor (A3).
+    SettingsDeviceRevoke,
+    /// Change the password, which ends every session and editor (A3).
+    SettingsSecurity,
 }
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 31] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -75,6 +97,17 @@ impl PublicSurface {
         Self::Robots,
         Self::Live,
         Self::Ready,
+        Self::Signup,
+        Self::Login,
+        Self::Play,
+        Self::DeviceStart,
+        Self::DeviceToken,
+        Self::DeviceApprove,
+        Self::Settings,
+        Self::Signout,
+        Self::SettingsSignoutAll,
+        Self::SettingsDeviceRevoke,
+        Self::SettingsSecurity,
     ];
 
     /// Route path registered on the public listener.
@@ -101,6 +134,17 @@ impl PublicSurface {
             Self::Robots => "/robots.txt",
             Self::Live => "/healthz",
             Self::Ready => "/readyz",
+            Self::Signup => "/signup",
+            Self::Login => "/login",
+            Self::Play => "/v1/play",
+            Self::DeviceStart => "/v1/editor/device",
+            Self::DeviceToken => "/v1/editor/device/token",
+            Self::DeviceApprove => "/auth/device",
+            Self::Settings => "/settings",
+            Self::Signout => "/signout",
+            Self::SettingsSignoutAll => "/settings/signout-all",
+            Self::SettingsDeviceRevoke => "/settings/devices/revoke",
+            Self::SettingsSecurity => "/settings/security",
         }
     }
 }
@@ -140,7 +184,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 20);
+        assert_eq!(PublicSurface::ALL.len(), 31);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

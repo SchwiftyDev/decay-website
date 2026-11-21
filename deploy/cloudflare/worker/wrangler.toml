@@ -1,0 +1,20 @@
+# The router Worker (P2). It holds no template: one map object in R2, read with a 60 s cache, and the page object
+# the map names. `ORIGIN_SECRET` is a secret (`wrangler secret put ORIGIN_SECRET`), never a var in this file.
+name = "decay-router"
+main = "src/index.js"
+compatibility_date = "2026-11-21"
+workers_dev = false
+
+[[r2_buckets]]
+binding = "SITE"
+bucket_name = "decay-public"
+
+[vars]
+MAP_KEY = "site/manifest.json"
+ORIGIN = "https://origin.d8.ie"
+
+# The apex and www are custom domains once the Worker's route is flipped. Until then the Pages project keeps the
+# interim host (D45) and this file is deployable but not routed.
+# [[routes]]
+# pattern = "d8.ie/*"
+# zone_name = "d8.ie"

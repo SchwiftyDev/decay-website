@@ -767,6 +767,38 @@ not_found = f"""<div class="not-found">
 write("404.html", page("Page not found", not_found))
 
 
+# ---------- Donations ----------
+
+# The two returns from a donation: the payment provider sends the browser back to one of these, so each is a
+# single sentence and one way on. Both reuse the 404 block, because that is this site's one shape for "a
+# sentence and a button", and neither adds a class or a script the rest of the tree does not already carry.
+thanks_art = (BRAND / "donate-thanks-art.svg").read_text(encoding="utf-8").strip()
+assert thanks_art.startswith("<svg"), "thanks art is not an svg"
+donation_thanks = f"""<div class="not-found">
+<div>
+<h1 class="page-title">Thank you for supporting Decay</h1>
+<p>Your contribution keeps the platform being built, and nothing else is needed from you.</p>
+<a class="button" href="/home">Back to Decay</a>
+</div>
+<div class="not-found__art" aria-hidden="true">{thanks_art}</div>
+</div>
+"""
+write("donate/thanks/index.html", page("Thank you", donation_thanks))
+
+cancelled_art = (BRAND / "donate-cancelled-art.svg").read_text(encoding="utf-8").strip()
+assert cancelled_art.startswith("<svg"), "cancelled art is not an svg"
+donation_cancelled = f"""<div class="not-found">
+<div>
+<h1 class="page-title">Funding cancelled</h1>
+<p>Your payment was cancelled and nothing was charged. You can try again whenever you like, or go <a href="/home">back to Decay</a>.</p>
+<a class="button" href="/shop">Try again</a>
+</div>
+<div class="not-found__art" aria-hidden="true">{cancelled_art}</div>
+</div>
+"""
+write("donate/cancelled/index.html", page("Funding cancelled", donation_cancelled))
+
+
 # ---------- Market: exchange and store ----------
 
 EXCHANGE_CATEGORIES = (

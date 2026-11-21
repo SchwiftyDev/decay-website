@@ -1893,6 +1893,392 @@ pub fn error_page(
     layout(locale, i18n, assets, title_key, current_path, content)
 }
 
+/// The facts one catalogue entry gives a page. Nothing else is shown, so no number here is invented.
+#[derive(Clone, Copy, Debug)]
+pub struct GameFacts<'a> {
+    /// The URL key, also the page's heading.
+    pub name: &'a str,
+    /// The host the publisher declared.
+    pub host: &'a str,
+    /// Tick rate the document declares.
+    pub tick_hz: u32,
+    /// The document hash, shown in full so a player can compare it with their own copy.
+    pub document_hex: &'a str,
+    /// First publish, `YYYY-MM-DD`.
+    pub published: &'a str,
+    /// False when the listing is hidden: the page exists so a link does not 404, and says it is not offered.
+    pub offered: bool,
+}
+
+/// One game's page, built only from catalogue facts: no counts, no ratings, no player numbers.
+#[must_use]
+pub fn experience_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    game: &GameFacts<'_>,
+) -> Markup {
+    let path = format!("/games/{}", game.name);
+    let tick = i18n.format(
+        locale,
+        "game.tick_value",
+        &[("hz", &game.tick_hz.to_string())],
+    );
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (game.name) } }
+        }
+        @if !game.offered {
+            p class="game-notice" { (i18n.t(locale, "game.not_offered")) }
+        }
+        dl class="game-facts" {
+            div class="game-fact" {
+                dt { (i18n.t(locale, "game.host")) }
+                dd { (game.host) }
+            }
+            div class="game-fact" {
+                dt { (i18n.t(locale, "game.tick")) }
+                dd { (tick) }
+            }
+            div class="game-fact" {
+                dt { (i18n.t(locale, "game.document")) }
+                dd class="game-fact__hash" { (game.document_hex) }
+            }
+            div class="game-fact" {
+                dt { (i18n.t(locale, "game.first_published")) }
+                dd { (game.published) }
+            }
+        }
+    };
+    layout(locale, i18n, assets, "game.title", Some(&path), content)
+}
+
+/// What the approval page shows about a waiting editor request. It is a claim by the editor, shown so a person can
+/// recognise their own machine, and it names no location because none is recorded.
+#[derive(Clone, Copy, Debug)]
+pub struct DeviceView<'a> {
+    /// The name the editor gave.
+    pub name: &'a str,
+    /// `windows`, `linux` or `macos`.
+    pub platform: &'a str,
+    /// How long ago the request was made, in seconds.
+    pub age_secs: i64,
+}
+
+/// One editor in the settings list.
+#[derive(Clone, Debug)]
+pub struct SettingsDevice {
+    /// The chain id, which the revoke form carries.
+    pub id: String,
+    /// The day it was approved, `YYYY-MM-DD`.
+    pub created: String,
+}
+
+/// The storage numbers the settings page shows.
+#[derive(Clone, Copy, Debug)]
+pub struct SettingsStorage {
+    /// Committed bytes.
+    pub committed: i64,
+    /// Bytes claimed by an upload that has not committed.
+    pub reserved: i64,
+    /// How many experiences the account has.
+    pub experiences: i64,
+}
+
+/// Everything the settings page renders.
+#[derive(Clone, Debug)]
+pub struct SettingsView {
+    /// The public pseudonym, which is what the account actually is.
+    pub pseudonym: String,
+    /// The creator-visible handle, when one is set.
+    pub handle: Option<String>,
+    /// Storage numbers, absent when this host has no ledger.
+    pub storage: Option<SettingsStorage>,
+    /// Signed-in editors.
+    pub devices: Vec<SettingsDevice>,
+    /// Session-bound CSRF token for every form on the page.
+    pub csrf: String,
+}
+
+/// The security page: one password change, with the cost of it stated.
+#[must_use]
+pub fn security_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    csrf: &str,
+    message: Option<&str>,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "security.heading")) } }
+        }
+        p class="lede" { (i18n.t(locale, "security.lede")) }
+        @if let Some(text) = message {
+            p class="settings-message" role="alert" { (text) }
+        }
+        form method="post" action="/settings/security" class="settings-form" {
+            (csrf_field(csrf))
+            label for="current-password" { (i18n.t(locale, "security.current")) }
+            input
+                id="current-password"
+                name="current_password"
+                type="password"
+                autocomplete="current-password"
+                required="";
+            label for="new-password" { (i18n.t(locale, "security.new")) }
+            input
+                id="new-password"
+                name="new_password"
+                type="password"
+                autocomplete="new-password"
+                minlength="12"
+                required="";
+            label for="confirm-password" { (i18n.t(locale, "security.confirm")) }
+            input
+                id="confirm-password"
+                name="confirm_password"
+                type="password"
+                autocomplete="new-password"
+                minlength="12"
+                required="";
+            button type="submit" class="button button--primary" { (i18n.t(locale, "security.submit")) }
+        }
+        p class="settings-note" { (i18n.t(locale, "security.cost")) }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "security.title",
+        Some("/settings/security"),
+        content,
+    )
+}
+
+/// Account and storage, the two sections that only read.
+fn settings_summary(
+    locale: Locale,
+    i18n: &I18n,
+    view: &SettingsView,
+    used: &str,
+    pending: &str,
+    count: &str,
+) -> Markup {
+    html! {
+        section class="settings-section" aria-labelledby="settings-account" {
+            h2 id="settings-account" { (i18n.t(locale, "settings.account")) }
+            dl class="game-facts" {
+                @if let Some(handle) = &view.handle {
+                    div class="game-fact" {
+                        dt { (i18n.t(locale, "settings.handle")) }
+                        dd { (handle) }
+                    }
+                }
+                div class="game-fact" {
+                    dt { (i18n.t(locale, "settings.pseudonym")) }
+                    dd { (view.pseudonym) }
+                }
+            }
+        }
+        section class="settings-section" aria-labelledby="settings-storage" {
+            h2 id="settings-storage" { (i18n.t(locale, "settings.storage")) }
+            @if view.storage.is_some() {
+                dl class="game-facts" {
+                    div class="game-fact" {
+                        dt { (i18n.t(locale, "settings.storage_bytes")) }
+                        dd { (used) }
+                    }
+                    div class="game-fact" {
+                        dt { (i18n.t(locale, "settings.storage_pending")) }
+                        dd { (pending) }
+                    }
+                    div class="game-fact" {
+                        dt { (i18n.t(locale, "settings.storage_experiences")) }
+                        dd { (count) }
+                    }
+                }
+            } @else {
+                p { (i18n.t(locale, "settings.storage_unavailable")) }
+            }
+        }
+    }
+}
+
+/// The settings page. Every number is read from a store; nothing is inferred from a filename.
+#[must_use]
+pub fn settings_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &SettingsView,
+) -> Markup {
+    let mib = |bytes: i64| bytes.div_euclid(1_048_576).to_string();
+    let committed = mib(view.storage.map_or(0, |storage| storage.committed));
+    let reserved = mib(view.storage.map_or(0, |storage| storage.reserved));
+    let experiences = view
+        .storage
+        .map_or(0, |storage| storage.experiences)
+        .to_string();
+    let used = i18n.format(locale, "settings.storage_value", &[("used", &committed)]);
+    let pending = i18n.format(locale, "settings.storage_reserved", &[("bytes", &reserved)]);
+    let count = i18n.format(
+        locale,
+        "settings.storage_experiences_value",
+        &[("count", &experiences)],
+    );
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "settings.heading")) } }
+        }
+        (settings_summary(locale, i18n, view, &used, &pending, &count))
+        section class="settings-section" aria-labelledby="settings-devices" {
+            h2 id="settings-devices" { (i18n.t(locale, "settings.devices")) }
+            @if view.devices.is_empty() {
+                p { (i18n.t(locale, "settings.devices_empty")) }
+            } @else {
+                table class="settings-devices" {
+                    thead {
+                        tr {
+                            th scope="col" { (i18n.t(locale, "settings.device_created")) }
+                            th scope="col" { (i18n.t(locale, "settings.device_action")) }
+                        }
+                    }
+                    tbody {
+                        @for device in &view.devices {
+                            tr {
+                                td { (device.created) }
+                                td {
+                                    form method="post" action="/settings/devices/revoke" {
+                                        (csrf_field(&view.csrf))
+                                        input type="hidden" name="chain" value=(device.id);
+                                        button type="submit" class="button" {
+                                            (i18n.t(locale, "settings.device_revoke"))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        section class="settings-section" aria-labelledby="settings-signout" {
+            h2 id="settings-signout" { (i18n.t(locale, "settings.signout")) }
+            p { (i18n.t(locale, "settings.signout_hint")) }
+            form method="post" action="/settings/signout-all" {
+                (csrf_field(&view.csrf))
+                button type="submit" class="button" { (i18n.t(locale, "settings.signout_all")) }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "settings.title",
+        Some("/settings"),
+        content,
+    )
+}
+
+/// Everything one rendering of the approval page needs. A struct, so the page keeps one shape as it gains states.
+#[derive(Clone, Copy, Debug)]
+pub struct DevicePage<'a> {
+    /// True after a successful approval: no form, just the closing line.
+    pub done: bool,
+    /// Session-bound CSRF token, absent when the person is not signed in.
+    pub csrf: Option<&'a str>,
+    /// The request being approved, when the code is known.
+    pub view: Option<DeviceView<'a>>,
+    /// An already-localized message.
+    pub message: Option<&'a str>,
+    /// The code to keep in the form.
+    pub code: &'a str,
+}
+
+/// The device-approval page (`/auth/device`).
+///
+/// With no `csrf` the person is not signed in and the page offers sign-in instead of a form. With a `view` the page
+/// asks "is this you?" about one named request; without one it asks for the eight-character code. Approval is a form
+/// post carrying the session-bound CSRF token, never a link.
+#[must_use]
+pub fn device_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    parts: DevicePage<'_>,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "device.heading")) } }
+        }
+        p class="lede" { (i18n.t(locale, "device.lede")) }
+        @if let Some(text) = parts.message {
+            p class="device-message" role="alert" { (text) }
+        }
+        @if parts.done {
+            p { (i18n.t(locale, "device.approved_body")) }
+        } @else if let Some(token) = parts.csrf {
+            @if let Some(details) = parts.view {
+                p class="device-ask" { (i18n.t(locale, "device.ask")) }
+                dl class="game-facts" {
+                    div class="game-fact" {
+                        dt { (i18n.t(locale, "device.name")) }
+                        dd { (details.name) }
+                    }
+                    div class="game-fact" {
+                        dt { (i18n.t(locale, "device.platform")) }
+                        dd { (details.platform) }
+                    }
+                    div class="game-fact" {
+                        dt { (i18n.t(locale, "device.requested")) }
+                        dd {
+                            (i18n.format(
+                                locale,
+                                "device.requested_value",
+                                &[("seconds", &details.age_secs.to_string())],
+                            ))
+                        }
+                    }
+                }
+                p class="device-note" { (i18n.t(locale, "device.region_note")) }
+                form method="post" action="/auth/device" class="device-form" {
+                    (csrf_field(token))
+                    input type="hidden" name="user_code" value=(parts.code);
+                    button type="submit" class="button button--primary" { (i18n.t(locale, "device.approve")) }
+                }
+            } @else {
+                form method="post" action="/auth/device" class="device-form" {
+                    (csrf_field(token))
+                    label for="device-code" { (i18n.t(locale, "device.code_label")) }
+                    input
+                        id="device-code"
+                        name="user_code"
+                        type="text"
+                        value=(parts.code)
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        maxlength="9"
+                        required="";
+                    button type="submit" class="button button--primary" { (i18n.t(locale, "device.submit")) }
+                }
+            }
+        } @else {
+            p { a href="/login" { (i18n.t(locale, "device.signin")) } }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "device.title",
+        Some("/auth/device"),
+        content,
+    )
+}
+
 /// Hidden CSRF field for a server-rendered form.
 #[must_use]
 pub fn csrf_field(token: &str) -> Markup {
@@ -2547,6 +2933,92 @@ mod tests {
         .into_string();
         assert!(!page.contains("aria-current=\"page\""));
         assert!(page.contains("HTTP 404"));
+    }
+
+    #[test]
+    fn settings_page_shows_only_stored_numbers_and_carries_a_token() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let view = SettingsView {
+            pseudonym: "acct_000000000000000000000000".to_owned(),
+            handle: Some("<script>".to_owned()),
+            storage: Some(SettingsStorage {
+                committed: 2 * 1_048_576,
+                reserved: 0,
+                experiences: 3,
+            }),
+            devices: vec![SettingsDevice {
+                id: "00000000-0000-0000-0000-000000000000".to_owned(),
+                created: "2026-11-21".to_owned(),
+            }],
+            csrf: "token".to_owned(),
+        };
+        let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
+        assert!(page.contains("2 MiB stored"));
+        assert!(page.contains("name=\"csrf_token\" value=\"token\""));
+        assert!(page.contains("/settings/devices/revoke"));
+        assert!(page.contains("/settings/signout-all"));
+        assert!(!page.contains("<script>"));
+        assert!(page.contains("&lt;script&gt;"));
+
+        let empty = SettingsView {
+            pseudonym: "acct_000000000000000000000000".to_owned(),
+            handle: None,
+            storage: None,
+            devices: Vec::new(),
+            csrf: "token".to_owned(),
+        };
+        let page = settings_page(Locale::En, &i18n, &assets, &empty).into_string();
+        assert!(page.contains("Storage is not recorded on this host."));
+        assert!(page.contains("No editors are signed in."));
+        assert!(!page.contains("MiB stored"), "no number without a ledger");
+    }
+
+    #[test]
+    fn device_page_asks_with_a_token_and_escapes_the_claim() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = device_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            DevicePage {
+                done: false,
+                csrf: Some("token"),
+                view: Some(DeviceView {
+                    name: "<script>alert(1)</script>",
+                    platform: "windows",
+                    age_secs: 12,
+                }),
+                message: None,
+                code: "ABCD-EFGH",
+            },
+        )
+        .into_string();
+        assert!(page.contains("name=\"csrf_token\" value=\"token\""));
+        assert!(page.contains("value=\"ABCD-EFGH\""));
+        assert!(page.contains("Approve this editor"));
+        assert!(!page.contains("<script>alert(1)</script>"));
+        assert!(page.contains("&lt;script&gt;"));
+
+        let done = device_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            DevicePage {
+                done: true,
+                csrf: None,
+                view: None,
+                message: Some("Editor connected"),
+                code: "",
+            },
+        )
+        .into_string();
+        assert!(done.contains("Editor connected"));
+        assert!(!done.contains("name=\"user_code\""));
+        assert!(!done.contains("name=\"csrf_token\""));
     }
 
     #[test]

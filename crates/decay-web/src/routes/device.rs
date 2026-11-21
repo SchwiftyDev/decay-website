@@ -1,0 +1,419 @@
+//! The editor's device flow (A2, `ACCOUNTS` §3).
+//!
+//! `POST /v1/editor/device` starts an authorization, `POST /v1/editor/device/token` collects it, and `/auth/device`
+//! is the signed-in browser page that approves one by typing its eight characters. The page shows the claiming
+//! device's name, platform and age before asking "is this you?" — an approval screen that shows only a code teaches
+//! people to approve anything.
+//!
+//! Approval needs a live session, a CSRF token bound to that session, and a session no older than fifteen minutes.
+//! Every answer is `no-store`, because a device code in a cache is a login somebody else can finish.
+//!
+//! @requirements F-04, F-05, F-10
+
+use axum::Json;
+use axum::extract::{Form, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
+use serde::{Deserialize, Serialize};
+
+use crate::app::AppState;
+use crate::auth::Approval;
+use crate::auth::device::{DeviceCode, DeviceRequest, Poll, UserCode};
+use crate::auth::session::{AuthLevel, Session, SessionToken, token_from_cookie_header};
+use crate::error::AppError;
+use crate::i18n::Locale;
+use crate::templates::{DevicePage, DeviceView, device_page};
+
+/// How old a session may be and still approve an editor: a fresh sign-in is the point of the screen (`ACCOUNTS` §3).
+pub const APPROVAL_SESSION_MAX_AGE_SECS: i64 = 15 * 60;
+
+/// What the editor posts to start.
+#[derive(Debug, Deserialize)]
+pub struct StartRequest {
+    /// A short name for the machine.
+    pub name: String,
+    /// `windows`, `linux` or `macos`.
+    pub platform: String,
+}
+
+/// What the editor receives. The verification URI is shown beside the code so the person knows where to type it.
+#[derive(Debug, Serialize)]
+pub struct StartResponse {
+    /// Secret half; the editor keeps it and never shows it.
+    pub device_code: String,
+    /// Shown to the person, `ABCD-EFGH`.
+    pub user_code: String,
+    /// Where to approve, absolute.
+    pub verification_uri: String,
+    /// Seconds until the code expires.
+    pub expires_in: i64,
+    /// Seconds to wait between polls.
+    pub interval: i64,
+}
+
+/// What the editor posts to collect.
+#[derive(Debug, Deserialize)]
+pub struct TokenRequest {
+    /// The secret half from [`StartResponse`].
+    pub device_code: String,
+}
+
+/// What the token endpoint answers on success.
+#[derive(Debug, Serialize)]
+pub struct TokenResponse {
+    /// The refresh chain's first token.
+    pub refresh_token: String,
+    /// The chain id, so sign-out can revoke this device alone.
+    pub chain: String,
+    /// The account's public pseudonym.
+    pub account: String,
+    /// Seconds until the chain must be approved again.
+    pub chain_expires_in: i64,
+}
+
+/// A non-success answer: one stable status word and nothing else.
+#[derive(Debug, Serialize)]
+pub struct StatusBody {
+    /// `pending`, `slow_down`, `expired` or `unknown`.
+    pub status: &'static str,
+}
+
+/// Optional code from the link the editor showed.
+#[derive(Debug, Deserialize)]
+pub struct ApprovalQuery {
+    /// `ABCD-EFGH`, if the person followed a link that carried it.
+    pub user_code: Option<String>,
+}
+
+/// What the approval form posts.
+#[derive(Debug, Deserialize)]
+pub struct ApprovalForm {
+    /// Session-bound CSRF token.
+    pub csrf_token: String,
+    /// The eight-character code.
+    pub user_code: String,
+}
+
+/// Start a device authorization.
+pub async fn start_endpoint(
+    State(state): State<AppState>,
+    Json(body): Json<StartRequest>,
+) -> Response {
+    let Ok(request) = DeviceRequest::parse(&body.name, &body.platform) else {
+        return AppError::BadRequest.into_response();
+    };
+    match state.device_flow.start(request, state.now()).await {
+        Ok(started) => {
+            let base = state.settings.server.base_url.trim_end_matches('/');
+            let body = Json(StartResponse {
+                device_code: started.device_code.expose().to_owned(),
+                user_code: started.user_code.display(),
+                verification_uri: format!("{base}/auth/device"),
+                expires_in: crate::auth::device::DEVICE_CODE_TTL_SECS,
+                interval: crate::auth::device::POLL_INTERVAL_SECS,
+            });
+            no_store(body.into_response())
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "device code could not be issued");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// Collect an authorized device code. Approved exactly once; pending is 202; a too-early poll is 429 with a retry hint.
+pub async fn token_endpoint(
+    State(state): State<AppState>,
+    Json(body): Json<TokenRequest>,
+) -> Response {
+    let Ok(code) = DeviceCode::parse(body.device_code.trim()) else {
+        return AppError::BadRequest.into_response();
+    };
+    match state.device_flow.poll(&code, state.now()).await {
+        Ok(Poll::Approved {
+            account,
+            refresh,
+            chain,
+        }) => {
+            let body = Json(TokenResponse {
+                refresh_token: refresh.expose().to_owned(),
+                chain: chain.to_string(),
+                account: account.as_str().to_owned(),
+                chain_expires_in: crate::auth::device::CHAIN_TTL_SECS,
+            });
+            no_store(body.into_response())
+        }
+        Ok(Poll::Pending) => {
+            no_store((StatusCode::ACCEPTED, Json(StatusBody { status: "pending" })).into_response())
+        }
+        Ok(Poll::SlowDown) => {
+            let mut response = (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(StatusBody {
+                    status: "slow_down",
+                }),
+            )
+                .into_response();
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+            no_store(response)
+        }
+        Ok(Poll::Expired) => {
+            no_store((StatusCode::GONE, Json(StatusBody { status: "expired" })).into_response())
+        }
+        Ok(Poll::Unknown) => {
+            no_store((StatusCode::GONE, Json(StatusBody { status: "unknown" })).into_response())
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "device poll failed");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// The approval page. A signed-in browser gets a form; without a session it gets a sign-in link.
+pub async fn approval_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ApprovalQuery>,
+) -> Response {
+    let locale = locale(&state, &headers);
+    let now = state.now();
+    let Some((token, session)) = current_session(&state, &headers).await else {
+        return message_page(
+            &state,
+            locale,
+            "device.signed_out",
+            "",
+            StatusCode::UNAUTHORIZED,
+        );
+    };
+    if !fresh_enough(&session, now) {
+        return message_page(&state, locale, "device.stale", "", StatusCode::FORBIDDEN);
+    }
+
+    let typed = query.user_code.as_deref().unwrap_or_default();
+    let parsed = UserCode::parse(typed).ok();
+    let code = parsed
+        .as_ref()
+        .map_or_else(|| typed.to_owned(), UserCode::display);
+    let view = match parsed.as_ref() {
+        Some(code) => state.device_flow.describe(code, now).await.ok().flatten(),
+        None => None,
+    };
+    let focused = view.as_ref().map(|request| DeviceView {
+        name: &request.name,
+        platform: request.platform.as_str(),
+        age_secs: now.saturating_sub(request.requested_at),
+    });
+    let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), now) else {
+        return AppError::Unavailable.into_response();
+    };
+    let markup = device_page(
+        locale,
+        &state.i18n,
+        &state.asset_urls,
+        DevicePage {
+            done: false,
+            csrf: Some(&csrf),
+            view: focused,
+            message: None,
+            code: &code,
+        },
+    );
+    let mut response = page(locale, markup, StatusCode::OK);
+    if let Ok(cookie) = state.csrf.cookie(&csrf) {
+        response.headers_mut().insert(header::SET_COOKIE, cookie);
+    }
+    response
+}
+
+/// Approve one waiting code. The form is session-bound, CSRF-checked, and refused when the session is stale.
+pub async fn approve_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<ApprovalForm>,
+) -> Response {
+    let locale = locale(&state, &headers);
+    let now = state.now();
+    let Some((token, session)) = current_session(&state, &headers).await else {
+        return message_page(
+            &state,
+            locale,
+            "device.signed_out",
+            "",
+            StatusCode::UNAUTHORIZED,
+        );
+    };
+    if !fresh_enough(&session, now) {
+        return message_page(&state, locale, "device.stale", "", StatusCode::FORBIDDEN);
+    }
+    if !state
+        .csrf
+        .verify(&form.csrf_token, token.hash().as_bytes(), now)
+    {
+        return message_page(&state, locale, "device.forged", "", StatusCode::FORBIDDEN);
+    }
+    let Ok(code) = UserCode::parse(&form.user_code) else {
+        return message_page(
+            &state,
+            locale,
+            "device.unknown",
+            &form.user_code,
+            StatusCode::BAD_REQUEST,
+        );
+    };
+    match state
+        .device_flow
+        .approve(&code, &session.subject, now)
+        .await
+    {
+        Ok(Approval::Approved) => {
+            let message = state.i18n.t(locale, "device.approved");
+            let markup = device_page(
+                locale,
+                &state.i18n,
+                &state.asset_urls,
+                DevicePage {
+                    done: true,
+                    csrf: None,
+                    view: None,
+                    message: Some(&message),
+                    code: "",
+                },
+            );
+            page(locale, markup, StatusCode::OK)
+        }
+        Ok(_) => message_page(
+            &state,
+            locale,
+            "device.unknown",
+            &code.display(),
+            StatusCode::BAD_REQUEST,
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "device approval failed");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// A page carrying one localized message and no form.
+fn message_page(
+    state: &AppState,
+    locale: Locale,
+    key: &str,
+    code: &str,
+    status: StatusCode,
+) -> Response {
+    let message = state.i18n.t(locale, key);
+    let markup = device_page(
+        locale,
+        &state.i18n,
+        &state.asset_urls,
+        DevicePage {
+            done: false,
+            csrf: None,
+            view: None,
+            message: Some(&message),
+            code,
+        },
+    );
+    page(locale, markup, status)
+}
+
+pub(crate) fn fresh_enough(session: &Session, now: i64) -> bool {
+    session.auth_level == AuthLevel::Staff
+        || now.saturating_sub(session.issued_at) <= APPROVAL_SESSION_MAX_AGE_SECS
+}
+
+pub(crate) async fn current_session(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Option<(SessionToken, Session)> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    let token = token_from_cookie_header(raw)?;
+    let session = state.sessions.get(&token).await.ok().flatten()?;
+    session.is_valid_at(state.now()).then_some((token, session))
+}
+
+pub(crate) fn locale(state: &AppState, headers: &HeaderMap) -> Locale {
+    state.i18n.negotiate(
+        headers
+            .get(header::ACCEPT_LANGUAGE)
+            .and_then(|value| value.to_str().ok()),
+    )
+}
+
+fn page(locale: Locale, body: maud::Markup, status: StatusCode) -> Response {
+    let mut response = (status, Html(body.into_string())).into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
+        headers.insert(header::CONTENT_LANGUAGE, value);
+    }
+    headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    response
+}
+
+fn no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn f10_the_start_answer_names_the_code_the_page_and_the_waits() {
+        let body = StartResponse {
+            device_code: "a".repeat(43),
+            user_code: "ABCD-EFGH".to_owned(),
+            verification_uri: "https://d8.ie/auth/device".to_owned(),
+            expires_in: crate::auth::device::DEVICE_CODE_TTL_SECS,
+            interval: crate::auth::device::POLL_INTERVAL_SECS,
+        };
+        let json = serde_json::to_value(&body).expect("json");
+        assert_eq!(json["expires_in"], 600);
+        assert_eq!(json["interval"], 5);
+        assert!(
+            json["verification_uri"]
+                .as_str()
+                .expect("uri")
+                .starts_with("https://")
+        );
+        assert_eq!(json["user_code"].as_str().expect("code").len(), 9);
+    }
+
+    #[test]
+    fn f10_approval_needs_a_fresh_session() {
+        let session = |issued_at, level| Session {
+            subject: crate::ids::Pseudonym::parse("acct_000000000000000000000000").expect("who"),
+            auth_level: level,
+            amr: vec![crate::auth::session::AuthMethod::Password],
+            issued_at,
+            expires_at: issued_at + 3_600,
+            revoked_at: None,
+        };
+        assert!(fresh_enough(
+            &session(1_000, AuthLevel::Authenticated),
+            1_900
+        ));
+        assert!(!fresh_enough(
+            &session(1_000, AuthLevel::Authenticated),
+            1_901
+        ));
+        assert!(fresh_enough(&session(1_000, AuthLevel::Staff), 9_000));
+    }
+
+    #[test]
+    fn f10_a_device_code_that_is_not_one_is_refused_before_storage() {
+        assert!(DeviceCode::parse("short").is_err());
+        assert!(DeviceCode::parse(&"a".repeat(43)).is_ok());
+    }
+}

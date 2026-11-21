@@ -46,6 +46,22 @@ REQUIRED_LIFECYCLE = {
 }
 
 
+REQUIRED_METRICS = (
+    "r2_storage_bytes",
+    "r2_class_a_operations",
+    "r2_class_b_operations",
+    "worker_requests_per_day",
+    "kv_reads_per_day",
+    "kv_writes_per_day",
+    "d1_reads_per_day",
+    "d1_writes_per_day",
+    "d1_storage_bytes",
+    "pages_builds_per_month",
+)
+
+TIER_KEYS = ("warn", "restrict", "block")
+
+
 class GuardError(RuntimeError):
     """A gate refused."""
 
@@ -90,8 +106,40 @@ def check_links(page: Path, text: str) -> None:
                 fail(f"{page}: missing fragment {raw}")
 
 
+def budget_plan() -> dict[str, dict[str, int]]:
+    """Resolve every free-tier line into absolute warn/restrict/block caps.
+
+    Fractions live in one place, so lifting a limit is an edit to
+    `spec/cloudflare.toml` rather than a change to the site or the guard.
+    """
+    spec = load_toml(CONFIG)
+    free = spec.get("free_tier")
+    if not free:
+        fail("cloudflare.toml has no [free_tier] table")
+    tiers = spec.get("tiers") or {}
+    defaults = {key: tiers.get(key) for key in TIER_KEYS}
+    if any(value is None for value in defaults.values()):
+        fail("cloudflare.toml [tiers] needs warn, restrict and block")
+    plan: dict[str, dict[str, int]] = {}
+    for metric in REQUIRED_METRICS:
+        if metric not in free:
+            fail(f"cloudflare.toml has no free_tier.{metric}")
+        limit = int(free[metric])
+        if limit <= 0:
+            fail(f"free_tier.{metric} is {limit}; a line must be positive")
+        override = tiers.get(metric) or {}
+        if not isinstance(override, dict):
+            fail(f"tiers.{metric} must be a table of warn/restrict/block")
+        fractions = {**defaults, **override}
+        values = [float(fractions[key]) for key in TIER_KEYS]
+        if not 0.0 < values[0] < values[1] < values[2] < 1.0:
+            fail(f"{metric} tiers are {values}; they must ascend and stay below 1.0")
+        plan[metric] = {"limit": limit, **{key: int(limit * value) for key, value in zip(TIER_KEYS, values)}}
+    return plan
+
+
 def check_local() -> None:
-    config = load_toml(CONFIG)["pages"]
+    config = load_toml(CONFIG)["static_tree"]
     routes = load_toml(ROUTES)["routes"]
     files = sorted(p for p in EDGE.rglob("*") if p.is_file())
     total = sum(p.stat().st_size for p in files)
@@ -168,6 +216,16 @@ def check_local() -> None:
     if "disallow: /" not in (EDGE / "robots.txt").read_text(encoding="utf-8").lower():
         fail("robots.txt is not disallowing the private site")
 
+    plan = budget_plan()
+    for metric, caps in plan.items():
+        print(
+            f"budget: {metric} line {caps['limit']:,} "
+            f"warn {caps['warn']:,} restrict {caps['restrict']:,} block {caps['block']:,}"
+        )
+    ceiling = (load_toml(CONFIG).get("zero_spend") or {}).get("monthly_ceiling_usd")
+    if ceiling is None:
+        fail("cloudflare.toml [zero_spend] has no monthly_ceiling_usd")
+    print(f"budget: total ceiling {int(ceiling)} USD/month; Cloudflare subscriptions must stay at 0")
     print(
         f"local: {len(files)} files, {total} bytes, largest {largest.stat().st_size} bytes; "
         f"{len(routes)} routes; no dead links; no external references"
@@ -211,6 +269,12 @@ def run_wrangler(*args: str) -> str:
 
 def check_cloudflare() -> None:
     config = load_toml(CONFIG)["zero_spend"]
+    blocked_storage = budget_plan()["r2_storage_bytes"]["block"]
+    if int(config["r2_max_bytes"]) > blocked_storage:
+        fail(
+            f"r2_max_bytes is {config['r2_max_bytes']}, above the {blocked_storage}-byte "
+            "block tier of the storage line"
+        )
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
     if not account:
         fail("CLOUDFLARE_ACCOUNT_ID is not set")
@@ -222,6 +286,22 @@ def check_cloudflare() -> None:
         if price > 0:
             fail(f"subscription {name} has a positive fixed price: {price}")
         print(f"cloudflare: subscription {name} fixed price {price}")
+
+    unbound = load_toml(CONFIG).get("unbound") or {}
+    for name, path in (
+        ("kv", f"/accounts/{account}/storage/kv/namespaces"),
+        ("d1", f"/accounts/{account}/d1/database"),
+        ("queues", f"/accounts/{account}/queues"),
+        ("pages_product", f"/accounts/{account}/pages/projects"),
+    ):
+        if not unbound.get(name):
+            continue
+        bound = api_get(path) or []
+        if isinstance(bound, dict):
+            bound = bound.get("queues") or [bound]
+        if bound:
+            fail(f"{name} is bound on this account; cloudflare.toml [unbound] says it must not be")
+        print(f"cloudflare: {name} unbound")
 
     buckets = api_get(f"/accounts/{account}/r2/buckets") or {}
     names = {bucket["name"] for bucket in buckets.get("buckets", [])}

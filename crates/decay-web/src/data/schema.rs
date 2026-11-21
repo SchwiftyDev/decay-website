@@ -3,13 +3,36 @@
 //! @requirements F-09
 
 /// Migration files, in order. The `migrate` command embeds the same directory.
-pub const MIGRATIONS: &[(&str, &str)] = &[(
-    "0001_foundation.sql",
-    include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../migrations/0001_foundation.sql"
-    )),
-)];
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0001_foundation.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0001_foundation.sql"
+        )),
+    ),
+    (
+        "0002_identity.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0002_identity.sql"
+        )),
+    ),
+    (
+        "0003_storage.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0003_storage.sql"
+        )),
+    ),
+    (
+        "0004_device.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0004_device.sql"
+        )),
+    ),
+];
 
 /// Concatenated migration SQL for structural checks.
 #[must_use]
@@ -102,5 +125,14 @@ mod tests {
         assert!(tables.contains(&"outbox".to_owned()));
         assert!(tables.contains(&"idempotency_key".to_owned()));
         assert!(tables.contains(&"audit_log".to_owned()));
+        assert!(tables.contains(&"account".to_owned()));
+        assert!(tables.contains(&"account_credential".to_owned()));
+        assert!(tables.contains(&"recovery_code".to_owned()));
+        assert!(tables.contains(&"budget_meter".to_owned()));
+        assert!(tables.contains(&"experience".to_owned()));
+        assert!(tables.contains(&"storage_object".to_owned()));
+        assert!(tables.contains(&"storage_reservation".to_owned()));
+        assert!(tables.contains(&"device_code".to_owned()));
+        assert!(tables.contains(&"device_chain".to_owned()));
     }
 }

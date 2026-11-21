@@ -6,7 +6,7 @@ schema_version = 1
 environment = "production"
 bind = "0.0.0.0:8080"
 admin_bind = "127.0.0.1:9001"
-base_url = "https://decay.example"
+base_url = "https://d8.ie"
 behind_proxy = true
 trusted_proxies = ["10.0.0.0/8", "192.168.0.0/16"]
 
@@ -21,6 +21,9 @@ session_ttl_secs = 86400
 session_cache_ttl_secs = 15
 session_cache_capacity = 65536
 csrf_ttl_secs = 3600
+# The router Worker signs dynamic requests with this shared secret (P2). Production refuses to start without it.
+# Supply the value through DECAY_EDGE_HMAC_KEY, never in this file: one 32-byte base64url key, the same string the
+# Worker holds as ORIGIN_SECRET.
 request_timeout_secs = 10
 max_body_bytes = 1048576
 concurrency_limit = 1024
@@ -44,3 +47,8 @@ surfaces = []
 # Every switch must carry an expiry. Example:
 # kill_switches = [{ name = "browse", state = "on", expires_at_unix = 1767225600 }]
 kill_switches = []
+
+[budget]
+# The same table the deploy guard validates (D44). The origin refuses to start
+# when a line is missing or a tier does not ascend.
+cloudflare_toml = "spec/cloudflare.toml"

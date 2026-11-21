@@ -8,14 +8,18 @@
 //!
 //! @requirements F-02, F-03, F-16, F-17, F-19, F-24
 
+pub mod accounts;
 pub mod admin;
 pub mod assets;
 pub mod character;
+pub mod device;
 pub mod discover;
 pub mod exchange;
 pub mod home;
 pub mod not_found;
 pub mod placeholders;
+pub mod play;
+pub mod settings;
 pub mod surfaces;
 
 use std::time::Duration;
@@ -23,7 +27,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{StatusCode, header};
-use axum::routing::get;
+use axum::routing::{get, post};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -36,7 +40,7 @@ use crate::routes::surfaces::{AdminSurface, PublicSurface};
 pub fn router(state: AppState) -> Router {
     let max_body = state.settings.security.max_body_bytes;
     let timeout = Duration::from_secs(state.settings.security.request_timeout_secs);
-    Router::new()
+    let router = Router::new()
         .route(PublicSurface::Root.path(), get(home::root))
         .route(PublicSurface::Home.path(), get(home::home))
         .route(PublicSurface::Listings.path(), get(home::listings))
@@ -65,7 +69,8 @@ pub fn router(state: AppState) -> Router {
         .route(PublicSurface::Live.path(), get(http::health::live))
         .route(PublicSurface::Ready.path(), get(http::health::ready))
         .route(PublicSurface::Assets.path(), get(assets::asset))
-        .route(PublicSurface::Robots.path(), get(home::robots))
+        .route(PublicSurface::Robots.path(), get(home::robots));
+    account_routes(router)
         .fallback(not_found::not_found)
         .layer(axum::middleware::from_fn(http::trim_trailing_slash))
         .layer(DefaultBodyLimit::max(max_body))
@@ -85,6 +90,10 @@ pub fn router(state: AppState) -> Router {
         ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
+            http::edge::require,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
             http::guard,
         ))
         .layer(axum::middleware::from_fn(http::request_id::attach))
@@ -93,6 +102,50 @@ pub fn router(state: AppState) -> Router {
             http::security,
         ))
         .with_state(state)
+}
+
+/// Account, device and settings routes. Split out only so the public router stays readable; every path still comes
+/// from [`PublicSurface`].
+fn account_routes(router: Router<AppState>) -> Router<AppState> {
+    router
+        .route(
+            PublicSurface::Signup.path(),
+            post(accounts::signup_endpoint),
+        )
+        .route(PublicSurface::Login.path(), post(accounts::signin_endpoint))
+        .route(PublicSurface::Play.path(), post(play::play_endpoint))
+        .route(
+            PublicSurface::DeviceStart.path(),
+            post(device::start_endpoint),
+        )
+        .route(
+            PublicSurface::DeviceToken.path(),
+            post(device::token_endpoint),
+        )
+        .route(
+            PublicSurface::DeviceApprove.path(),
+            get(device::approval_page).post(device::approve_endpoint),
+        )
+        .route(
+            PublicSurface::Settings.path(),
+            get(settings::settings_endpoint),
+        )
+        .route(
+            PublicSurface::Signout.path(),
+            post(settings::signout_endpoint),
+        )
+        .route(
+            PublicSurface::SettingsSignoutAll.path(),
+            post(settings::signout_all_endpoint),
+        )
+        .route(
+            PublicSurface::SettingsDeviceRevoke.path(),
+            post(settings::revoke_device_endpoint),
+        )
+        .route(
+            PublicSurface::SettingsSecurity.path(),
+            get(settings::security_page_endpoint).post(settings::change_password_endpoint),
+        )
 }
 
 /// Admin router. It is bound to `admin_bind`, which production validation

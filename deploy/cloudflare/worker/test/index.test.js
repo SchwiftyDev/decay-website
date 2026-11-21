@@ -1,0 +1,145 @@
+// Worker tests: node --test (Node 22 has fetch, Request, Response and WebCrypto).
+//
+// These run against an in-memory bucket, so the promises P2 makes - a map hit serves the object it names, an
+// unknown path serves the fallback, the map is read once per minute, a dynamic path is proxied with a signature
+// - are checks rather than claims.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { createRouter } from "../src/index.js";
+
+function bucketOf(objects) {
+  const reads = [];
+  return {
+    reads,
+    async get(key) {
+      reads.push(key);
+      const body = objects[key];
+      return body === undefined ? null : { body, text: async () => body };
+    },
+  };
+}
+
+const manifest = {
+  version: 1,
+  capture: "fallback",
+  fallback: { path: "/*", object: "site/404/hash.html", status: 404, cache: "no-store" },
+  pages: [
+    { path: "/home/", object: "site/home/hash.html", status: 200, cache: "public, max-age=60" },
+  ],
+};
+
+function router(bucket, extra = {}) {
+  return createRouter({
+    bucket,
+    fetchOrigin: async (request) => new Response("origin:" + new URL(request.url).pathname),
+    ...extra,
+  });
+}
+
+test("a map hit serves the object the map names", async () => {
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify(manifest),
+    "site/home/hash.html": "<html>home</html>",
+  });
+  const response = await router(bucket).fetch(new Request("https://d8.ie/home/"));
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "<html>home</html>");
+  assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(response.headers.get("cache-control"), "public, max-age=60");
+});
+
+test("a path without the trailing slash finds the same page", async () => {
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify(manifest),
+    "site/home/hash.html": "<html>home</html>",
+  });
+  const response = await router(bucket).fetch(new Request("https://d8.ie/home"));
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "<html>home</html>");
+});
+
+test("an unknown path serves the fallback shell, never a 500", async () => {
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify(manifest),
+    "site/404/hash.html": "<html>missing</html>",
+  });
+  const response = await router(bucket).fetch(new Request("https://d8.ie/nope/"));
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), "<html>missing</html>");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test("a missing map is the fallback, not a crash", async () => {
+  const response = await router(bucketOf({})).fetch(new Request("https://d8.ie/home/"));
+  assert.equal(response.status, 404);
+});
+
+test("the map is read once inside its minute and re-read after it", async () => {
+  let clock = 0;
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify(manifest),
+    "site/home/hash.html": "<html>home</html>",
+  });
+  const worker = router(bucket, { now: () => clock });
+  await worker.fetch(new Request("https://d8.ie/home/"));
+  await worker.fetch(new Request("https://d8.ie/home/"));
+  assert.equal(bucket.reads.filter((key) => key === "site/manifest.json").length, 1);
+  clock = 60_000;
+  await worker.fetch(new Request("https://d8.ie/home/"));
+  assert.equal(bucket.reads.filter((key) => key === "site/manifest.json").length, 2);
+});
+
+test("a dynamic path is proxied and signed when a secret exists", async () => {
+  let seen = null;
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    originSecret: "test-secret",
+    fetchOrigin: async (request) => {
+      seen = request;
+      return new Response("ok");
+    },
+  });
+  const response = await worker.fetch(new Request("https://d8.ie/login?next=/home"));
+  assert.equal(await response.text(), "ok");
+  assert.equal(new URL(seen.url).host, "origin.example");
+  assert.equal(new URL(seen.url).search, "?next=/home");
+  assert.match(seen.headers.get("x-decay-edge"), /^[0-9a-f]{64}$/);
+  assert.match(seen.headers.get("x-decay-edge-ts"), /^\d+$/);
+});
+
+test("the signature covers the body, so two bodies sign differently", async () => {
+  const signatures = [];
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    originSecret: "test-secret",
+    fetchOrigin: async (request) => {
+      signatures.push(request.headers.get("x-decay-edge"));
+      return new Response("ok");
+    },
+  });
+  await worker.fetch(
+    new Request("https://d8.ie/signup", { method: "POST", body: "name=moon" }),
+  );
+  await worker.fetch(
+    new Request("https://d8.ie/signup", { method: "POST", body: "name=admin" }),
+  );
+  assert.equal(signatures.length, 2);
+  assert.notEqual(signatures[0], signatures[1]);
+});
+
+test("a dynamic path without a configured origin is refused rather than served by the map", async () => {
+  const response = await router(bucketOf({})).fetch(new Request("https://d8.ie/v1/me"));
+  assert.equal(response.status, 404);
+});
+
+test("a manifest from a future version is refused by its version", async () => {
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify({ ...manifest, version: 2 }),
+    "site/404/hash.html": "<html>missing</html>",
+  });
+  const response = await router(bucket).fetch(new Request("https://d8.ie/home/"));
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), "<html>missing</html>");
+});

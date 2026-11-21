@@ -320,3 +320,19 @@ status = 404
 shell = "public"
 index = false
 cache = "no-store"
+
+[[routes]]
+path = "/donate/thanks/"
+file = "donate/thanks/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/donate/cancelled/"
+file = "donate/cancelled/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"

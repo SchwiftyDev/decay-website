@@ -1,0 +1,267 @@
+//! Postgres integration tests.
+//!
+//! They run the real stores against a real database and are skipped, with a printed reason, when
+//! `TEST_POSTGRES_URL` is unset. A skipped run is not a pass: `scripts/local_postgres.sh` starts a database and prints
+//! the two commands that run these with a DSN. The name deliberately avoids the `DECAY_` prefix, because the server's
+//! configuration refuses any `DECAY_` variable it does not know.
+//!
+//! As in the crate's own test modules, a failed assertion is how these end: `expect` and `panic` are the test's
+//! vocabulary, not error handling.
+#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+//!
+//! The migrations are applied by the test itself, so a fresh database is enough; the CLI's `migrate` command and this
+//! file share one `_sqlx_migrations` history.
+
+use std::sync::Arc;
+
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use uuid::Uuid;
+
+use decay_web::auth::device::{Approval, DeviceRequest, DeviceStore, Poll, Refresh, UserCode};
+use decay_web::auth::{DeviceFlow, PgDeviceStore};
+use decay_web::crypto::{LocalKey, hash_password, verify_password};
+use decay_web::data::accounts::{
+    AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
+};
+use decay_web::data::storage::Storage;
+use decay_web::ids::Pseudonym;
+
+async fn database() -> Option<PgPool> {
+    let dsn = std::env::var("TEST_POSTGRES_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())?;
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&dsn)
+        .await
+        .expect("connect to TEST_POSTGRES_URL");
+    sqlx::migrate!("../../migrations")
+        .run(&pool)
+        .await
+        .expect("apply migrations");
+    Some(pool)
+}
+
+/// Create a throwaway account and return its id and pseudonym. Every run uses fresh values, so tests can share a
+/// database without cleaning up first.
+async fn account(accounts: &Accounts, at: i64) -> (Uuid, Pseudonym) {
+    let suffix = Uuid::new_v4().simple().to_string();
+    let pseudonym = format!("acct_{}", &suffix[..24]);
+    let handle = format!("u{}", &suffix[..10]);
+    let hash = hash_password("correct horse battery staple").expect("hash");
+    let recovery = (0..RECOVERY_CODE_COUNT)
+        .map(|index| RecoveryCodeHash {
+            id: format!("{index:08x}"),
+            argon2id: hash.clone(),
+        })
+        .collect();
+    let outcome = accounts
+        .create(&NewAccount {
+            pseudonym: pseudonym.clone(),
+            handle,
+            role: AccountRole::Player,
+            password_hash: hash,
+            recovery,
+            created_at: at,
+        })
+        .await
+        .expect("create account");
+    let CreateOutcome::Created(id) = outcome else {
+        panic!("a fresh handle was taken");
+    };
+    (id, Pseudonym::parse(&pseudonym).expect("pseudonym"))
+}
+
+#[tokio::test]
+async fn accounts_round_trip_and_a_password_change_replaces_the_credential() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (id, pseudonym) = account(&accounts, 1_000).await;
+
+    let found = accounts
+        .find_by_pseudonym(pseudonym.as_str())
+        .await
+        .expect("lookup")
+        .expect("the account exists");
+    assert_eq!(found.id, id);
+    let stored = accounts
+        .credential(id)
+        .await
+        .expect("credential")
+        .expect("hash");
+    assert!(verify_password("correct horse battery staple", &stored));
+
+    let replacement = hash_password("a different long password").expect("hash");
+    assert!(
+        accounts
+            .update_credential(id, &replacement, 2_000)
+            .await
+            .expect("update")
+    );
+    let stored = accounts
+        .credential(id)
+        .await
+        .expect("credential")
+        .expect("hash");
+    assert!(verify_password("a different long password", &stored));
+    assert!(!verify_password("correct horse battery staple", &stored));
+
+    assert!(
+        accounts.delete(id, 3_000).await.expect("delete"),
+        "the account row is marked deleted, which releases the handle"
+    );
+    assert!(
+        accounts
+            .find_by_pseudonym(pseudonym.as_str())
+            .await
+            .expect("lookup")
+            .is_none(),
+        "a deleted account is not found by its pseudonym"
+    );
+}
+
+#[tokio::test]
+async fn a_new_accounts_ledger_reads_zero_and_survives_the_round_trip() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (id, _) = account(&accounts, 1_000).await;
+    let usage = Storage::new(pool.clone())
+        .account_usage(id)
+        .await
+        .expect("usage");
+    assert_eq!(usage.account_committed, 0);
+    assert_eq!(usage.account_reserved, 0);
+    assert_eq!(usage.account_experiences, 0);
+    assert_eq!(usage.experience_objects, 0);
+}
+
+#[tokio::test]
+async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chain() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (_, pseudonym) = account(&accounts, 1_000).await;
+
+    let store: Arc<dyn DeviceStore> = Arc::new(PgDeviceStore::new(pool.clone()));
+    let flow = DeviceFlow::new(
+        store,
+        LocalKey::parse_encoded(&"A".repeat(43)).expect("key"),
+    );
+    let now = 1_700_000_000;
+    let started = flow
+        .start(
+            DeviceRequest::parse("studio-pc", "windows").expect("request"),
+            now,
+        )
+        .await
+        .expect("start");
+
+    let described = flow
+        .describe(&started.user_code, now + 1)
+        .await
+        .expect("describe")
+        .expect("waiting");
+    assert_eq!(described.name, "studio-pc");
+
+    assert_eq!(
+        flow.approve(&started.user_code, &pseudonym, now + 1)
+            .await
+            .expect("approve"),
+        Approval::Approved
+    );
+    assert_eq!(
+        flow.approve(&started.user_code, &pseudonym, now + 2)
+            .await
+            .expect("approve"),
+        Approval::Unknown,
+        "the typed code is spent by the first approval, exactly as in the memory store"
+    );
+
+    let Poll::Approved {
+        account,
+        refresh,
+        chain,
+    } = flow
+        .poll(&started.device_code, now + 6)
+        .await
+        .expect("poll")
+    else {
+        panic!("an approved code must be collectable");
+    };
+    assert_eq!(account, pseudonym);
+    assert_eq!(
+        flow.poll(&started.device_code, now + 12)
+            .await
+            .expect("poll"),
+        Poll::Unknown,
+        "the device code is consumed by collection"
+    );
+
+    let Refresh::Rotated(second) = flow
+        .refresh(refresh.expose(), now + 100)
+        .await
+        .expect("refresh")
+    else {
+        panic!("a first refresh must rotate");
+    };
+    assert_eq!(
+        flow.refresh(refresh.expose(), now + 110)
+            .await
+            .expect("refresh"),
+        Refresh::Idempotent(second.clone()),
+        "the grace window returns the same successor"
+    );
+    assert_eq!(
+        flow.refresh(refresh.expose(), now + 200)
+            .await
+            .expect("refresh"),
+        Refresh::Reuse
+    );
+    assert_eq!(flow.chain_account(chain).await, None);
+
+    let rows = flow.chains_for(&pseudonym).await.expect("chains");
+    assert_eq!(rows.len(), 1, "the chain row outlives the revocation");
+    assert!(rows[0].1.revoked);
+    assert_eq!(
+        flow.revoke_all(&pseudonym, now + 300)
+            .await
+            .expect("revoke"),
+        0
+    );
+
+    // Clean up this run's spent code so repeated runs do not accumulate rows.
+    sqlx::query("DELETE FROM device_code WHERE user_code = $1")
+        .bind(started.user_code.as_str())
+        .execute(&pool)
+        .await
+        .expect("cleanup");
+}
+
+#[tokio::test]
+async fn a_user_code_is_refused_before_storage_when_it_is_not_one() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let store: Arc<dyn DeviceStore> = Arc::new(PgDeviceStore::new(pool));
+    let flow = DeviceFlow::new(
+        store,
+        LocalKey::parse_encoded(&"A".repeat(43)).expect("key"),
+    );
+    let wrong = UserCode::parse("ABCD-EFGH").expect("shape");
+    assert_eq!(
+        flow.approve(&wrong, &Pseudonym::parse("moon").expect("pseudonym"), 1_000)
+            .await
+            .expect("approve"),
+        Approval::Unknown
+    );
+}

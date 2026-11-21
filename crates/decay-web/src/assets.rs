@@ -20,7 +20,11 @@ use crate::error::{Error, Result};
 /// Maximum size of one static asset.
 pub const MAX_SINGLE_ASSET_BYTES: u64 = 262_144;
 /// Maximum size of the whole static tree.
-pub const MAX_TOTAL_ASSET_BYTES: u64 = 524_288;
+///
+/// Eight MiB, not a half: the real tree is eight web fonts plus the shell (640 KiB today), and a budget that the
+/// repository's own tree cannot meet is a startup failure rather than a bound. The deploy guard's per-file and
+/// total caps (`spec/cloudflare.toml`) remain the outer limit for what may be served.
+pub const MAX_TOTAL_ASSET_BYTES: u64 = 8_388_608;
 /// Maximum size of the first-party JavaScript island.
 pub const MAX_JAVASCRIPT_BYTES: u64 = 10_240;
 
@@ -204,6 +208,12 @@ impl AssetStore {
                     .and_then(|value| value.to_str())
                     .map(str::to_ascii_lowercase)
                     .unwrap_or_default();
+                // Markdown beside an asset is a note for whoever replaces the art, never a served file. It is
+                // skipped by name rather than by a wildcard, so a typo in an asset's extension is still a
+                // startup failure instead of a silently missing file.
+                if extension == "md" {
+                    continue;
+                }
                 let content_type = mime_for(&extension).ok_or_else(|| {
                     Error::Config(format!(
                         "unsupported static asset type .{extension}: {relative}"

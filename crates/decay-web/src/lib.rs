@@ -45,6 +45,7 @@ pub mod i18n;
 pub mod ids;
 pub mod platform;
 pub mod play;
+pub mod render;
 pub mod routes;
 pub mod shutdown;
 pub mod state;

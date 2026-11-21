@@ -8,6 +8,7 @@
 
 pub mod client_ip;
 pub mod csrf;
+pub mod edge;
 pub mod health;
 pub mod metrics;
 pub mod origin;

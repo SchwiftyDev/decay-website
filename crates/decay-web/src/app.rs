@@ -15,7 +15,8 @@ use ipnet::IpNet;
 
 use crate::assets::{AssetStore, AssetUrls};
 use crate::auth::{
-    CsrfService, MemorySessionStore, PgSessionStore, SessionCache, SessionManager, SessionStore,
+    CsrfService, DeviceFlow, DeviceStore, MemoryDeviceStore, MemorySessionStore, PgDeviceStore,
+    PgSessionStore, SessionCache, SessionManager, SessionStore,
 };
 use crate::config::Settings;
 use crate::content::{MemoryModeration, ModerationQueue};
@@ -23,6 +24,7 @@ use crate::crypto::LocalKey;
 use crate::data::{Db, MemoryOutbox, OutboxStore, PgOutbox};
 use crate::degradation::KillSwitches;
 use crate::error::{Error, Result};
+use crate::http::edge::EdgeSigner;
 use crate::http::origin::HostPolicy;
 use crate::http::{Overload, RateLimiter};
 use crate::i18n::I18n;
@@ -62,6 +64,8 @@ pub struct AppState {
     pub overload: Arc<Overload>,
     /// Host and origin policy.
     pub hosts: HostPolicy,
+    /// Edge signature verifier. Absent in development, required in production.
+    pub edge: Option<Arc<EdgeSigner>>,
     /// Trusted proxy networks. Empty unless `behind_proxy` is true.
     pub trusted_proxies: Arc<Vec<IpNet>>,
     /// Shutdown fan-out.
@@ -72,6 +76,8 @@ pub struct AppState {
     pub kills: KillSwitches,
     /// Single-use game launch codes.
     pub launch_codes: Arc<MemoryLaunchCodeStore>,
+    /// Editor device authorizations and refresh chains.
+    pub device_flow: Arc<DeviceFlow>,
 }
 
 impl AppState {
@@ -109,6 +115,12 @@ impl AppState {
             }
             None => LocalKey::generate()?,
         };
+        // The same key drives refresh-chain MACs under a distinct label; domain separation keeps the two apart.
+        let device_store: Arc<dyn DeviceStore> = match db.as_ref() {
+            Some(database) => Arc::new(PgDeviceStore::new(database.pool().clone())),
+            None => Arc::new(MemoryDeviceStore::new()),
+        };
+        let device_flow = Arc::new(DeviceFlow::new(device_store, csrf_key.clone()));
         let csrf = Arc::new(CsrfService::new(csrf_key, settings.security.csrf_ttl_secs));
         let audit = audit_store(db.as_ref());
         let outbox = db
@@ -134,6 +146,10 @@ impl AppState {
             Vec::new()
         };
         let kills = KillSwitches::from_config(&settings.features.kill_switches, clock.unix_secs())?;
+        let edge = settings
+            .security
+            .edge_key()?
+            .map(|key| Arc::new(EdgeSigner::new(key)));
         Ok(Self {
             settings: Arc::new(settings),
             assets,
@@ -149,11 +165,13 @@ impl AppState {
             rate_limiter,
             overload,
             hosts,
+            edge,
             trusted_proxies: Arc::new(trusted_proxies),
             shutdown,
             clock,
             kills,
             launch_codes: Arc::new(MemoryLaunchCodeStore::new()),
+            device_flow,
         })
     }
 
