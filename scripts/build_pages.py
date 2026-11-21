@@ -225,6 +225,20 @@ def page(title: str, content: str, rail: str | None = None, nav: str | None = No
 
 # ---------- Home ----------
 
+FRIENDS_CONTROLS = (
+    '<div class="carousel__controls friends__controls">'
+    '<button class="carousel__arrow" type="button" data-drag-previous=""'
+    ' aria-label="Previous friends" aria-controls="friends-list">'
+    '<svg class="carousel__arrow-icon" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false">'
+    '<path d="M213.66,122.34l-80-80a8,8,0,0,0-11.32,0l-80,80a8,8,0,0,0,11.32,11.32L128,59.31l74.34,74.35a8,8,0,0,0,11.32-11.32Z">'
+    "</path></svg></button>"
+    '<button class="carousel__arrow" type="button" data-drag-next=""'
+    ' aria-label="Next friends" aria-controls="friends-list">'
+    '<svg class="carousel__arrow-icon" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false">'
+    '<path d="M213.66,133.66l-80,80a8,8,0,0,1-11.32,0l-80-80a8,8,0,0,1,11.32-11.32L128,196.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z">'
+    "</path></svg></button></div>"
+)
+
 FRIENDS_BLOCK = take(r'<section class="friends".*?</section>', HOME, "home friends section")
 FRIENDS_SECTION, request_items = re.subn(
     r'<li class="friends__item" data-friends-request="">.*?</li>', "", FRIENDS_BLOCK, flags=re.S
@@ -244,11 +258,17 @@ FRIENDS_SECTION, friends_badge = re.subn(
 assert friends_badge == 1, "home friends heading moved"
 FRIENDS_RAIL = FRIENDS_SECTION.replace(
     '<ul class="friends__list" data-friends-list="">',
-    '<div class="friends__rail" data-drag="y"><ul class="friends__list" data-friends-list="" data-drag-rail="" tabindex="0" aria-label="Friends">',
+    '<div class="friends__rail"><ul class="friends__list" data-friends-list="" id="friends-list" data-drag-rail="" tabindex="0" aria-label="Friends">',
 )
 assert FRIENDS_RAIL != FRIENDS_SECTION, "friends list anchor missing"
 assert FRIENDS_RAIL.count("</ul>") == 1, "friends list has more than one list"
 FRIENDS_RAIL = FRIENDS_RAIL.replace("</ul>", "</ul></div>")
+FRIENDS_RAIL, friends_root = re.subn(
+    r'(<section class="friends" aria-labelledby="friends-heading")>',
+    r'\1 data-drag="y">' + FRIENDS_CONTROLS,
+    FRIENDS_RAIL,
+)
+assert friends_root == 1, "friends section anchor missing"
 
 home = HOME
 home, count = re.subn(r'<aside class="rail".*?</aside>', lambda _: render_rail("/home"), home, flags=re.S)

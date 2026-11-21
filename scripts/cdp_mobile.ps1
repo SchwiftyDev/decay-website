@@ -77,6 +77,10 @@ $metrics = @'
       avatar: avatar ? Math.round(avatar.getBoundingClientRect().width) : null,
       headingAlign: heading ? getComputedStyle(heading.parentElement).justifyContent : null
     } : null,
+    controls: (() => {
+      const c = document.querySelector('.friends__controls');
+      return c ? getComputedStyle(c).display : null;
+    })(),
     rail: rail ? {
       h: Math.round(rail.getBoundingClientRect().height),
       toggle: toggle ? getComputedStyle(toggle).display : null,
@@ -116,6 +120,10 @@ $belowFold = $results | Where-Object { $_.mainTop -gt 320 }
 if ($belowFold) { throw "content starts below the mobile fold: $(($belowFold | ForEach-Object { "$($_.path)@$($_.mainTop)" }) -join ', ')" }
 $rowBad = $results | Where-Object { $_.friends -and $_.friends.dir -ne 'row' }
 if ($rowBad) { throw "home friends are not a row: $(($rowBad | ForEach-Object { $_.path }) -join ', ')" }
+$wrapBad = $results | Where-Object { $_.friends -and $_.friends.wrap -ne 'nowrap' }
+if ($wrapBad) { throw "friends wrap into rows on mobile: $(($wrapBad | ForEach-Object { $_.path }) -join ', ')" }
+$controlsBad = $results | Where-Object { $_.friends -and $_.controls -ne 'none' }
+if ($controlsBad) { throw "friends arrows show on mobile: $(($controlsBad | ForEach-Object { $_.path }) -join ', ')" }
 
 $ws.Dispose()
 Write-Output "SHOTS_OK $OutDir"

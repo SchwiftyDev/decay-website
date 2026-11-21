@@ -71,6 +71,14 @@ $geometry = @'
     scrollbarPx: list.offsetWidth - list.clientWidth,
     overflowY: getComputedStyle(list).overflowY,
     bottomGap: Math.round(innerHeight - list.getBoundingClientRect().bottom),
+    arrows: document.querySelectorAll('.friends__controls [data-drag-previous], .friends__controls [data-drag-next]').length,
+    arrowBox: (() => {
+      const button = document.querySelector('.friends__controls [data-drag-next]');
+      if (!button) return null;
+      const r = button.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    })(),
+    previousDisabled: !!document.querySelector('.friends__controls [data-drag-previous]')?.disabled,
     listBottom: Math.round(list.getBoundingClientRect().bottom),
     viewport: innerHeight,
     basis: cs.flexBasis,
@@ -140,6 +148,35 @@ $wheel = Evaluate 23 @'
 $wheel | ConvertTo-Json -Compress | Write-Output
 if ($wheel.scrollTop -ne $post.scrollTop) { throw "wheel scrolls the friends rail: $($post.scrollTop) -> $($wheel.scrollTop)" }
 
+$null = Evaluate 24 @'
+(() => { document.querySelector('.friends__controls [data-drag-next]').click(); return JSON.stringify({ ok: true }); })()
+'@
+Start-Sleep -Milliseconds 450
+$afterNext = Evaluate 25 @'
+(() => {
+  const list = document.querySelector('[data-drag-rail]');
+  const next = document.querySelector('.friends__controls [data-drag-next]');
+  const prev = document.querySelector('.friends__controls [data-drag-previous]');
+  return JSON.stringify({ scrollTop: Math.round(list.scrollTop), nextDisabled: next.disabled, previousDisabled: prev.disabled });
+})()
+'@
+$afterNext | ConvertTo-Json -Compress | Write-Output
+if ($afterNext.scrollTop -le $post.scrollTop) { throw "next arrow did not advance: $($post.scrollTop) -> $($afterNext.scrollTop)" }
+
+$null = Evaluate 26 @'
+(() => { document.querySelector('.friends__controls [data-drag-previous]').click(); return JSON.stringify({ ok: true }); })()
+'@
+Start-Sleep -Milliseconds 450
+$afterPrev = Evaluate 27 @'
+(() => { const list = document.querySelector('[data-drag-rail]'); return JSON.stringify({ scrollTop: Math.round(list.scrollTop) }); })()
+'@
+$afterPrev | ConvertTo-Json -Compress | Write-Output
+if ($afterPrev.scrollTop -ge $afterNext.scrollTop) { throw "previous arrow did not go back: $($afterNext.scrollTop) -> $($afterPrev.scrollTop)" }
+
+Send-Cdp 28 'Page.captureScreenshot' @{ format = 'png'; fromSurface = $true }
+$shot = Receive-Cdp | ConvertFrom-Json
+[IO.File]::WriteAllBytes((Join-Path (Get-Location) 'tmp/desktop-friends.png'), [Convert]::FromBase64String($shot.result.data))
+
 $ws.Dispose()
 
 if ($post.scrollTop -le 0) { throw 'drag did not scroll the friends rail' }
@@ -152,6 +189,9 @@ if ($geo.pitch -lt 92 -or $geo.pitch -gt 104) { throw "row pitch wrong: $($geo.p
 if ($geo.avatar -lt 84) { throw "avatar too small: $($geo.avatar)" }
 if ($geo.overflowY -ne 'hidden') { throw "friends rail is wheel-scrollable: $($geo.overflowY)" }
 if ($geo.bottomGap -lt 24) { throw "no visible ending below the column: $($geo.bottomGap)px" }
+if ($geo.arrows -ne 2) { throw "friends arrows missing: $($geo.arrows)" }
+if (-not $geo.arrowBox -or $geo.arrowBox.w -lt 20) { throw "friends arrows are not rendered: $($geo.arrowBox | ConvertTo-Json -Compress)" }
+if (-not $geo.previousDisabled) { throw 'previous arrow is not disabled at the top' }
 if ([Math]::Abs($geo.centers.heading - $geo.centers.column) -gt 2) { throw "heading off centre: $($geo.centers | ConvertTo-Json -Compress)" }
 if ([Math]::Abs($geo.centers.avatar - $geo.centers.column) -gt 2) { throw "avatars off centre: $($geo.centers | ConvertTo-Json -Compress)" }
 if ($geo.scrollbarWidth -ne 'none' -or $geo.scrollbarPx -ne 0) { throw "visible scrollbar: $($geo.scrollbarWidth) / $($geo.scrollbarPx)px" }

@@ -979,8 +979,12 @@ exchange__item-label.sk-line,
   margin-inline-start: 0;
 }
 
-.home-sections > .friends .section-heading__link:hover {
-  background: none;
+/* The same step controls the horizontal rails use, at the column's top left. */
+.home-sections > .friends .friends__controls {
+  position: static;
+  display: flex;
+  align-self: flex-start;
+  gap: var(--space-1);
 }
 
 .home-sections > .friends .friends__rail {
@@ -1081,16 +1085,20 @@ exchange__item-label.sk-line,
     overflow: visible;
   }
 
+  .home-sections > .friends .friends__controls {
+    display: none;
+  }
+
   /* Short viewports get the original row of faces back: the sticky column,
      its viewport cap and its inner scroller are desktop-only. */
   .home-sections > .friends .friends__list {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: flex-start;
     gap: var(--space-3);
     max-block-size: none;
-    overflow: visible;
-    cursor: default;
+    overflow: hidden;
+    cursor: grab;
   }
 
   .home-sections > .friends .friends__item {

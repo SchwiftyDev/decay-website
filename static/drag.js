@@ -20,7 +20,10 @@
     );
     rail.addEventListener("dragstart", (event) => event.preventDefault());
 
-    const vertical = (root.getAttribute("data-drag") || "x") === "y";
+    /* The friends column is a row on short viewports, so follow the layout
+       rather than the declared axis when deciding how to drag it. */
+    const declared = (root.getAttribute("data-drag") || "x") === "y";
+    const vertical = declared && getComputedStyle(rail).flexDirection !== "row";
     const previous = root.querySelector("[data-drag-previous]");
     const next = root.querySelector("[data-drag-next]");
     const position = () => (vertical ? rail.scrollTop : rail.scrollLeft);
