@@ -821,18 +821,29 @@ exchange__item-label.sk-line,
   inline-size: 100%;
 }
 
-/* 404: art, one line, one way back. */
+/* 404: one compact empty state, centered in the content column. */
 .not-found {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 15rem;
-  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr) 12rem;
+  gap: var(--space-4) var(--space-6);
   align-items: center;
-  min-block-size: 55vh;
+  max-inline-size: 42rem;
+  margin: clamp(var(--space-5), 8vh, var(--space-8)) auto 0;
+}
+
+.not-found .page-title {
+  max-inline-size: 15ch;
+  margin-block: 0 var(--space-3);
 }
 
 .not-found p {
+  max-inline-size: 32ch;
   margin: 0 0 var(--space-5);
   color: var(--color-muted);
+}
+
+.not-found .button {
+  justify-self: start;
 }
 
 .not-found__art svg {
@@ -844,12 +855,36 @@ exchange__item-label.sk-line,
 @media (max-width: 64rem) {
   .not-found {
     grid-template-columns: 1fr;
-    min-block-size: 0;
+    max-inline-size: 30rem;
+    margin-block-start: var(--space-6);
+    text-align: center;
+  }
+
+  .not-found .page-title,
+  .not-found p {
+    max-inline-size: none;
+    margin-inline: auto;
+  }
+
+  .not-found .button {
+    justify-self: center;
   }
 
   .not-found__art {
     order: -1;
     inline-size: 9rem;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 40rem) {
+  .not-found {
+    margin-block-start: var(--space-5);
+    padding-inline: var(--space-1);
+  }
+
+  .not-found__art {
+    inline-size: 8rem;
   }
 }
 

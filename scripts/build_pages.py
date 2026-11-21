@@ -759,7 +759,7 @@ not_found = f"""<div class="not-found">
 <div>
 <h1 class="page-title">Uhm, this is awkward…</h1>
 <p>This page never existed, or it moved somewhere else.</p>
-<a class="button button--primary" href="/home">Back to Decay</a>
+<a class="button" href="/home">Back to Decay</a>
 </div>
 <div class="not-found__art" aria-hidden="true">{art_404}</div>
 </div>
