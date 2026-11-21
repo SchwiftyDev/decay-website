@@ -1004,8 +1004,10 @@ exchange__item-label.sk-line,
   }
 }
 
-/* Home: friends are a sticky column of rows beside the carousels. */
-.home-sections {
+/* Home: friends are a sticky column of rows beside the carousels. This grid
+   belongs only to pages that actually have the friends column; Listings,
+   Recent and Discover reuse .home-sections without it and must stay full width. */
+.home-sections:has(> .friends) {
   display: grid;
   grid-template-columns: 12rem minmax(0, 1fr);
   gap: var(--space-6);
@@ -1048,8 +1050,8 @@ exchange__item-label.sk-line,
   }
 }
 
-.home-sections > .carousel,
-.home-sections > .recommended {
+.home-sections:has(> .friends) > .carousel,
+.home-sections:has(> .friends) > .recommended {
   grid-column: 2;
 }
 
@@ -1151,7 +1153,7 @@ exchange__item-label.sk-line,
 }
 
 @media (max-width: 64rem) {
-  .home-sections {
+  .home-sections:has(> .friends) {
     /* minmax(0, ...) or the carousel's intrinsic width re-expands the
        single column past the viewport. */
     grid-template-columns: minmax(0, 1fr);
@@ -1159,8 +1161,8 @@ exchange__item-label.sk-line,
 
   /* The desktop grid puts carousels in column 2; in a one-column grid that
      creates an implicit second column as wide as the carousel row. */
-  .home-sections > .carousel,
-  .home-sections > .recommended {
+  .home-sections:has(> .friends) > .carousel,
+  .home-sections:has(> .friends) > .recommended {
     grid-column: 1;
   }
 

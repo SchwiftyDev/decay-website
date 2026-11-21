@@ -195,6 +195,11 @@ stay viewport-anchored; the Favourites, Friends, and Recent sections inherit the
 and left/right edges. Center the content block, not individual headings or paragraphs. The wrapper is inside the
 main padding, so the available width is reduced before centering.
 
+**The vertical Friends column is a Home-only grid.** `.home-sections:has(> .friends)` owns the
+two-column 12rem-plus-content grid; the shared `.home-sections` stays a full-width flex column.
+Listings, Recent and every Discover page reuse that wrapper without a friends section, so an
+unscoped grid leaves an empty first column and shifts every carousel right.
+
 **The topbar height is 56px and the rail is 248px.** Primary nav and sidebar text is 14px; the
 brand, search, “The Exchange”, and currency value are 16px so the header reads slightly larger
 than the body UI. Sidebar icons are 22px with a 16px icon-label gap; action controls are 40px
