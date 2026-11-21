@@ -92,13 +92,12 @@ def main() -> int:
                 fail(f"{page}: heading {text_of(heading.group(1))!r} is not the fixed {page_title!r}")
             if markup.find("exchange__search") > markup.find("exchange-filter"):
                 fail(f"{page}: the search is not the first item in the toolbar")
-            if current:
-                if not tab:
-                    fail(f"{page}: tab {text_of(current.group(1))!r} is not named above the search")
-                if text_of(tab.group(1)) != text_of(current.group(1)):
-                    fail(f"{page}: search title {text_of(tab.group(1))!r} does not match tab {text_of(current.group(1))!r}")
-            elif tab:
-                fail(f"{page}: a search title was rendered with no current tab")
+            if not current:
+                fail(f"{page}: no tab is current")
+            if not tab:
+                fail(f"{page}: no tab name above the search")
+            if current and tab and text_of(tab.group(1)) != text_of(current.group(1)):
+                fail(f"{page}: search title {text_of(tab.group(1))!r} does not match tab {text_of(current.group(1))!r}")
 
     page_titles("exchange", "The Exchange")
     page_titles("store", "Store")

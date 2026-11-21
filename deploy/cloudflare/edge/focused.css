@@ -757,11 +757,13 @@ exchange__item-label.sk-line,
   margin-block-end: var(--space-4);
 }
 
-/* The page title names the surface. The toolbar's first column is the
-   selected tab's name above the search; the eight filters fill the four
-   columns to its right, two rows deep. */
+/* The page title names the surface. The toolbar is a 2x5 grid: the selected
+   tab's name fills row one of the first column and the search fills row two,
+   so both align with the filters in the four columns to their right. Subgrid
+   keeps those rows locked to the filter rows instead of centring a stack. */
 .exchange__search-group {
-  grid-row: span 2;
+  grid-row: 1 / span 2;
+  grid-column: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -771,6 +773,22 @@ exchange__item-label.sk-line,
 .exchange__search-group .exchange__title {
   min-block-size: 0;
   font-size: var(--text-lg);
+}
+
+@media (min-width: 40.0625rem) {
+  .exchange__toolbar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .exchange__search-group {
+    display: grid;
+    grid-template-rows: subgrid;
+    gap: inherit;
+  }
+
+  .exchange__search-group .exchange__title {
+    align-self: center;
+  }
 }
 
 @media (max-width: 40rem) {

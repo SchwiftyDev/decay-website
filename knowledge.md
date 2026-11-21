@@ -324,9 +324,10 @@ become a horizontal scroll row.
 **The exchange at `/exchange` is a categorized loading shell, not a storefront.** Assets, Items,
 Character, Plugins, Games, and Jobs are real `?category={slug}` links in a scrollable left column.
 The page title is always the surface, "The Exchange" or "Store", and does not change with the tab;
-the selected tab's name sits as a small `h2` above the search. The catalog area has an exact
-two-row toolbar on desktop: the tab-named search spans the first column across both rows, and the
-eight filters fill the other four columns. The exchange search reuses
+`/store` stands in for its first tab, Hats, so every market page has a current tab. The toolbar is
+an exact 2x5 grid on desktop with five equal columns: the selected tab's name fills row one of the
+first column and the search fills row two, so both align with the eight filters that fill the
+other four columns, two rows deep. The exchange search reuses
 the navbar `.search` markup and styles; because the compact topbar rule sets `grid-area: search` on
 every `.search`, the toolbar needs the more specific `.exchange__toolbar .exchange__search`
 override, or it creates implicit grid columns and crushes the filters. Filters are custom native
@@ -336,7 +337,8 @@ Escape dismiss them. Each ends with exactly one non-interactive "No filters yet"
 The item grid mirrors `/character`: six columns of 1:1 glinting art with the same centered 14px muted
 "Item name" placeholder label underneath, `grid-auto-rows: max-content`, and a 16–24px gap; it drops to five,
 four, and three columns as the viewport narrows.
-At `40rem` the categories become a horizontal scroll row and the toolbar becomes two columns.
+At `40rem` the categories become a horizontal scroll row and the toolbar becomes two columns,
+with the tab name and search spanning both above the filters.
 
 **The settings menu uses the native Popover API, not JavaScript.** The topbar shows only the gear button; no currency amount is displayed there. The button has `aria-label="Settings"` and `popovertarget="settings-menu"`. The right-aligned panel has three 40px rows in this order: "0 Debucks" -> `/transactions`, "Buy Debucks" -> `/store`, and "Settings" -> `/settings`. The balance amount appears only inside the menu. This gives click/keyboard toggling, outside-click light dismissal, and Escape dismissal without script. Anchor positioning places the panel under the gear where supported, with a fixed top-right fallback. Do not replace this with `<details>` (no light dismissal) or add JavaScript just for dismissal.
 

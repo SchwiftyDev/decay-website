@@ -725,9 +725,10 @@ def market_page(template, *, heading, title, categories, active, href_base, acti
     doc, count = re.subn(r'<h1 class="visually-hidden">The Exchange</h1>', h1, doc)
     assert count == 1, "exchange heading"
 
-    # The search leads the toolbar, with the selected tab's name above it;
-    # the eight filters fill the other four columns. The page title stays
-    # with the surface, so it does not change as tabs do.
+    # The toolbar is a 2x5 grid: the selected tab's name fills the first
+    # column's top cell and the search its bottom cell, so both align with
+    # the eight filters in the other four columns. The page title stays with
+    # the surface, so it does not change as tabs do.
     search = take(r'<form class="search exchange__search".*?</form>', doc, "exchange search")
     doc, count = re.subn(r'<form class="search exchange__search".*?</form>', "", doc, flags=re.S)
     assert count == 1, "exchange search removal"
@@ -781,14 +782,16 @@ for slug, label in EXCHANGE_CATEGORIES:
     )
     write("exchange/" + (slug + "/" if slug else "") + "index.html", doc)
 
+# The store root stands in for its first tab (Hats); a market page is never
+# tabless, so it has a current category and a tab name above the search.
 write(
     "store/index.html",
     market_page(
         EXCHANGE,
         heading="Store",
-        title="Store · Decay",
+        title=f"{STORE_CATEGORIES[0][1]} · Store · Decay",
         categories=STORE_CATEGORIES,
-        active=None,
+        active=STORE_CATEGORIES[0][0],
         href_base="/store/",
         action="/store",
         section="Store",
