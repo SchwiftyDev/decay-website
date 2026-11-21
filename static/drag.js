@@ -1,7 +1,7 @@
-/* Pointer drag, momentum and arrow steps for horizontal and vertical rails.
-   The axis comes from data-drag ("x" by default, "y" for lists) or from the
-   existing data-carousel containers. Touch keeps native scrolling and CSS
-   scroll snapping; this file only adds mouse and pen dragging on top. */
+/* Pointer drag and arrow steps for horizontal and vertical rails, snapping to
+   the nearest row or card on release. The axis comes from data-drag ("x" by
+   default, "y" for lists). Touch keeps native scrolling and CSS scroll
+   snapping; this file only adds mouse and pen dragging on top. */
 (() => {
   "use strict";
 
@@ -23,7 +23,7 @@
     /* The friends column is a row on short viewports, so follow the layout
        rather than the declared axis when deciding how to drag it. */
     const declared = (root.getAttribute("data-drag") || "x") === "y";
-    const vertical = declared && getComputedStyle(rail).flexDirection !== "row";
+    let vertical = declared && getComputedStyle(rail).flexDirection !== "row";
     const previous = root.querySelector("[data-drag-previous]");
     const next = root.querySelector("[data-drag-next]");
     const position = () => (vertical ? rail.scrollTop : rail.scrollLeft);
@@ -51,6 +51,16 @@
       if (previous instanceof HTMLButtonElement) previous.disabled = position() <= 1;
       if (next instanceof HTMLButtonElement)
         next.disabled = extent() <= 1 || position() >= extent() - 1;
+    };
+
+    /* The market category list and the friends column switch between a row and
+       a column at their breakpoints. Re-read the axis when the rail's box
+       changes, or stepping keeps scrolling the direction it had at load. */
+    const refreshAxis = () => {
+      const next = declared && getComputedStyle(rail).flexDirection !== "row";
+      if (next === vertical) return;
+      vertical = next;
+      settle();
     };
 
     let frame = 0;
@@ -171,5 +181,7 @@
       true,
     );
     settle();
+    if ("ResizeObserver" in window) new ResizeObserver(refreshAxis).observe(rail);
+    else window.addEventListener("resize", refreshAxis, { passive: true });
   });
 })();

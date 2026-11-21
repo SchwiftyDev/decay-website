@@ -798,6 +798,13 @@ exchange__item-label.sk-line,
   }
 }
 
+/* Opt the filter menus into their invoker as the implicit anchor. Without
+   this, anchor() in site.css is invalid and the fixed popover is left at the
+   viewport origin instead of under its button. */
+.exchange-filter__menu[popover] {
+  position-anchor: auto;
+}
+
 /* /shop packages: three bare listings. */
 .package-grid {
   display: grid;

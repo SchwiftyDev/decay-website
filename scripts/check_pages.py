@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import re
 import sys
+from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 EDGE = ROOT / "deploy" / "cloudflare" / "edge"
+STATIC = ROOT / "static"
+SKIP_REF = ("http://", "https://", "mailto:", "tel:", "#", "data:", "javascript:")
 RETIRED = ("experience", "creator", "connection")
 # Legal documents define their own terms; the UI vocabulary ban does not apply.
 LEGAL_PAGES = {"terms/index.html", "privacy/index.html", "cookies/index.html"}
@@ -39,6 +43,14 @@ def main() -> int:
     if not home_rail:
         fail("home rail missing")
     canonical = home_rail.group(0).replace('aria-current="page"', 'aria-current="false"')
+    root = (EDGE / "index.html").read_text(encoding="utf-8")
+    if root != home:
+        fail("/index.html is not the home document")
+    redirects = [
+        line.split()[0].rstrip("*")
+        for line in (EDGE / "_redirects").read_text(encoding="utf-8").splitlines()
+        if line.startswith("/")
+    ]
 
     drag_surfaces = 0
     for page in pages:
@@ -49,6 +61,29 @@ def main() -> int:
             fail(f"{relative}: expected one h1")
         if 'class="page-kicker"' in markup or 'class="page-lede"' in markup:
             fail(f"{relative}: a kicker or lede survived")
+
+        ids = re.findall(r'\bid="([^"]+)"', markup)
+        repeated = [name for name, count in Counter(ids).items() if count > 1]
+        if repeated:
+            fail(f"{relative}: duplicate id {repeated[0]!r}")
+        for attribute in re.findall(r'aria-(?:labelledby|describedby|controls)="([^"]+)"', markup):
+            for target in attribute.split():
+                if target not in ids:
+                    fail(f"{relative}: aria reference {target!r} has no target")
+        for ref in re.findall(r'\b(?:href|src|action)="([^"]+)"', markup):
+            if ref.startswith(SKIP_REF):
+                continue
+            path = unquote(urlsplit(ref).path)
+            if not path:
+                continue
+            if any(path == source or path.startswith(source) for source in redirects):
+                continue
+            base = EDGE if path.startswith("/") else page.parent
+            target = base / path.lstrip("/")
+            if path.endswith("/"):
+                target = target / "index.html"
+            if not (target.is_file() or (target / "index.html").is_file()):
+                fail(f"{relative}: reference {ref!r} does not resolve")
 
         if relative not in LEGAL_PAGES:
             visible = text_of(markup).lower()
@@ -92,6 +127,10 @@ def main() -> int:
                 fail(f"{page}: heading {text_of(heading.group(1))!r} is not the fixed {page_title!r}")
             if markup.find("exchange__search") > markup.find("exchange-filter"):
                 fail(f"{page}: the search is not the first item in the toolbar")
+            if markup.count('<div class="exchange__search-group">') != 1:
+                fail(f"{page}: expected one tab-and-search group")
+            if markup.count('<div class="exchange-filter">') != 8:
+                fail(f"{page}: expected eight filters")
             if not current:
                 fail(f"{page}: no tab is current")
             if not tab:
@@ -111,6 +150,25 @@ def main() -> int:
     subpage = re.search(r"\.subpage\s*\{([^}]*)\}", focused)
     if not subpage or "display: contents" not in subpage.group(1):
         fail("the page wrapper still owns a width instead of Home's .main__inner")
+    if not re.search(
+        r"\.exchange-filter__menu\[popover\]\s*\{[^}]*position-anchor:\s*auto",
+        focused,
+        re.S,
+    ):
+        fail("filter menus do not opt into their invoker as the anchor")
+
+    def assert_copy(source: Path, deployed: Path, label: str) -> None:
+        if not source.is_file() or not deployed.is_file():
+            fail(f"{label}: source or deployed copy missing")
+        if source.read_bytes() != deployed.read_bytes():
+            fail(f"{label}: static source and deployed copy differ")
+
+    assert_copy(STATIC / "drag.js", EDGE / "drag.js", "drag.js")
+    for asset in ("carousel.js", "site.css"):
+        copies = sorted((EDGE / "assets").glob(f"*/{asset}"))
+        if len(copies) != 1:
+            fail(f"{asset}: expected one hashed copy, found {len(copies)}")
+        assert_copy(STATIC / asset, copies[0], asset)
 
     if not (EDGE / "shop/index.html").is_file():
         fail("shop page missing")

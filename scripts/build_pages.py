@@ -290,6 +290,8 @@ if "/drag.js" not in home:
     home = home.replace("</head>", '<script src="/drag.js" defer=""></script>\n</head>')
 HOME_DOC = home
 write("home/index.html", HOME_DOC)
+# The root entry point is Home; never leave a stale copy of it at /.
+write("index.html", HOME_DOC)
 
 # ---------- Skeletons ----------
 

@@ -12,7 +12,8 @@ Append to this file in the same change that pays for the fact.
 
 The 2026-11-20 direction change: the public site is a platform, not an engine advertisement. `/`
 and `/home` serve the product Home; Listings, Exchange, Character, profiles and discovery are
-product pages. Do not reintroduce `/engine`, `/download`, `/press` or `/security`, and do not
+product pages. The build writes both paths from one home document, so `/` cannot drift from
+`/home`. Do not reintroduce `/engine`, `/download`, `/press` or `/security`, and do not
 replace the rail shell with hero copy, an engine brief or a press kit.
 
 The Pages edge was captured from the running `target/debug/decay-web.exe`. The server refuses a
@@ -333,7 +334,9 @@ every `.search`, the toolbar needs the more specific `.exchange__toolbar .exchan
 override, or it creates implicit grid columns and crushes the filters. Filters are custom native
 popovers (`popovertarget` + `popover=""`) opened by `.exchange-filter__summary` buttons, not native
 `<select>` or `<details>` elements, so no platform dropdown chrome appears and outside-click and
-Escape dismiss them. Each ends with exactly one non-interactive "No filters yet" placeholder.
+Escape dismiss them. Each menu sets `position-anchor: auto`; without that opt-in the invoker is not
+used as the implicit anchor, `anchor()` is invalid, and the fixed menu renders at the viewport
+origin instead of under its button. Each ends with exactly one non-interactive "No filters yet" placeholder.
 The item grid mirrors `/character`: six columns of 1:1 glinting art with the same centered 14px muted
 "Item name" placeholder label underneath, `grid-auto-rows: max-content`, and a 16–24px gap; it drops to five,
 four, and three columns as the viewport narrows.
@@ -347,7 +350,9 @@ Friends; both are native horizontal scroll-snap lists with the same placeholder 
 Favourites heading links to `/discover/favourites`, and Recent to `/recent`, each with a trailing
 right arrow like the sidebar. `static/carousel.js` adds mouse/pen drag, click suppression, and
 arrow paging; touch scrolling, keyboard scrolling, and every link work without it. Keep the
-`[data-carousel]` hooks and `carousel`/`game-card` classes generic for future rails. Do not add autoplay, looping, inline
+`[data-carousel]` hooks and `carousel`/`game-card` classes generic for future rails. The
+`[data-drag]` rails re-read their row/column axis from a `ResizeObserver`, because the friends
+and market lists switch orientation without a reload. Do not add autoplay, looping, inline
 handlers, or another script without revisiting the 10 KiB asset budget.
 
 **The listings page stacks eight copies of the Recent carousel.** `/listings` uses the same
