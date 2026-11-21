@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Assert the refinement contract across the built edge tree.
+
+Run after scripts/build_pages.py and before the deploy gate. Every assertion
+here is one that a revert of the refinement would break.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EDGE = ROOT / "deploy" / "cloudflare" / "edge"
+RETIRED = ("experience", "creator", "connection")
+RAIL = re.compile(r'<aside class="rail".*?</aside>', re.S)
+H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
+
+
+def text_of(markup: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", markup)).strip()
+
+
+def fail(message: str) -> None:
+    print(f"PAGE CONTRACT: FAIL: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def main() -> int:
+    pages = sorted(EDGE.rglob("*.html"))
+    if not pages:
+        fail("no pages found")
+
+    home = (EDGE / "home/index.html").read_text(encoding="utf-8")
+    home_rail = RAIL.search(home)
+    if not home_rail:
+        fail("home rail missing")
+    canonical = home_rail.group(0).replace('aria-current="page"', 'aria-current="false"')
+
+    drag_surfaces = 0
+    for page in pages:
+        relative = page.relative_to(EDGE).as_posix()
+        markup = page.read_text(encoding="utf-8")
+
+        if markup.count("<h1") != 1:
+            fail(f"{relative}: expected one h1")
+        if 'class="page-kicker"' in markup or 'class="page-lede"' in markup:
+            fail(f"{relative}: a kicker or lede survived")
+
+        visible = text_of(markup).lower()
+        for word in RETIRED:
+            if word in visible:
+                fail(f"{relative}: retired word {word!r} is still visible")
+
+        if 'href="/store">Buy Debucks' in markup:
+            fail(f"{relative}: Buy Debucks still points at the store")
+
+        if 'class="rail design-rail"' not in markup:
+            rail = RAIL.search(markup)
+            if not rail:
+                fail(f"{relative}: rail missing")
+            if rail.group(0).replace('aria-current="page"', 'aria-current="false"') != canonical:
+                fail(f"{relative}: rail differs from home")
+            if 'aria-label="Requests"' not in markup and "/friends/requests" not in markup:
+                fail(f"{relative}: requests action missing from the rail")
+            if "99+" not in markup:
+                fail(f"{relative}: requests badge missing")
+
+        for container in re.finditer(r'<[^>]*data-drag="(x|y)"[^>]*>', markup):
+            if "data-drag-rail" not in markup[container.end() : container.end() + 20000]:
+                fail(f"{relative}: data-drag without a rail")
+            drag_surfaces += 1
+
+    if drag_surfaces < 10:
+        fail(f"only {drag_surfaces} drag surfaces; expected the lists and markets")
+
+    home_h1 = re.search(r"<h1[^>]*>", home)
+    if not home_h1 or "visually-hidden" not in home_h1.group(0):
+        fail("home title is painted instead of hidden")
+
+    def active_title(folder: str) -> None:
+        for page in sorted((EDGE / folder).rglob("index.html")):
+            markup = page.read_text(encoding="utf-8")
+            heading = H1.search(markup)
+            current = re.search(r'<a class="exchange__category" href="[^"]+" aria-current="page">([^<]+)</a>', markup)
+            if not heading:
+                fail(f"{page}: no heading")
+            if not current:
+                continue
+            if text_of(heading.group(1)) != text_of(current.group(1)):
+                fail(f"{page}: heading {text_of(heading.group(1))!r} does not match tab {text_of(current.group(1))!r}")
+
+    active_title("exchange")
+    active_title("store")
+
+    not_found = (EDGE / "404.html").read_text(encoding="utf-8")
+    for required in ("Uhm, this is awkward", "not-found__art", "Back to Decay"):
+        if required not in not_found:
+            fail(f"404.html is missing {required!r}")
+
+    focused = (EDGE / "focused.css").read_text(encoding="utf-8")
+    subpage = re.search(r"\.subpage\s*\{([^}]*)\}", focused)
+    if not subpage or "display: contents" not in subpage.group(1):
+        fail("the page wrapper still owns a width instead of Home's .main__inner")
+
+    if not (EDGE / "shop/index.html").is_file():
+        fail("shop page missing")
+    if not (EDGE / "_redirects").is_file():
+        fail("_redirects missing")
+
+    print(
+        f"PAGE CONTRACT: PASS: {len(pages)} pages, one chrome, no sublabels, "
+        f"no retired words, {drag_surfaces} drag surfaces, tabs own their titles"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

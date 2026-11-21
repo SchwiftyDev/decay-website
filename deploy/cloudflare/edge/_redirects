@@ -1,0 +1,5 @@
+# Permanent moves. Cloudflare Pages serves these before the static file.
+/connections/ /friends/ 301
+/connections/* /friends/ 301
+/games/1/untitled-experience/ /games/1/untitled/ 301
+/games/1/untitled-experience/* /games/1/untitled/ 301

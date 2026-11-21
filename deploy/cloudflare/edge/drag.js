@@ -1,0 +1,149 @@
+/* Pointer drag, momentum and arrow steps for horizontal and vertical rails.
+   The axis comes from data-drag ("x" by default, "y" for lists) or from the
+   existing data-carousel containers. Touch keeps native scrolling and CSS
+   scroll snapping; this file only adds mouse and pen dragging on top. */
+(() => {
+  "use strict";
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+  const containers = document.querySelectorAll("[data-drag], [data-carousel]");
+
+  containers.forEach((root) => {
+    const rail = root.querySelector("[data-drag-rail], [data-carousel-rail]");
+    if (!(rail instanceof HTMLElement)) return;
+
+    const vertical = (root.getAttribute("data-drag") || "x") === "y";
+    const previous = root.querySelector("[data-drag-previous], [data-carousel-previous]");
+    const next = root.querySelector("[data-drag-next], [data-carousel-next]");
+    const position = () => (vertical ? rail.scrollTop : rail.scrollLeft);
+    const place = (value) => {
+      if (vertical) rail.scrollTop = value;
+      else rail.scrollLeft = value;
+    };
+    const extent = () =>
+      Math.max(
+        0,
+        vertical
+          ? rail.scrollHeight - rail.clientHeight
+          : rail.scrollWidth - rail.clientWidth,
+      );
+    const stops = () => {
+      const box = rail.getBoundingClientRect();
+      const base = vertical ? box.top : box.left;
+      return Array.from(rail.children).map((child) => {
+        const rect = child.getBoundingClientRect();
+        const offset = vertical ? rect.top - base : rect.left - base;
+        return clamp(position() + offset, 0, extent());
+      });
+    };
+    const settle = () => {
+      if (previous instanceof HTMLButtonElement) previous.disabled = position() <= 1;
+      if (next instanceof HTMLButtonElement)
+        next.disabled = extent() <= 1 || position() >= extent() - 1;
+    };
+
+    let frame = 0;
+    const animate = (target) => {
+      cancelAnimationFrame(frame);
+      const destination = clamp(target, 0, extent());
+      const from = position();
+      const distance = destination - from;
+      if (reduced.matches || Math.abs(distance) < 1) {
+        place(destination);
+        settle();
+        return;
+      }
+      const start = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / 200);
+        place(from + distance * (1 - (1 - t) ** 3));
+        if (t < 1) frame = requestAnimationFrame(step);
+        else {
+          frame = 0;
+          place(destination);
+          settle();
+        }
+      };
+      frame = requestAnimationFrame(step);
+    };
+
+    const advance = (direction) => {
+      const list = stops();
+      if (!list.length) return;
+      const current = position();
+      if (direction > 0) animate(list.find((stop) => stop > current + 1) ?? extent());
+      else {
+        const behind = list.filter((stop) => stop < current - 1);
+        animate(behind.length ? behind[behind.length - 1] : 0);
+      }
+    };
+
+    if (previous) previous.addEventListener("click", () => advance(-1));
+    if (next) next.addEventListener("click", () => advance(1));
+    rail.addEventListener("scroll", settle, { passive: true });
+    rail.addEventListener("keydown", (event) => {
+      const forward = vertical ? "ArrowDown" : "ArrowRight";
+      const back = vertical ? "ArrowUp" : "ArrowLeft";
+      if (event.key === forward) {
+        event.preventDefault();
+        advance(1);
+      } else if (event.key === back) {
+        event.preventDefault();
+        advance(-1);
+      }
+    });
+
+    let drag = null;
+    let swallowed = false;
+    rail.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch" || event.button !== 0) return;
+      drag = {
+        id: event.pointerId,
+        start: vertical ? event.clientY : event.clientX,
+        origin: position(),
+        moved: false,
+      };
+      rail.setPointerCapture(event.pointerId);
+      root.classList.add("is-dragging");
+    });
+    rail.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const delta = (vertical ? event.clientY : event.clientX) - drag.start;
+      if (!drag.moved && Math.abs(delta) > 8) drag.moved = true;
+      if (!drag.moved) return;
+      event.preventDefault();
+      place(clamp(drag.origin - delta, 0, extent()));
+    });
+    const release = (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const moved = drag.moved;
+      if (rail.hasPointerCapture(drag.id)) rail.releasePointerCapture(drag.id);
+      drag = null;
+      root.classList.remove("is-dragging");
+      if (!moved) return;
+      const list = stops();
+      const nearest = list.reduce(
+        (best, stop) => (Math.abs(stop - position()) < Math.abs(best - position()) ? stop : best),
+        list[0] ?? 0,
+      );
+      animate(nearest);
+      swallowed = true;
+      window.setTimeout(() => {
+        swallowed = false;
+      }, 0);
+    };
+    rail.addEventListener("pointerup", release);
+    rail.addEventListener("pointercancel", release);
+    rail.addEventListener(
+      "click",
+      (event) => {
+        if (!swallowed) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+    settle();
+  });
+})();

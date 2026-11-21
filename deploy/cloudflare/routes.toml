@@ -34,6 +34,46 @@ index = false
 cache = "public, max-age=60, must-revalidate"
 
 [[routes]]
+path = "/exchange/items/"
+file = "exchange/items/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/exchange/character/"
+file = "exchange/character/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/exchange/plugins/"
+file = "exchange/plugins/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/exchange/games/"
+file = "exchange/games/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/exchange/jobs/"
+file = "exchange/jobs/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
 path = "/character/"
 file = "character/index.html"
 status = 200
@@ -74,8 +114,8 @@ index = false
 cache = "public, max-age=60, must-revalidate"
 
 [[routes]]
-path = "/games/1/untitled-experience/"
-file = "games/1/untitled-experience/index.html"
+path = "/games/1/untitled/"
+file = "games/1/untitled/index.html"
 status = 200
 shell = "public"
 index = false
@@ -138,14 +178,6 @@ index = false
 cache = "public, max-age=60, must-revalidate"
 
 [[routes]]
-path = "/connections/"
-file = "connections/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
 path = "/fandoms/"
 file = "fandoms/index.html"
 status = 200
@@ -180,6 +212,46 @@ cache = "public, max-age=60, must-revalidate"
 [[routes]]
 path = "/store/"
 file = "store/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/store/hats/"
+file = "store/hats/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/store/shirts/"
+file = "store/shirts/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/store/body/"
+file = "store/body/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/store/animations/"
+file = "store/animations/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/store/profile/"
+file = "store/profile/index.html"
 status = 200
 shell = "public"
 index = false
@@ -228,6 +300,14 @@ cache = "public, max-age=60, must-revalidate"
 [[routes]]
 path = "/cookies/"
 file = "cookies/index.html"
+status = 200
+shell = "public"
+index = false
+cache = "public, max-age=60, must-revalidate"
+
+[[routes]]
+path = "/shop/"
+file = "shop/index.html"
 status = 200
 shell = "public"
 index = false

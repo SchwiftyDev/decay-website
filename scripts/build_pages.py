@@ -1,41 +1,206 @@
-"""Build the remaining product pages from the real Home document.
+"""Build the whole edge tree from one chrome definition.
 
-Every player page reuses Home's header, rail and footer byte for byte, so the
-chrome cannot drift. /design is the one page with its own creator shell. Pages
-that would fetch data show the same skeleton language Home and Listings use.
+The player rail, top bar and footer are rendered from the markup captured in
+scripts/templates/home.html, so no page can drift from Home's chrome. Pages
+that would fetch data show the skeleton language Home uses. /design is the one
+page with its own rail, built from the same components.
+
+scripts/templates/*.html are snapshots of the Rust-rendered documents. This
+script owns the static edge tree: copying a fresh Rust render into the template
+folder and rebuilding is the whole update path.
 """
 
 import re
 from pathlib import Path
 
-EDGE = Path("deploy/cloudflare/edge")
-TEMPLATE = (EDGE / "home/index.html").read_text(encoding="utf-8")
+ROOT = Path(__file__).resolve().parents[1]
+EDGE = ROOT / "deploy" / "cloudflare" / "edge"
+TEMPLATES = ROOT / "scripts" / "templates"
+BRAND = ROOT / "static" / "brand"
+
+HOME = (TEMPLATES / "home.html").read_text(encoding="utf-8")
+EXCHANGE = (TEMPLATES / "exchange.html").read_text(encoding="utf-8")
+CHARACTER = (TEMPLATES / "character.html").read_text(encoding="utf-8")
+
 MAIN = re.compile(r'<main id="main"[^>]*>.*?</main>', re.S)
+CAROUSEL_SCRIPT = re.compile(r'<script src="/assets/[0-9a-f]+/carousel\.js"[^>]*></script>')
 
-BANNED = ("in this build", "is invented", "rather than", "deliberately", "seamless", "elevate")
-
-
-def check_copy(text: str) -> None:
-    lowered = text.lower()
-    for phrase in BANNED:
-        assert phrase not in lowered, f"copy still says {phrase!r}"
+BANNED_PHRASES = ("in this build", "is invented", "rather than", "deliberately", "seamless", "elevate")
+RETIRED = ("experience", "creator", "connection")
+WRITTEN: set[str] = set()
 
 
-def page(title: str, content: str, rail: str | None = None, nav: str | None = None, busy: bool = False, extra: str = "") -> str:
-    check_copy(content)
-    text = TEMPLATE
+def take(pattern: str, text: str, label: str) -> str:
+    found = re.search(pattern, text, re.S)
+    assert found, f"{label}: anchor missing"
+    return found.group(0)
 
-    home_title = "<title>Home · Decay</title>"
-    assert text.count(home_title) == 1, "template title moved"
-    text = text.replace(home_title, f"<title>{title} · Decay</title>")
 
-    assert text.count("</head>") == 1, "template head moved"
-    text = text.replace("</head>", f'<link rel="stylesheet" href="/focused.css">\n{extra}</head>')
+BRAND_HTML = take(r'<a class="brand".*?</a>', HOME, "brand")
+GEAR_SVG = take(r'<svg class="icon-button__icon".*?</svg>', HOME, "gear")
+HEAD_HTML = take(r"<head>.*?</head>", HOME, "head")
+RAIL_HTML = take(r'<aside class="rail".*?</aside>', HOME, "rail")
+RAIL_FOOTER = take(r'<footer class="rail__footer">.*?</footer>', RAIL_HTML, "rail footer")
+RECENT_CARD = take(r'<div class="recent">.*?</div>', RAIL_HTML, "recent card")
+TOGGLE_ICON = take(r'<svg class="rail__toggle-icon".*?</svg>', RAIL_HTML, "toggle icon")
+HEADING_ARROW = take(r'<svg class="rail__heading-icon".*?</svg>', RAIL_HTML, "heading arrow")
+REQUEST_ICON = take(r'<svg class="friend__avatar-icon".*?</svg>', HOME, "request icon")
 
-    if rail and rail != "/home":
-        assert text.count('href="/home" aria-current="page"') == 1, "rail home marker moved"
-        text = text.replace('href="/home" aria-current="page"', 'href="/home" aria-current="false"')
-        text = text.replace(f'href="{rail}" aria-current="false"', f'href="{rail}" aria-current="page"')
+FRIENDS = ("Moon", "Star", "Dizzy", "Kite", "Ash", "Rin", "Nova", "Sage", "Echo", "Mika", "Juno", "Pip")
+
+
+ICON_ALIASES = {"/friends": "/connections"}
+
+
+def rail_icon(href: str) -> str:
+    for candidate in (href, ICON_ALIASES.get(href)):
+        if not candidate:
+            continue
+        found = re.search(
+            r'<a class="rail__link" href="' + re.escape(candidate) + r'"[^>]*>\s*(<svg class="rail__link-icon".*?</svg>)',
+            RAIL_HTML,
+            re.S,
+        )
+        if found:
+            return found.group(1)
+    raise AssertionError(f"no rail icon for {href}")
+
+
+def rail_item(label: str, target: str, icon_href: str, active: str | None) -> str:
+    mark = ' aria-current="page"' if active == target else ' aria-current="false"'
+    return (
+        f'<li><a class="rail__link" href="{target}"{mark}>{rail_icon(icon_href)}'
+        f'<span class="rail__link-label">{label}</span></a></li>'
+    )
+
+
+def render_rail(active: str | None = None) -> str:
+    primary = "".join(
+        (
+            rail_item("Home", "/home", "/home", active),
+            rail_item("Profile", "/users/1/moon", "/users/1/moon", active),
+        )
+    )
+    you = "".join(
+        (
+            rail_item("Your character", "/character", "/character", active),
+            rail_item("Fandoms", "/fandoms", "/fandoms", active),
+            rail_item("Your games", "/games", "/games", active),
+        )
+    )
+    discover = "".join(
+        (
+            rail_item("Popular", "/discover/popular", "/discover/popular", active),
+            rail_item("Trending", "/discover/trending", "/discover/trending", active),
+            rail_item("Promising", "/discover/promising", "/discover/promising", active),
+            rail_item("Recommended", "/discover/recommended", "/discover/recommended", active),
+        )
+    )
+    people = "".join(
+        f'<li><a class="rail__friend" href="/users/2/star"><span class="rail__friend-avatar" aria-hidden="true"></span><span class="rail__friend-name" aria-hidden="true">{name}</span></a></li>'
+        for name in FRIENDS
+    )
+    heading = (
+        '<h2 class="rail__heading rail__heading--action" id="{id}">'
+        '<a class="rail__heading-link" href="{href}"><span>{label}</span>' + HEADING_ARROW + "</a></h2>"
+    )
+    return (
+        '<aside class="rail" aria-label="Decay navigation"><details class="rail__details" open="">'
+        f'<summary class="rail__toggle"><span>Browse</span>{TOGGLE_ICON}</summary><div class="rail__body">'
+        '<nav class="rail__nav" aria-label="Decay navigation">'
+        f'<ul class="rail__list">{primary}</ul>'
+        '<section class="rail__section" aria-labelledby="rail-yours-heading">'
+        '<h2 class="rail__heading" id="rail-yours-heading"><span>You</span></h2>'
+        f'<ul class="rail__list">{you}</ul></section>'
+        '<section class="rail__section" aria-labelledby="rail-friends-heading">'
+        + heading.format(id="rail-friends-heading", href="/friends", label="Friends")
+        + '<a class="rail-request" href="/friends/requests">'
+        f'<span class="rail-request__icon" aria-hidden="true">{REQUEST_ICON}</span>'
+        '<span class="rail-request__label">Requests</span>'
+        '<span class="rail-request__badge" aria-hidden="true">99+</span>'
+        '<span class="visually-hidden">99 or more pending friend requests</span></a>'
+        '<div class="rail__friends" data-drag="y">'
+        f'<ul class="rail__friends-list" data-drag-rail="" tabindex="0" aria-label="Friends">{people}</ul>'
+        "</div></section>"
+        '<section class="rail__section" aria-labelledby="rail-recent-heading">'
+        + heading.format(id="rail-recent-heading", href="/recent", label="Recent")
+        + RECENT_CARD
+        + "</section>"
+        '<section class="rail__section" aria-labelledby="rail-explore-heading">'
+        '<h2 class="rail__heading" id="rail-explore-heading"><span>Discover</span></h2>'
+        f'<ul class="rail__list">{discover}</ul></section></nav>'
+        f'<ul class="rail__list rail__list--tail">{rail_item("Disputes", "/disputes", "/disputes", active)}</ul>'
+        f"{RAIL_FOOTER}</div></details></aside>"
+    )
+
+
+REPLACEMENTS = (
+    ("untitled-experience", "untitled"),
+    ("Loading experience", "Loading game"),
+    ("Search experiences and creators", "Search games and people"),
+    ("Experiences run elsewhere", "Games run elsewhere"),
+    ('href="/store">Buy Debucks', 'href="/shop">Buy Debucks'),
+)
+
+
+def apply_common(doc: str) -> str:
+    for old, new in REPLACEMENTS:
+        doc = doc.replace(old, new)
+    return CAROUSEL_SCRIPT.sub('<script src="/drag.js" defer=""></script>', doc)
+
+
+def refresh_chrome(doc: str) -> str:
+    found = re.search(r'<a class="rail__link" href="([^"]+)" aria-current="page"', doc)
+    active = found.group(1) if found else None
+    doc, count = re.subn(r'<aside class="rail".*?</aside>', lambda _: render_rail(active), doc, flags=re.S)
+    assert count == 1, "rail anchor missing"
+    doc = apply_common(doc)
+    if "/focused.css" not in doc:
+        doc = doc.replace("</head>", '<link rel="stylesheet" href="/focused.css">\n</head>')
+    if "/drag.js" not in doc:
+        doc = doc.replace("</head>", '<script src="/drag.js" defer=""></script>\n</head>')
+    return doc
+
+
+def assert_clean(doc: str, label: str) -> None:
+    text = re.sub(r"<[^>]+>", " ", doc)
+    text = re.sub(r"\s+", " ", text).lower()
+    for phrase in BANNED_PHRASES:
+        assert phrase not in text, f"{label}: copy still says {phrase!r}"
+    for word in RETIRED:
+        assert word not in text, f"{label}: retired word {word!r}"
+
+
+def write(path: str, content: str) -> None:
+    assert_clean(content, path)
+    assert content.count("<h1") == 1, f"{path}: expected one h1"
+    assert content.count("<main") == 1, f"{path}: expected one main"
+    target = EDGE / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8", newline="")
+    WRITTEN.add(path)
+    print(f"wrote {path}")
+
+
+def page_head(title: str, actions: str = "") -> str:
+    action = f'<div class="page-actions">{actions}</div>' if actions else ""
+    return (
+        f'<header class="page-head"><div><h1 class="page-title">{title}</h1></div>{action}</header>\n'
+    )
+
+
+def page(title: str, content: str, rail: str | None = None, nav: str | None = None, busy: bool = False) -> str:
+    text = HOME_DOC
+    assert text.count("<title>Home · Decay</title>") == 1, "template title moved"
+    text = text.replace("<title>Home · Decay</title>", f"<title>{title} · Decay</title>")
+
+    if rail:
+        old = '<a class="rail__link" href="/home" aria-current="page"'
+        assert text.count(old) == 1, "rail home marker moved"
+        text = text.replace(old, '<a class="rail__link" href="/home" aria-current="false"')
+        mark = f'<a class="rail__link" href="{rail}" aria-current="false"'
+        assert text.count(mark) == 1, f"rail item {rail} missing"
+        text = text.replace(mark, f'<a class="rail__link" href="{rail}" aria-current="page"')
 
     if nav:
         mark = f'class="primary__link" href="/{nav}"'
@@ -51,105 +216,86 @@ def page(title: str, content: str, rail: str | None = None, nav: str | None = No
     )
     text, replaced = MAIN.subn(main, text)
     assert replaced == 1, f"{title}: main landmark not replaced"
-    assert text.count("<main") == 1, f"{title}: more than one main"
-    assert text.count("<h1") == 1, f"{title}: expected one h1"
     return text
 
 
-def write(path: str, content: str) -> None:
-    target = EDGE / path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8", newline="")
-    print(f"wrote {path}")
+# ---------- Home ----------
 
+home = HOME
+home, count = re.subn(r'<aside class="rail".*?</aside>', lambda _: render_rail("/home"), home, flags=re.S)
+assert count == 1, "home rail"
+home, count = re.subn(r'<h1 class="home-title">Home</h1>', '<h1 class="visually-hidden">Home</h1>', home)
+assert count == 1, "home title"
+home, count = re.subn(r'<section class="friends".*?</section>\s*', "", home, flags=re.S)
+assert count == 1, "home friends section"
+home = apply_common(home)
+home = home.replace("</head>", '<link rel="stylesheet" href="/focused.css">\n</head>')
+HOME_DOC = home
+write("home/index.html", HOME_DOC)
 
-def page_head(kicker: str, title: str, lede: str = "", actions: str = "") -> str:
-    action_markup = f'<div class="page-actions">{actions}</div>' if actions else ""
-    lede_markup = f'<p class="page-lede">{lede}</p>' if lede else ""
-    return f"""<header class="page-head">
-<div>
-<p class="page-kicker">{kicker}</p>
-<h1 class="page-title">{title}</h1>
-{lede_markup}
-</div>
-{action_markup}
-</header>
-"""
-
-
-def tabs(items, active: str) -> str:
-    links = []
-    for label, href in items:
-        mark = ' aria-current="page"' if label == active else ""
-        links.append(f'<a href="{href}"{mark}>{label}</a>')
-    return '<nav class="tabs" aria-label="Sections">' + "".join(links) + "</nav>\n"
-
-
-def field_row(label: str, value: str, action: str = "") -> str:
-    return f"""<div class="field-row">
-<div>
-<span class="field-label">{label}</span>
-<span class="field-value">{value}</span>
-</div>
-{action}
-</div>
-"""
-
+# ---------- Skeletons ----------
 
 SK_VALUE = '<span class="sk-line sk-line--value" aria-hidden="true"></span>'
+SK_LABEL = '<span class="sk-line sk-line--label" aria-hidden="true"></span>'
 
 
 def skeleton_people(count: int) -> str:
-    card = """<article class="person-card" aria-label="Loading person">
-<span class="person-card__avatar" aria-hidden="true"></span>
-<div class="person-card__copy">
-<span class="sk-line sk-line--name" aria-hidden="true"></span>
-<span class="sk-line sk-line--meta" aria-hidden="true"></span>
-</div>
-<div class="person-card__actions" aria-hidden="true">
-<span class="sk-button"></span>
-<span class="sk-button"></span>
-</div>
-</article>"""
-    return '<p class="visually-hidden">Loading people.</p>\n<div class="people-grid">' + card * count + "</div>\n"
+    card = (
+        '<article class="person-card" aria-label="Loading person">'
+        '<span class="person-card__avatar" aria-hidden="true"></span>'
+        '<div class="person-card__copy">'
+        '<span class="sk-line sk-line--name" aria-hidden="true"></span>'
+        '<span class="sk-line sk-line--meta" aria-hidden="true"></span>'
+        "</div>"
+        '<div class="person-card__actions" aria-hidden="true">'
+        '<span class="sk-button"></span><span class="sk-button"></span>'
+        "</div></article>"
+    )
+    return (
+        '<p class="visually-hidden">Loading people.</p>\n'
+        '<div class="people-grid">' + card * count + "</div>\n"
+    )
 
 
 def skeleton_cards(count: int) -> str:
-    card = """<li><article class="game-card" aria-hidden="true">
-<div class="game-card__art"></div>
-<div class="game-card__body">
-<span class="sk-line sk-line--title"></span>
-<span class="sk-line sk-line--meta"></span>
-</div>
-</article></li>"""
+    card = (
+        '<li><article class="game-card" aria-hidden="true">'
+        '<div class="game-card__art"></div>'
+        '<div class="game-card__body">'
+        '<span class="sk-line sk-line--title"></span>'
+        '<span class="sk-line sk-line--meta"></span>'
+        "</div></article></li>"
+    )
     return '<p class="visually-hidden">Loading results.</p>\n<ul class="card-grid">' + card * count + "</ul>\n"
 
 
 def skeleton_table(rows: int = 4) -> str:
-    row = """<div class="table__row" aria-hidden="true"><span class="sk-line sk-line--short"></span><span class="sk-line"></span><span class="sk-line sk-line--short"></span><span class="sk-line sk-line--short"></span></div>"""
+    row = (
+        '<div class="table__row" aria-hidden="true">'
+        '<span class="sk-line sk-line--short"></span><span class="sk-line"></span>'
+        '<span class="sk-line sk-line--short"></span><span class="sk-line sk-line--short"></span>'
+        "</div>"
+    )
     return row * rows
 
 
 def skeleton_feed(rows: int = 3) -> str:
-    row = """<div class="feed__row" aria-hidden="true"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div>"""
+    row = (
+        '<div class="feed__row" aria-hidden="true">'
+        '<span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span>'
+        "</div>"
+    )
     return '<p class="visually-hidden">Loading posts.</p>\n<div class="feed">' + row * rows + "</div>\n"
 
 
 # ---------- Friends ----------
 
-FRIEND_TABS = [
+FRIEND_TABS = (
     ("Friends", "/friends/"),
     ("Following", "/friends/following/"),
     ("Followers", "/friends/followers/"),
     ("Requests", "/friends/requests/"),
-]
-
-FRIEND_COPY = {
-    "Friends": "Your friends, once the account service is connected.",
-    "Following": "Creators you follow.",
-    "Followers": "People who follow you.",
-    "Requests": "Requests waiting on you. Each names who sent it and what it came from.",
-}
+)
 
 
 def friends_page(tab: str) -> str:
@@ -158,159 +304,127 @@ def friends_page(tab: str) -> str:
         if tab == "Requests"
         else '<button class="button" type="button" disabled>Add friend</button>'
     )
-    body = page_head("People", tab, FRIEND_COPY[tab], action)
-    body += tabs(FRIEND_TABS, tab)
-    body += """<div class="toolbar">
-<form class="page-search" role="search" action="/friends/" method="get">
-<label class="visually-hidden" for="friend-search">Search people</label>
-<input id="friend-search" type="search" name="q" placeholder="Search people" autocomplete="off" spellcheck="false">
-</form>
-<p class="toolbar__status">Loading</p>
-</div>
-"""
+    body = page_head(tab, action)
+    links = "".join(
+        f'<a href="{href}"{" aria-current=\"page\"" if label == tab else ""}>{label}</a>'
+        for label, href in FRIEND_TABS
+    )
+    body += f'<nav class="tabs" aria-label="Sections">{links}</nav>\n'
+    body += (
+        '<div class="toolbar"><form class="page-search" role="search" action="/friends/" method="get">'
+        '<label class="visually-hidden" for="friend-search">Search people</label>'
+        '<input id="friend-search" type="search" name="q" placeholder="Search people" autocomplete="off" spellcheck="false">'
+        '</form><p class="toolbar__status">Loading</p></div>\n'
+    )
     body += skeleton_people(6)
     return page(tab, body, busy=True)
 
 
-for _tab in ("Friends", "Following", "Followers", "Requests"):
-    _slug = "" if _tab == "Friends" else _tab.lower() + "/"
-    write(f"friends/{_slug}index.html", friends_page(_tab))
+for tab, href in FRIEND_TABS:
+    write(href.strip("/") + "/index.html", friends_page(tab))
 
 
 # ---------- Settings ----------
 
-SETTINGS = [
-    ("account", "Account", ["Display name", "Username", "Email address", "Phone number"]),
-    ("security", "Security", ["Password", "Passkeys", "Two-step verification"]),
-    ("privacy", "Privacy and content", ["Profile visibility", "Search visibility", "Who can send requests"]),
-    ("notifications", "Notifications", ["Email notifications", "Product updates"]),
-    ("billing", "Billing", ["Payment methods", "Subscriptions", "Payouts"]),
-    ("sessions", "Sessions", ["Active sessions", "Current device"]),
-    ("appearance", "Appearance", ["Theme", "Motion"]),
-]
+SETTINGS = (
+    ("account", "Account", ("Display name", "Username", "Email address", "Phone number")),
+    ("security", "Security", ("Password", "Passkeys", "Two-step verification")),
+    ("privacy", "Privacy and content", ("Profile visibility", "Search visibility", "Who can send requests")),
+    ("notifications", "Notifications", ("Email notifications", "Product updates")),
+    ("billing", "Billing", ("Payment methods", "Subscriptions", "Payouts")),
+    ("sessions", "Sessions", ("Active sessions", "Current device")),
+    ("appearance", "Appearance", ("Theme", "Motion")),
+)
 
-settings_body = page_head("Account", "Settings", "Account details.")
-settings_body += '<fieldset class="settings-switch"><legend class="settings-legend">Settings sections</legend>'
-settings_body += '<nav class="settings-nav" aria-label="Settings sections">'
-for index, (slug, label, _) in enumerate(SETTINGS):
+settings = page_head("Settings")
+settings += '<fieldset class="settings-switch"><legend class="settings-legend">Settings sections</legend>'
+settings += '<nav class="settings-nav" aria-label="Settings sections">'
+for index, (slug, label, _rows) in enumerate(SETTINGS):
     checked = " checked" if index == 0 else ""
-    settings_body += (
+    settings += (
         f'<label class="settings-option"><input class="settings-radio" type="radio" '
         f'name="settings-section" id="settings-{slug}"{checked}><span>{label}</span></label>'
     )
-settings_body += '</nav><div class="settings-panels">'
+settings += '</nav><div class="settings-panels">'
 for slug, label, rows in SETTINGS:
-    settings_body += f'<section class="settings-section" id="settings-panel-{slug}"><h2>{label}</h2>'
-    for row_label in rows:
-        settings_body += field_row(row_label, SK_VALUE)
-    settings_body += "</section>"
-settings_body += "</div></fieldset>\n"
-write("settings/index.html", page("Settings", settings_body, busy=True))
+    settings += f'<section class="settings-section" id="settings-panel-{slug}"><h2>{label}</h2>'
+    for row in rows:
+        settings += (
+            '<div class="field-row"><div>'
+            f'<span class="field-label">{row}</span><span class="field-value">{SK_VALUE}</span>'
+            "</div></div>\n"
+        )
+    settings += "</section>"
+settings += "</div></fieldset>\n"
+write("settings/index.html", page("Settings", settings, busy=True))
 
 
 # ---------- Disputes ----------
 
-DISPUTE_ART = """<div class="dispute-art" aria-hidden="true">
-<svg viewBox="0 0 240 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect x="18" y="42" width="132" height="94" rx="12" fill="currentColor" opacity="0.08"/>
-<rect x="18" y="42" width="132" height="94" rx="12" stroke="currentColor" stroke-opacity="0.45"/>
-<rect x="34" y="60" width="76" height="7" rx="3.5" fill="currentColor" opacity="0.5"/>
-<rect x="34" y="78" width="100" height="5" rx="2.5" fill="currentColor" opacity="0.25"/>
-<rect x="34" y="92" width="84" height="5" rx="2.5" fill="currentColor" opacity="0.25"/>
-<rect x="34" y="108" width="46" height="14" rx="7" fill="currentColor" opacity="0.3"/>
-<circle cx="166" cy="70" r="40" stroke="currentColor" stroke-opacity="0.75" stroke-width="8"/>
-<circle cx="166" cy="70" r="15" fill="currentColor" opacity="0.18"/>
-<path d="m195 100 24 24" stroke="currentColor" stroke-opacity="0.75" stroke-width="8" stroke-linecap="round"/>
-<circle cx="166" cy="70" r="4" fill="currentColor" opacity="0.85"/>
-</svg>
-</div>
-"""
-
-dispute_body = page_head(
-    "Trust and safety",
-    "Reports and disputes",
-    "A report asks for review. It does not remove anything.",
-)
-dispute_body += f"""<section class="dispute-hero">
+dispute_art = (BRAND / "dispute-art.svg").read_text(encoding="utf-8").strip()
+disputes = page_head("Reports and disputes")
+disputes += f"""<section class="dispute-hero">
 <div>
 <h2>Reviewed before anything is removed.</h2>
-<p>If the creator deletes the reported content, the report closes with no decision.</p>
+<p>If the designer deletes the reported content, the report closes with no decision.</p>
 </div>
-{DISPUTE_ART}
+<div class="dispute-art" aria-hidden="true">{dispute_art}</div>
 </section>
 <div class="steps">
 <div class="step"><strong>Report</strong><span>Pick the content and a reason.</span></div>
 <div class="step"><strong>Review</strong><span>A moderator checks it against policy.</span></div>
 <div class="step"><strong>Decision</strong><span>Outcome and appeal are recorded.</span></div>
 </div>
-"""
-dispute_body += f"""<div class="table" role="table" aria-label="Reports">
+<div class="table" role="table" aria-label="Reports">
 <div class="table__head" role="row"><span role="columnheader">Type</span><span role="columnheader">Content</span><span role="columnheader">Reason</span><span role="columnheader">Status</span></div>
 {skeleton_table(4)}
 </div>
 """
-write("disputes/index.html", page("Reports and disputes", dispute_body, rail="/disputes", busy=True))
-
-
-# ---------- Store ----------
-
-store_body = page_head("Marketplace", "Store", "Games, characters and items.")
-store_body += skeleton_cards(8)
-write("store/index.html", page("Store", store_body, nav="store", busy=True))
+write("disputes/index.html", page("Reports and disputes", disputes, rail="/disputes", busy=True))
 
 
 # ---------- Search ----------
 
-search_body = page_head("Catalogue", "Search", "Experiences and creators.")
-search_body += """<form class="page-search page-search--wide" role="search" action="/search" method="get">
-<label class="visually-hidden" for="page-search">Search Decay</label>
-<input id="page-search" type="search" name="q" placeholder="Search experiences and creators" autocomplete="off" spellcheck="false">
-<button class="button button--primary" type="submit">Search</button>
-</form>
-"""
-search_body += skeleton_cards(8)
-write("search/index.html", page("Search", search_body, busy=True))
+search = page_head("Search")
+search += (
+    '<form class="page-search page-search--wide" role="search" action="/search" method="get">'
+    '<label class="visually-hidden" for="page-search">Search Decay</label>'
+    '<input id="page-search" type="search" name="q" placeholder="Search games and people" autocomplete="off" spellcheck="false">'
+    '<button class="button button--primary" type="submit">Search</button></form>\n'
+)
+search += skeleton_cards(8)
+write("search/index.html", page("Search", search, busy=True))
 
 
-# ---------- Games ----------
+# ---------- Library-style surfaces ----------
 
-games_body = page_head("Creator", "Your games", "Projects open in Creator.")
-games_body += skeleton_cards(6)
-write("games/index.html", page("Your games", games_body, rail="/games", nav="design", busy=True))
-
-
-# ---------- Connections ----------
-
-connections_body = page_head("People", "Connections", "Following and followers, once the account service answers.")
-connections_body += skeleton_people(6)
-write("connections/index.html", page("Connections", connections_body, rail="/connections", busy=True))
-
-
-# ---------- Fandoms ----------
-
-fandoms_body = page_head("Discovery", "Fandoms", "Communities you follow.")
-fandoms_body += skeleton_cards(8)
-write("fandoms/index.html", page("Fandoms", fandoms_body, rail="/fandoms", busy=True))
-
-
-# ---------- Transactions ----------
-
-transactions_body = page_head("Wallet", "Transactions", "Balance and history.")
-transactions_body += f"""<div class="table" role="table" aria-label="Transactions">
-<div class="table__head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span><span role="columnheader">Amount</span><span role="columnheader">Status</span></div>
-{skeleton_table(4)}
-</div>
-"""
-write("transactions/index.html", page("Transactions", transactions_body, busy=True))
+write("games/index.html", page("Your games", page_head("Your games") + skeleton_cards(6), rail="/games", nav="design", busy=True))
+write(
+    "fandoms/index.html",
+    page("Fandoms", page_head("Fandoms") + skeleton_cards(8), rail="/fandoms", busy=True),
+)
+write(
+    "transactions/index.html",
+    page(
+        "Transactions",
+        page_head("Transactions")
+        + '<div class="table" role="table" aria-label="Transactions">'
+        '<div class="table__head" role="row"><span role="columnheader">Date</span><span role="columnheader">Description</span>'
+        '<span role="columnheader">Amount</span><span role="columnheader">Status</span></div>'
+        + skeleton_table(4)
+        + "</div>\n",
+        busy=True,
+    ),
+)
 
 
 # ---------- About ----------
 
-about_body = page_head("Platform", "About Decay", "A platform for creating, publishing and playing experiences.")
-about_body += """<div class="about-grid">
+about = page_head("About Decay")
+about += """<div class="about-grid">
 <article class="legal-copy">
 <h2>The product</h2>
-<p>Experiences, characters and a shared exchange. This site is a client of platform state, not a second copy of it.</p>
+<p>Games, characters and a shared exchange. This site is a client of platform state, not a second copy of it.</p>
 <h2>Right now</h2>
 <p>Accounts, creation, the catalogue and payments are off, so the pages are empty.</p>
 </article>
@@ -321,28 +435,23 @@ about_body += """<div class="about-grid">
 <dt>Accounts</dt><dd>Off</dd>
 <dt>Catalogue</dt><dd>Preview</dd>
 <dt>Payments</dt><dd>Off</dd>
-<dt>Creator</dt><dd>Preview</dd>
+<dt>Design</dt><dd>Preview</dd>
 </dl>
 <a class="button" href="/privacy">Privacy</a>
 <a class="button" href="/terms">Terms</a>
 </aside>
 </div>
 """
-write("about/index.html", page("About Decay", about_body))
+write("about/index.html", page("About Decay", about))
 
 
-# ---------- News ----------
+# ---------- News, help, legal ----------
 
-news_body = page_head("Updates", "News", "Product notes.")
-news_body += skeleton_feed(3)
-write("news/index.html", page("News", news_body, busy=True))
+write("news/index.html", page("News", page_head("News") + skeleton_feed(3), busy=True))
 
-
-# ---------- Help ----------
-
-help_body = page_head("Support", "Help", "Start here.")
+help_body = page_head("Help")
 help_body += """<div class="help-grid">
-<a class="help-card" href="/design"><h2>Start a project</h2><p>Creator workspaces and publishing.</p></a>
+<a class="help-card" href="/design"><h2>Start a project</h2><p>Projects, assets and publishing.</p></a>
 <a class="help-card" href="/disputes"><h2>Reports and disputes</h2><p>What a report does, and what it does not.</p></a>
 <a class="help-card" href="/settings"><h2>Account and settings</h2><p>Where account controls live.</p></a>
 <a class="help-card" href="/about"><h2>What is connected</h2><p>What works, and what is off.</p></a>
@@ -351,11 +460,8 @@ help_body += """<div class="help-grid">
 write("help/index.html", page("Help", help_body))
 
 
-# ---------- Legal ----------
-
-
-def legal(title: str, lede: str, sections) -> str:
-    body = page_head("Legal", title, lede)
+def legal(title: str, sections) -> str:
+    body = page_head(title)
     body += '<article class="legal-copy">'
     for heading, copy in sections:
         body += f"<h2>{heading}</h2><p>{copy}</p>"
@@ -365,222 +471,384 @@ def legal(title: str, lede: str, sections) -> str:
 
 write(
     "privacy/index.html",
-    legal("Privacy", "What this site keeps.", [
-        ("Storage", "These pages are static: no cookies, no third-party scripts, no session."),
-        ("Delivery", "Cloudflare Pages serves the files and keeps standard request logs for security."),
-        ("Search", "A search sends its query to the page. No index stores it."),
-        ("Contact", "No contact channel is published while the product is private."),
-    ]),
+    legal(
+        "Privacy",
+        (
+            ("Storage", "These pages are static: no cookies, no third-party scripts, no session."),
+            ("Delivery", "Cloudflare Pages serves the files and keeps standard request logs for security."),
+            ("Search", "A search sends its query to the page. No index stores it."),
+            ("Contact", "No contact channel is published while the product is private."),
+        ),
+    ),
 )
 
 write(
     "terms/index.html",
-    legal("Terms", "An evaluation build.", [
-        ("Changes", "Decay is in development and may change or go offline without notice."),
-        ("No money", "Nothing here is sold, owed or guaranteed."),
-        ("Availability", "Experiences run elsewhere. This site promises no uptime."),
-        ("Content", "Do not submit personal data or content you lack the rights to use."),
-    ]),
+    legal(
+        "Terms",
+        (
+            ("Changes", "Decay is in development and may change or go offline without notice."),
+            ("No money", "Nothing here is sold, owed or guaranteed."),
+            ("Availability", "Games run elsewhere. This site promises no uptime."),
+            ("Content", "Do not submit personal data or content you lack the rights to use."),
+        ),
+    ),
 )
 
 write(
     "cookies/index.html",
-    legal("Cookies", "This site sets no cookies.", [
-        ("No banner", "No analytics, ads or preference storage. Nothing to consent to."),
-        ("Logs", "The CDN keeps request metadata for security. That is not a cookie."),
-    ]),
+    legal(
+        "Cookies",
+        (
+            ("No banner", "No analytics, ads or preference storage. Nothing to consent to."),
+            ("Logs", "The CDN keeps request metadata for security. That is not a cookie."),
+        ),
+    ),
 )
 
 
-# ---------- Experience detail (loading) ----------
+# ---------- Game detail ----------
 
-game_body = page_head("Experience", "Loading experience")
-game_body += """<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/listings">Listings</a><span aria-hidden="true">/</span><span>Loading experience</span></nav>
-<div class="detail-grid">
+game = page_head("Game")
+game += """<div class="detail-grid">
 <div>
 <div class="game-card__art detail-cover" aria-hidden="true"></div>
 <span class="sk-line sk-line--title" aria-hidden="true"></span>
 <span class="sk-line sk-line--meta" aria-hidden="true"></span>
 </div>
 <aside class="detail-panel">
-<p class="detail-status">Loading</p>
 <button class="button button--primary" type="button" disabled>Play</button>
 <span class="sk-line sk-line--name" aria-hidden="true"></span>
 <span class="sk-line sk-line--meta" aria-hidden="true"></span>
-<a class="button" href="/listings">Back to Listings</a>
 </aside>
 </div>
 """
-write("games/1/untitled-experience/index.html", page("Loading experience", game_body, busy=True))
+write("games/1/untitled/index.html", page("Game", game, busy=True))
+
+
+# ---------- Shop ----------
+
+shop = page_head("Shop")
+packages = "".join(
+    '<li><article class="package">'
+    '<div class="package__art" aria-hidden="true"></div>'
+    '<span class="sk-line package__amount" aria-hidden="true"></span>'
+    '<span class="sk-line sk-line--short" aria-hidden="true"></span>'
+    '<button class="button" type="button" disabled>Continue</button>'
+    "</article></li>"
+    for _ in range(3)
+)
+shop += f'<p class="visually-hidden">Loading packages.</p>\n<ul class="package-grid">{packages}</ul>\n'
+write("shop/index.html", page("Shop", shop, busy=True))
 
 
 # ---------- 404 ----------
 
-not_found = page_head("Error 404", "Page not found")
-not_found += """<section class="empty-panel">
-<h2>Nothing here.</h2>
-<p>Go back to Home, or browse the listings that exist.</p>
-<a class="button" href="/home">Back to Home</a>
-</section>
+art_404 = (BRAND / "404-art.svg").read_text(encoding="utf-8").strip()
+assert art_404.startswith("<svg"), "404 art is not an svg"
+art_404 = art_404.replace("<svg ", '<svg fill="currentColor" ', 1)
+not_found = f"""<div class="not-found">
+<div>
+<h1 class="page-title">Uhm, this is awkward…</h1>
+<p>This page never existed, or it moved somewhere else.</p>
+<a class="button button--primary" href="/home">Back to Decay</a>
+</div>
+<div class="not-found__art" aria-hidden="true">{art_404}</div>
+</div>
 """
 write("404.html", page("Page not found", not_found))
 
 
-# ---------- Design: its own creator shell ----------
+# ---------- Market: exchange and store ----------
 
-BRAND_HTML = re.search(r'<a class="brand".*?</a>', TEMPLATE, re.S)
-assert BRAND_HTML is not None, "brand block missing from the Home document"
-BRAND_HTML = BRAND_HTML.group(0)
+EXCHANGE_CATEGORIES = (
+    ("", "Assets"),
+    ("items", "Items"),
+    ("character", "Character"),
+    ("plugins", "Plugins"),
+    ("games", "Games"),
+    ("jobs", "Jobs"),
+)
+STORE_CATEGORIES = (
+    ("hats", "Hats"),
+    ("shirts", "Shirts"),
+    ("body", "Body"),
+    ("animations", "Animations"),
+    ("profile", "Profile"),
+)
 
-SEARCH_HTML = re.search(r'<form class="search".*?</form>', TEMPLATE, re.S).group(0)
-GEAR_SVG = re.search(r'<svg class="icon-button__icon".*?</svg>', TEMPLATE, re.S).group(0)
-RAIL_HTML = re.search(r'<aside class="rail".*?</aside>', TEMPLATE, re.S).group(0)
-HEAD_HTML = re.search(r'<head>.*?</head>', TEMPLATE, re.S).group(0)
 
-
-def rail_icon(href: str) -> str:
-    block = re.search(r'<a class="rail__link" href="' + re.escape(href) + r'"[^>]*>.*?</a>', RAIL_HTML, re.S)
-    assert block is not None, f"no rail icon for {href}"
-    return re.search(r'<svg class="rail__link-icon".*?</svg>', block.group(0), re.S).group(0)
-
-
-def rail_item(label: str, target: str, icon_href: str, current: bool = False) -> str:
-    mark = ' aria-current="page"' if current else ""
-    return (
-        f'<li><a class="rail__link" href="{target}"{mark}>{rail_icon(icon_href)}'
-        f'<span class="rail__link-label">{label}</span></a></li>'
+def market_page(template, *, heading, title, categories, active, href_base, action, section) -> str:
+    doc = refresh_chrome(template)
+    links = "".join(
+        '<li class="exchange__category-item"><a class="exchange__category" href="'
+        + href_base
+        + (slug + "/" if slug else "")
+        + '" aria-current="'
+        + ("page" if slug == active else "false")
+        + '">'
+        + label
+        + "</a></li>"
+        for slug, label in categories
     )
+    sidebar = (
+        f'<aside class="exchange__sidebar" aria-label="{section} categories" data-drag="y">'
+        f'<nav aria-label="{section} categories"><ul class="exchange__categories" data-drag-rail="" tabindex="0">'
+        + links
+        + "</ul></nav></aside>"
+    )
+    doc, count = re.subn(r'<aside class="exchange__sidebar".*?</aside>', sidebar, doc, flags=re.S)
+    assert count == 1, "exchange sidebar"
+
+    h1 = f'<h1 class="page-title exchange__heading" id="exchange-title">{heading}</h1>'
+    doc, count = re.subn(r'<h1 class="visually-hidden">The Exchange</h1>', h1, doc)
+    assert count == 1, "exchange heading"
+    doc, count = re.subn(r'<h2 class="exchange__title" id="exchange-title">[^<]*</h2>', "", doc)
+    assert count == 1, "exchange toolbar title"
+
+    doc = doc.replace(
+        '<section class="exchange__main" aria-labelledby="exchange-title">',
+        '<section class="exchange__main" aria-labelledby="exchange-title" data-drag="x">',
+    )
+    doc = doc.replace(
+        '<div class="exchange__items" tabindex="0"',
+        '<div class="exchange__items" data-drag-rail="" tabindex="0"',
+    )
+    doc, count = re.subn(
+        r'<span class="exchange__item-label">Item name</span>',
+        '<span class="exchange__item-label sk-line sk-line--label" aria-hidden="true"></span>',
+        doc,
+    )
+    assert count > 0, "exchange item labels"
+    doc = doc.replace(
+        '<main id="main" class="main" tabindex="-1">',
+        '<main id="main" class="main" tabindex="-1" aria-busy="true">',
+    )
+    doc = doc.replace("<title>The Exchange · Decay</title>", f"<title>{title}</title>")
+    doc = doc.replace('name="category" value="assets"', f'name="category" value="{active or ""}"')
+    doc = doc.replace('aria-label="Exchange categories"', f'aria-label="{section} categories"')
+    doc = doc.replace('aria-label="Exchange listings"', f'aria-label="{section} listings"')
+    doc = doc.replace('action="/exchange"', f'action="{action}"')
+    doc = doc.replace(">Search the Exchange<", f">Search the {section.lower()}<")
+    assert_clean(doc, title)
+    return doc
 
 
-def creator_rows(count: int) -> str:
-    row = """<div class="creator-row"><span class="creator-row__icon"></span><div class="creator-row__copy"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div></div>"""
-    return '<div class="creator-rows" aria-hidden="true">' + row * count + "</div>"
+for slug, label in EXCHANGE_CATEGORIES:
+    doc = market_page(
+        EXCHANGE,
+        heading=label,
+        title=f"{label} · Exchange · Decay",
+        categories=EXCHANGE_CATEGORIES,
+        active=slug,
+        href_base="/exchange/",
+        action="/exchange",
+        section="Exchange",
+    )
+    write("exchange/" + (slug + "/" if slug else "") + "index.html", doc)
 
+write(
+    "store/index.html",
+    market_page(
+        EXCHANGE,
+        heading="Store",
+        title="Store · Decay",
+        categories=STORE_CATEGORIES,
+        active=None,
+        href_base="/store/",
+        action="/store",
+        section="Store",
+    ),
+)
+for slug, label in STORE_CATEGORIES:
+    doc = market_page(
+        EXCHANGE,
+        heading=label,
+        title=f"{label} · Store · Decay",
+        categories=STORE_CATEGORIES,
+        active=slug,
+        href_base="/store/",
+        action="/store",
+        section="Store",
+    )
+    write(f"store/{slug}/index.html", doc)
+
+
+# ---------- Character ----------
+
+character = refresh_chrome(CHARACTER)
+character = character.replace(
+    '<main id="main" class="main" tabindex="-1">',
+    '<main id="main" class="main" tabindex="-1" aria-busy="true">',
+)
+character = character.replace(
+    '<aside class="character__slots" aria-label="Characters">',
+    '<aside class="character__slots" aria-label="Characters" data-drag="y">',
+)
+character = character.replace(
+    '<ul class="character__slot-list">',
+    '<ul class="character__slot-list" data-drag-rail="" tabindex="0" aria-label="Characters">',
+)
+character = character.replace(
+    '<section class="character__catalog" aria-label="Character parts">',
+    '<section class="character__catalog" aria-label="Character parts" data-drag="x">',
+)
+character = character.replace(
+    '<div class="character__items" tabindex="0" aria-label="Character part options">',
+    '<div class="character__items" tabindex="0" data-drag-rail="" aria-label="Character part options">',
+)
+character, count = re.subn(
+    r'<span class="character__item-label">Item name</span>',
+    '<span class="character__item-label sk-line sk-line--label" aria-hidden="true"></span>',
+    character,
+)
+assert count > 0, "character item labels"
+write("character/index.html", character)
+
+
+# ---------- Design: its own rail, same components ----------
+
+design_head = HEAD_HTML.replace("<title>Home · Decay</title>", "<title>Design · Decay</title>")
+design_head = CAROUSEL_SCRIPT.sub('<script src="/drag.js" defer=""></script>', design_head)
+design_head = design_head.replace(
+    "</head>",
+    '<link rel="stylesheet" href="/focused.css">\n<link rel="stylesheet" href="/design.css">\n</head>',
+)
 
 gear_rail_icon = GEAR_SVG.replace("icon-button__icon", "rail__link-icon", 1)
 
-creator_head = HEAD_HTML.replace("<title>Home · Decay</title>", "<title>Creator · Decay</title>")
-assert creator_head != HEAD_HTML, "creator title not set"
-creator_head = creator_head.replace(
-    "</head>",
-    '<link rel="stylesheet" href="/focused.css">\n<link rel="stylesheet" href="/creator.css">\n</head>',
+design_topbar = (
+    '<header class="topbar design-topbar"><div class="topbar__inner"><div class="topbar__lead">'
+    + BRAND_HTML
+    + '<span class="design-topbar__rule" aria-hidden="true"></span>'
+    '<span class="design-topbar__product">Design</span>'
+    '<span class="design-topbar__project">No project</span></div>'
+    '<div class="topbar__actions"><a class="topbar__link" href="/home">Back to Decay</a>'
+    f'<a class="icon-button" href="/settings" aria-label="Account settings">{GEAR_SVG}</a></div>'
+    "</div></header>"
 )
 
-creator_topbar = f"""<header class="topbar creator-topbar">
-<div class="topbar__inner">
-<div class="topbar__lead">{BRAND_HTML}<span class="creator-topbar__rule" aria-hidden="true"></span><span class="creator-topbar__product">Creator</span><span class="creator-topbar__project">No project</span></div>
-{SEARCH_HTML}
-<div class="topbar__actions"><a class="topbar__link" href="/home">Back to Decay</a><a class="icon-button" href="/settings" aria-label="Account settings">{GEAR_SVG}</a></div>
-</div>
-</header>"""
+design_first = "".join(
+    (
+        rail_item("Home", "#design-home", "/home", "#design-home"),
+        rail_item("Projects", "#design-projects", "/games", "#design-home"),
+        rail_item("Assets", "#design-assets", "/character", "#design-home"),
+        rail_item("Publish", "#design-publish", "/discover/promising", "#design-home"),
+    )
+)
+design_grow = "".join(
+    (
+        rail_item("Insights", "#design-insights", "/discover/popular", "#design-home"),
+        rail_item("Team", "#design-team", "/friends", "#design-home"),
+    )
+)
 
-creator_rail = f"""<aside class="rail creator-rail" aria-label="Creator navigation">
-<details class="rail__details" open="">
-<summary class="rail__toggle"><span>Creator</span></summary>
-<div class="rail__body">
-<nav class="rail__nav" aria-label="Creator">
-<section class="rail__section">
-<h2 class="rail__heading"><span>Create</span></h2>
-<ul class="rail__list">
-{rail_item("Home", "#creator-home", "/home", True)}
-{rail_item("Projects", "#creator-projects", "/games")}
-{rail_item("Assets", "#creator-assets", "/character")}
-{rail_item("Publish", "#creator-publish", "/discover/promising")}
-</ul>
-</section>
-<section class="rail__section">
-<h2 class="rail__heading"><span>Grow</span></h2>
-<ul class="rail__list">
-{rail_item("Insights", "#creator-insights", "/discover/popular")}
-{rail_item("Team", "#creator-team", "/connections")}
-</ul>
-</section>
-</nav>
-<ul class="rail__list rail__list--tail">
-<li><a class="rail__link" href="#creator-settings">{gear_rail_icon}<span class="rail__link-label">Workspace settings</span></a></li>
-</ul>
-<p class="rail__copyright">© 2026 Decay</p>
-</div>
-</details>
-</aside>"""
+design_rail = (
+    '<aside class="rail design-rail" aria-label="Design navigation"><details class="rail__details" open="">'
+    f'<summary class="rail__toggle"><span>Design</span>{TOGGLE_ICON}</summary><div class="rail__body">'
+    '<nav class="rail__nav" aria-label="Design">'
+    f'<ul class="rail__list">{design_first}</ul>'
+    '<section class="rail__section"><h2 class="rail__heading"><span>Grow</span></h2>'
+    f'<ul class="rail__list">{design_grow}</ul></section></nav>'
+    '<ul class="rail__list rail__list--tail"><li><a class="rail__link" href="#design-settings">'
+    f'{gear_rail_icon}<span class="rail__link-label">Settings</span></a></li></ul>'
+    f"{RAIL_FOOTER}</div></details></aside>"
+)
 
-creator_main = f"""<main id="main" class="main" tabindex="-1" aria-busy="true"><div class="main__inner">
-<div class="creator-head" id="creator-home">
-<p class="page-kicker">Workspace</p>
-<h1 class="page-title">Creator home</h1>
-<p class="page-lede">Projects, assets and publishing.</p>
+
+def design_rows(count: int) -> str:
+    row = (
+        '<div class="design-row"><span class="design-row__icon"></span>'
+        '<div class="design-row__copy"><span class="sk-line sk-line--title"></span>'
+        '<span class="sk-line sk-line--meta"></span></div></div>'
+    )
+    return '<div class="design-rows" aria-hidden="true">' + row * count + "</div>"
+
+
+bars = "".join('<span class="design-chart__bar"></span>' for _ in range(7))
+design_main = f"""<main id="main" class="main" tabindex="-1" aria-busy="true"><div class="main__inner">
+<div class="design-head" id="design-home">
+<h1 class="page-title">Design</h1>
 <div class="page-actions"><button class="button button--primary" type="button" disabled>New project</button></div>
 </div>
-<div class="creator-grid">
+<div class="design-grid">
 <div>
-<section class="creator-hero">
-<div class="creator-panel creator-hero__copy">
+<section class="design-hero">
+<div class="design-panel design-hero__copy">
 <h2>Start with a project</h2>
 <p>A project holds a build, its assets and its publishing history. Create one when the editor is connected.</p>
-<div class="creator-actions"><button class="button" type="button" disabled>Open editor</button></div>
+<div class="design-actions"><button class="button" type="button" disabled>Open editor</button></div>
 </div>
-<div class="creator-panel">
+<div class="design-panel">
 <h2>Before you publish</h2>
-<ul class="creator-checklist">
-<li class="creator-check">Create the project</li>
-<li class="creator-check">Test the build in a session</li>
-<li class="creator-check">Publish to the catalogue</li>
+<ul class="design-checklist">
+<li class="design-check">Create the project</li>
+<li class="design-check">Test the build in a session</li>
+<li class="design-check">Publish to the catalogue</li>
 </ul>
 </div>
 </section>
-<section class="creator-section" id="creator-projects">
-<div class="creator-section__head"><h2>Projects</h2></div>
+<section class="design-section" id="design-projects">
+<div class="design-section__head"><h2>Projects</h2></div>
 {skeleton_cards(3)}
 </section>
-<section class="creator-section" id="creator-assets">
-<div class="creator-section__head"><h2>Assets</h2></div>
-{creator_rows(3)}
+<section class="design-section" id="design-assets">
+<div class="design-section__head"><h2>Assets</h2></div>
+{design_rows(3)}
 </section>
-<section class="creator-section" id="creator-publish">
-<div class="creator-section__head"><h2>Publishing</h2></div>
-{creator_rows(1)}
+<section class="design-section" id="design-publish">
+<div class="design-section__head"><h2>Publishing</h2></div>
+{design_rows(1)}
 </section>
-<section class="creator-section" id="creator-insights">
-<div class="creator-section__head"><h2>Insights</h2></div>
-<div class="creator-chart" aria-hidden="true"><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span><span class="creator-chart__bar"></span></div>
+<section class="design-section" id="design-insights">
+<div class="design-section__head"><h2>Insights</h2></div>
+<div class="design-chart" aria-hidden="true">{bars}</div>
 </section>
-<section class="creator-section" id="creator-team">
-<div class="creator-section__head"><h2>Team</h2></div>
-{creator_rows(3)}
+<section class="design-section" id="design-team">
+<div class="design-section__head"><h2>Team</h2></div>
+{design_rows(3)}
 </section>
-<section class="creator-section" id="creator-settings">
-<div class="creator-section__head"><h2>Workspace settings</h2></div>
-{creator_rows(1)}
+<section class="design-section" id="design-settings">
+<div class="design-section__head"><h2>Settings</h2></div>
+{design_rows(1)}
 </section>
 </div>
-<aside class="creator-updates">
+<aside class="design-updates">
 <h2>Updates</h2>
-<div class="creator-updates__list" aria-hidden="true"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div>
+<div class="design-updates__list" aria-hidden="true"><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span><span class="sk-line sk-line--title"></span><span class="sk-line sk-line--meta"></span></div>
 <h2>Learn</h2>
-<div class="creator-learn">
-<a class="creator-learn__link" href="/help">How it works</a>
-<a class="creator-learn__link" href="/about">About Decay</a>
+<div class="design-learn">
+<a class="design-learn__link" href="/help">How it works</a>
+<a class="design-learn__link" href="/about">About Decay</a>
 </div>
 </aside>
 </div>
 </div></main>"""
 
-CREATOR_DOC = f"""<!doctype html>
-<html lang="en" dir="ltr">
-{creator_head}
-<body>
-<a class="skip-link" href="#main">Skip to content</a>
-{creator_topbar}
-<div class="workspace">
-{creator_rail}
-{creator_main}
-</div>
-</body>
-</html>
-"""
+design_doc = (
+    '<!doctype html><html lang="en" dir="ltr">'
+    + design_head
+    + '<body><a class="skip-link" href="#main">Skip to content</a>'
+    + design_topbar
+    + '<div class="workspace">'
+    + design_rail
+    + design_main
+    + "</div></body></html>"
+)
+write("design/index.html", design_doc)
 
-check_copy(CREATOR_DOC)
-assert CREATOR_DOC.count("<main") == 1
-assert CREATOR_DOC.count("<h1") == 1
-write("design/index.html", CREATOR_DOC)
-print("all pages built from the Home shell")
+
+# ---------- Chrome for the pages still rendered by Rust ----------
+
+for page_path in sorted(EDGE.rglob("*.html")):
+    relative = str(page_path.relative_to(EDGE)).replace("\\", "/")
+    if relative in WRITTEN:
+        continue
+    source = page_path.read_text(encoding="utf-8")
+    refreshed = refresh_chrome(source)
+    if refreshed != source:
+        assert_clean(refreshed, relative)
+        page_path.write_text(refreshed, encoding="utf-8", newline="")
+        print(f"refreshed {relative}")
+
+print("all pages built from one chrome definition")

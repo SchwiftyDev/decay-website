@@ -12,6 +12,7 @@ set -a
 set +a
 
 "${PYTHON:-python}" scripts/cloudflare_guard.py --local --cloudflare
+"${PYTHON:-python}" scripts/check_pages.py
 
 exec npx wrangler pages deploy deploy/cloudflare/edge \
   --project-name decay-website \
