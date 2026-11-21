@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
 
 use crate::error::{Error, Result};
+use crate::telemetry::redact::scrub;
 
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024;
 const AUDIT_LOCK: i64 = 0x0000_DECA_0A0D_1717;
@@ -38,11 +39,13 @@ impl AuditInput {
         actor: impl Into<String>,
         action: impl Into<String>,
         subject: impl Into<String>,
-        payload: Value,
+        mut payload: Value,
     ) -> Result<Self> {
         let actor = actor.into();
         let action = action.into();
         let subject = subject.into();
+        // A token passed by mistake is scrubbed before it is hashed or stored.
+        scrub(&mut payload);
         if actor.is_empty() || actor.chars().count() > 64 {
             return Err(Error::Parse("invalid audit actor".to_owned()));
         }
@@ -268,6 +271,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::telemetry::redact::REDACTED;
 
     async fn chain() -> Vec<AuditEntry> {
         let audit = MemoryAudit::new();
@@ -310,6 +314,26 @@ mod tests {
         assert_eq!(entries[0].prev_hash, [0_u8; 32]);
         assert_eq!(entries[1].prev_hash, entries[0].entry_hash);
         assert_eq!(entries[2].prev_hash, entries[1].entry_hash);
+    }
+
+    #[test]
+    fn f16_a_planted_token_is_scrubbed_before_the_chain_stores_it() {
+        let input = AuditInput::new(
+            "staff_01JABCDEF",
+            "moderation.decide",
+            "content:1",
+            json!({
+                "token": "planted-secret",
+                "nested": {"authorization": "planted-secret"},
+                "outcome": "ok",
+            }),
+        )
+        .expect("input");
+        let stored = serde_json::to_string(&input.payload).expect("json");
+        assert!(!stored.contains("planted-secret"), "{stored}");
+        assert_eq!(input.payload["token"], REDACTED);
+        assert_eq!(input.payload["nested"]["authorization"], REDACTED);
+        assert_eq!(input.payload["outcome"], "ok");
     }
 
     #[test]

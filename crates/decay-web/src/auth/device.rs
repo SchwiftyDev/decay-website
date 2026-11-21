@@ -204,8 +204,14 @@ impl UserCode {
 
 /// A refresh chain's token: `"<chain uuid>.<hex mac>"`. The secret never leaves the server; the token is a MAC over
 /// the chain id and its counter (D11).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct ChainToken(String);
+
+impl fmt::Debug for ChainToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ChainToken(<redacted>)")
+    }
+}
 
 impl ChainToken {
     /// The chain id half.
@@ -1012,6 +1018,36 @@ mod tests {
         assert_eq!(flow.revoke_all(&account(), 1_100).await.expect("revoke"), 1);
         assert_eq!(flow.revoke_all(&account(), 1_200).await.expect("revoke"), 0);
         assert_eq!(flow.chain_account(chain).await, None);
+    }
+
+    #[tokio::test]
+    async fn f10_a_revoked_device_fails_the_next_call() {
+        let flow = flow();
+        let started = flow.start(request(), 1_000).await.expect("start");
+        flow.approve(&started.user_code, &account(), 1_001)
+            .await
+            .expect("approve");
+        let Poll::Approved { refresh, chain, .. } =
+            flow.poll(&started.device_code, 1_006).await.expect("poll")
+        else {
+            panic!("expected approval");
+        };
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_010).await,
+            Some(account())
+        );
+        assert!(flow.revoke_chain(chain, 1_010).await.expect("revoke"));
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_011).await,
+            None,
+            "a revoked device fails the very next call"
+        );
+        assert_eq!(flow.chain_account(chain).await, None);
+        assert!(
+            flow.chains_for(&account()).await.expect("chains")[0]
+                .1
+                .revoked
+        );
     }
 
     #[tokio::test]
