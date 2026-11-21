@@ -7,15 +7,15 @@
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
-  const containers = document.querySelectorAll("[data-drag], [data-carousel]");
+  const containers = document.querySelectorAll("[data-drag]");
 
   containers.forEach((root) => {
-    const rail = root.querySelector("[data-drag-rail], [data-carousel-rail]");
+    const rail = root.querySelector("[data-drag-rail]");
     if (!(rail instanceof HTMLElement)) return;
 
     const vertical = (root.getAttribute("data-drag") || "x") === "y";
-    const previous = root.querySelector("[data-drag-previous], [data-carousel-previous]");
-    const next = root.querySelector("[data-drag-next], [data-carousel-next]");
+    const previous = root.querySelector("[data-drag-previous]");
+    const next = root.querySelector("[data-drag-next]");
     const position = () => (vertical ? rail.scrollTop : rail.scrollLeft);
     const place = (value) => {
       if (vertical) rail.scrollTop = value;

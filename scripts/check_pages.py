@@ -14,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EDGE = ROOT / "deploy" / "cloudflare" / "edge"
 RETIRED = ("experience", "creator", "connection")
+# Legal documents define their own terms; the UI vocabulary ban does not apply.
+LEGAL_PAGES = {"terms/index.html", "privacy/index.html", "cookies/index.html"}
 RAIL = re.compile(r'<aside class="rail".*?</aside>', re.S)
 H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
 
@@ -48,10 +50,11 @@ def main() -> int:
         if 'class="page-kicker"' in markup or 'class="page-lede"' in markup:
             fail(f"{relative}: a kicker or lede survived")
 
-        visible = text_of(markup).lower()
-        for word in RETIRED:
-            if word in visible:
-                fail(f"{relative}: retired word {word!r} is still visible")
+        if relative not in LEGAL_PAGES:
+            visible = text_of(markup).lower()
+            for word in RETIRED:
+                if word in visible:
+                    fail(f"{relative}: retired word {word!r} is still visible")
 
         if 'href="/store">Buy Debucks' in markup:
             fail(f"{relative}: Buy Debucks still points at the store")

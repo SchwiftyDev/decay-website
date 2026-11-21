@@ -10,6 +10,7 @@ script owns the static edge tree: copying a fresh Rust render into the template
 folder and rebuilding is the whole update path.
 """
 
+import html
 import re
 from pathlib import Path
 
@@ -146,7 +147,7 @@ REPLACEMENTS = (
 def apply_common(doc: str) -> str:
     for old, new in REPLACEMENTS:
         doc = doc.replace(old, new)
-    return CAROUSEL_SCRIPT.sub('<script src="/drag.js" defer=""></script>', doc)
+    return doc
 
 
 def refresh_chrome(doc: str) -> str:
@@ -157,7 +158,7 @@ def refresh_chrome(doc: str) -> str:
     doc = apply_common(doc)
     if "/focused.css" not in doc:
         doc = doc.replace("</head>", '<link rel="stylesheet" href="/focused.css">\n</head>')
-    if "/drag.js" not in doc:
+    if "data-drag=" in doc and "/drag.js" not in doc:
         doc = doc.replace("</head>", '<script src="/drag.js" defer=""></script>\n</head>')
     return doc
 
@@ -171,8 +172,9 @@ def assert_clean(doc: str, label: str) -> None:
         assert word not in text, f"{label}: retired word {word!r}"
 
 
-def write(path: str, content: str) -> None:
-    assert_clean(content, path)
+def write(path: str, content: str, strict: bool = True) -> None:
+    if strict:
+        assert_clean(content, path)
     assert content.count("<h1") == 1, f"{path}: expected one h1"
     assert content.count("<main") == 1, f"{path}: expected one main"
     target = EDGE / path
@@ -226,10 +228,10 @@ home, count = re.subn(r'<aside class="rail".*?</aside>', lambda _: render_rail("
 assert count == 1, "home rail"
 home, count = re.subn(r'<h1 class="home-title">Home</h1>', '<h1 class="visually-hidden">Home</h1>', home)
 assert count == 1, "home title"
-home, count = re.subn(r'<section class="friends".*?</section>\s*', "", home, flags=re.S)
-assert count == 1, "home friends section"
 home = apply_common(home)
 home = home.replace("</head>", '<link rel="stylesheet" href="/focused.css">\n</head>')
+if "/drag.js" not in home:
+    home = home.replace("</head>", '<script src="/drag.js" defer=""></script>\n</head>')
 HOME_DOC = home
 write("home/index.html", HOME_DOC)
 
@@ -460,51 +462,114 @@ help_body += """<div class="help-grid">
 write("help/index.html", page("Help", help_body))
 
 
-def legal(title: str, sections) -> str:
-    body = page_head(title)
-    body += '<article class="legal-copy">'
-    for heading, copy in sections:
-        body += f"<h2>{heading}</h2><p>{copy}</p>"
-    body += "</article>"
-    return page(title, body)
+LEGAL_PARTS = {
+    "THE SERVICE",
+    "USING DECAY",
+    "OUR RELATIONSHIP",
+    "OTHER RIGHTS AND OBLIGATIONS",
+    "THE BASICS",
+    "THE DATA",
+    "WHERE DATA GOES",
+    "YOUR RIGHTS",
+    "HOUSEKEEPING",
+}
 
 
-write(
-    "privacy/index.html",
-    legal(
-        "Privacy",
-        (
-            ("Storage", "These pages are static: no cookies, no third-party scripts, no session."),
-            ("Delivery", "Cloudflare Pages serves the files and keeps standard request logs for security."),
-            ("Search", "A search sends its query to the page. No index stores it."),
-            ("Contact", "No contact channel is published while the product is private."),
-        ),
-    ),
-)
+def legal_inline(text: str) -> str:
+    escaped = html.escape(text)
+    return escaped.replace("[OPENS LATER]", '<span class="legal-tag">Opens later</span>')
 
-write(
-    "terms/index.html",
-    legal(
-        "Terms",
-        (
-            ("Changes", "Decay is in development and may change or go offline without notice."),
-            ("No money", "Nothing here is sold, owed or guaranteed."),
-            ("Availability", "Games run elsewhere. This site promises no uptime."),
-            ("Content", "Do not submit personal data or content you lack the rights to use."),
-        ),
-    ),
-)
 
-write(
-    "cookies/index.html",
-    legal(
-        "Cookies",
-        (
-            ("No banner", "No analytics, ads or preference storage. Nothing to consent to."),
-            ("Logs", "The CDN keeps request metadata for security. That is not a cookie."),
-        ),
-    ),
-)
+def legal_page(slug: str, heading: str) -> str:
+    source = (ROOT / "content" / "legal" / f"{slug}.txt").read_text(encoding="utf-8")
+    lines = source.splitlines()
+
+    meta = []
+    index = 1
+    while index < len(lines):
+        line = lines[index].strip()
+        if line.startswith(("Version ", "Effective date:", "Last updated:")):
+            meta.append(line)
+            index += 1
+            continue
+        if not line:
+            index += 1
+            if meta:
+                break
+            continue
+        break
+
+    body: list[str] = []
+    toc: list[tuple[str, str]] = []
+    in_list = False
+    skip_toc = False
+
+    def close_list() -> None:
+        nonlocal in_list
+        if in_list:
+            body.append("</ul>")
+            in_list = False
+
+    for raw in lines[index:]:
+        line = raw.strip()
+        if not line:
+            continue
+        if line == "TABLE OF CONTENTS":
+            skip_toc = True
+            continue
+        if skip_toc:
+            if line in LEGAL_PARTS:
+                skip_toc = False
+            else:
+                continue
+        if line in LEGAL_PARTS:
+            close_list()
+            body.append(f'<h2 class="legal-part">{legal_inline(line.title())}</h2>')
+            continue
+        numbered = re.match(r"^(\d+)\.\s+(.*)$", line)
+        if numbered:
+            close_list()
+            anchor = f"section-{numbered.group(1)}"
+            tag = ' <span class="legal-tag">Opens later</span>' if "[OPENS LATER]" in numbered.group(2) else ""
+            label = numbered.group(2).replace("[OPENS LATER]", "").strip()
+            body.append(f'<h2 id="{anchor}">{html.escape(label)}{tag}</h2>')
+            toc.append((anchor, label))
+            continue
+        if re.match(r"^[a-z]\.\s", line):
+            close_list()
+            body.append(f"<h3>{legal_inline(line)}</h3>")
+            continue
+        if line.startswith("- "):
+            if not in_list:
+                body.append('<ul class="legal-list">')
+                in_list = True
+            body.append(f"<li>{legal_inline(line[2:])}</li>")
+            continue
+        close_list()
+        if line.startswith("[DRAFTING NOTE"):
+            body.append(f'<p class="legal-note">{legal_inline(line)}</p>')
+            continue
+        block = ' class="legal-caps"' if line.isupper() else ""
+        body.append(f"<p{block}>{legal_inline(line)}</p>")
+
+    close_list()
+    meta_html = "".join(f"<span>{html.escape(item)}</span>" for item in meta)
+    toc_html = ""
+    if toc:
+        items = "".join(f'<li><a href="#{anchor}">{html.escape(label)}</a></li>' for anchor, label in toc)
+        toc_html = f'<nav class="legal-toc" aria-label="Sections"><ol>{items}</ol></nav>'
+    content = page_head(heading) + (
+        '<article class="legal-copy legal-doc">'
+        f'<p class="legal-meta">{meta_html}</p>{toc_html}'
+        + "".join(body)
+        + "</article>"
+    )
+    return page(heading, content)
+
+
+write("terms/index.html", legal_page("terms", "Terms"), strict=False)
+write("privacy/index.html", legal_page("privacy", "Privacy"), strict=False)
+write("cookies/index.html", legal_page("cookies", "Cookies"), strict=False)
 
 
 # ---------- Game detail ----------

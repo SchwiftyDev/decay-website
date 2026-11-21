@@ -1,0 +1,61 @@
+DECAY COOKIE POLICY
+
+Version 0.1 (draft)
+Effective date: [effective date]
+Last updated: [date]
+
+This policy lists the cookies and browser storage the Decay website uses, what each one is for, and how long it lasts. It is the separate Cookie Policy referred to in the Privacy Policy.
+
+Today the site sets nothing.
+
+1. What a Cookie Is
+
+A cookie is a small file a site asks your browser to keep. Your browser sends it back on later requests to the same site. Related technologies do the same job: local storage, session storage, and the cache API. This policy covers all of them.
+
+2. What the Preview Site Uses
+
+Nothing. The preview website:
+
+- sets no cookies, first-party or third-party;
+
+- writes nothing to local storage, session storage, or the cache API;
+
+- loads no analytics, advertising, tag manager, chat widget, embed, tracking pixel, third-party script or third-party font;
+
+- sends no referrer information when you follow a link out.
+
+The CDN that serves the site keeps standard request logs for delivery and security. Request logs are not cookies, and they do not store anything in your browser. The Privacy Policy says what those logs contain.
+
+3. When Accounts Open [OPENS LATER]
+
+Signing in needs a way to remember that you signed in, and a way to stop forged requests. When that opens, we expect two cookies, both strictly necessary:
+
+Cookie: session
+Purpose: keeps you signed in for the length of a browser session.
+Lifetime: [session length to be decided].
+Type: first-party, HTTP-only, Secure, SameSite.
+Set by: Decay.
+
+Cookie: csrf
+Purpose: carries a token that a form must echo back, so another site cannot submit requests as you.
+Lifetime: [session length to be decided].
+Type: first-party, Secure, SameSite.
+Set by: Decay.
+
+Strictly necessary cookies do not require consent in many jurisdictions, which is why the site will not show a consent banner for these two. Nothing else is planned. No analytics cookie, no advertising cookie, no preference-tracking cookie, and no third-party cookie.
+
+If that ever changes, this policy and the Privacy Policy will be updated first, and consent will be asked for where the law requires it.
+
+4. What You Can Do
+
+You can delete or block cookies in your browser settings. If you block the session cookie you will not be able to sign in. Every other page on the site works without cookies.
+
+5. Changes
+
+The version and date are at the top. A material change gets at least [notice period] of notice by a notice on the site, or, once Accounts exist, by email to the address on your Account.
+
+6. Contact
+
+Privacy contact: [privacy contact email]
+Controller: [legal entity]
+Address: [postal address]
