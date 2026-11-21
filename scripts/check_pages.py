@@ -69,6 +69,24 @@ def main() -> int:
         if 'class="page-kicker"' in markup or 'class="page-lede"' in markup:
             fail(f"{relative}: a kicker or lede survived")
 
+        if 'aria-busy="true"' in markup:
+            fail(f"{relative}: static content is permanently marked busy")
+        for match in re.finditer(r"<input\b[^>]*>", markup):
+            tag = match.group(0)
+            if 'type="hidden"' in tag:
+                continue
+            if "aria-label=" in tag or "aria-labelledby=" in tag:
+                continue
+            found = re.search(r'\bid="([^"]+)"', tag)
+            input_id = found.group(1) if found else None
+            if input_id and f'for="{input_id}"' in markup:
+                continue
+            opened = markup.rfind("<label", 0, match.start())
+            closed = markup.rfind("</label>", 0, match.start())
+            if opened > closed:
+                continue
+            fail(f"{relative}: input {input_id or '?'} has no accessible name")
+
         ids = re.findall(r'\bid="([^"]+)"', markup)
         repeated = [name for name, count in Counter(ids).items() if count > 1]
         if repeated:
@@ -147,6 +165,10 @@ def main() -> int:
                 fail(f"{page}: expected one tab-and-search group")
             if markup.count('<div class="exchange-filter">') != 8:
                 fail(f"{page}: expected eight filters")
+            buttons = re.findall(r'<button class="exchange-filter__summary"[^>]*>', markup)
+            names = [re.search(r'aria-label="([^"]+)"', button) for button in buttons]
+            if len(buttons) != 8 or any(not name for name in names) or len({name.group(1) for name in names}) != 8:
+                fail(f"{page}: filters need eight distinct accessible names")
             if not current:
                 fail(f"{page}: no tab is current")
             if not tab:

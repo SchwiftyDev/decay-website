@@ -1748,6 +1748,7 @@ fn profile_field_prompt(locale: Locale, i18n: &I18n, field: &str, value: &str) -
             input
                 class="profile__prompt-input"
                 id=(&input_id)
+                aria-labelledby=(&title_id)
                 type="text"
                 value=(value)
                 autocomplete="off"

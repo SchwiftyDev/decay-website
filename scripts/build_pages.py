@@ -204,8 +204,29 @@ def sync_scripts(doc: str) -> str:
     return doc
 
 
+PROFILE_PROMPTS = (
+    ("profile-display-name-input", "profile-display-name-prompt-title"),
+    ("profile-username-input", "profile-username-prompt-title"),
+)
+
+
+def harden_accessibility(doc: str) -> str:
+    """Correct names and states that the static snapshots cannot carry."""
+    # These pages are a finished static shell, not a region still updating;
+    # a permanent aria-busy only makes assistive tech wait forever.
+    doc = doc.replace(' aria-busy="true"', "")
+    for input_id, title_id in PROFILE_PROMPTS:
+        doc = re.sub(
+            rf'(id="{input_id}")(?![^>]*aria-labelledby)',
+            rf'\1 aria-labelledby="{title_id}"',
+            doc,
+        )
+    return doc
+
+
 def write(path: str, content: str, strict: bool = True) -> None:
     content = sync_scripts(content)
+    content = harden_accessibility(content)
     if strict:
         assert_clean(content, path)
     assert content.count("<h1") == 1, f"{path}: expected one h1"
@@ -774,6 +795,24 @@ def market_page(template, *, heading, title, categories, active, href_base, acti
     )
     assert count == 1, "exchange search group"
 
+    # Eight visually identical "Filter" buttons need distinct names; the
+    # generated suffix is the only thing that tells them apart to a screen
+    # reader. The matching menu carries the same name.
+    for index in range(8):
+        label = f"Filter {index + 1} of 8"
+        doc, count = re.subn(
+            rf'(<button class="exchange-filter__summary" type="button" popovertarget="exchange-filter-menu-{index}" aria-controls="exchange-filter-menu-{index}")>',
+            lambda match, label=label: match.group(1) + f' aria-label="{label}">',
+            doc,
+        )
+        assert count == 1, f"filter button {index}"
+        doc, count = re.subn(
+            rf'(<div class="exchange-filter__menu" id="exchange-filter-menu-{index}"[^>]*aria-label=")Filter(")',
+            lambda match, label=label: match.group(1) + label + match.group(2),
+            doc,
+        )
+        assert count == 1, f"filter menu {index}"
+
     doc = doc.replace(
         '<section class="exchange__main" aria-labelledby="exchange-title">',
         '<section class="exchange__main" aria-labelledby="exchange-title" data-drag="x">',
@@ -1015,7 +1054,7 @@ for page_path in sorted(EDGE.rglob("*.html")):
     if relative in WRITTEN:
         continue
     source = page_path.read_text(encoding="utf-8")
-    refreshed = sync_scripts(refresh_chrome(source))
+    refreshed = harden_accessibility(sync_scripts(refresh_chrome(source)))
     if refreshed != source:
         assert_clean(refreshed, relative)
         page_path.write_text(refreshed, encoding="utf-8", newline="")

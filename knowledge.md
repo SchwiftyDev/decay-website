@@ -340,7 +340,10 @@ popovers (`popovertarget` + `popover=""`) opened by `.exchange-filter__summary` 
 `<select>` or `<details>` elements, so no platform dropdown chrome appears and outside-click and
 Escape dismiss them. Each menu sets `position-anchor: auto`; without that opt-in the invoker is not
 used as the implicit anchor, `anchor()` is invalid, and the fixed menu renders at the viewport
-origin instead of under its button. Each ends with exactly one non-interactive "No filters yet" placeholder.
+origin instead of under its button. Each button and menu is named `Filter N of 8`; the visible
+label stays "Filter", but eight identical controls need distinct names for assistive tech. The
+search input stretches to fill its pill, so the whole 40px field focuses it. Static shells are not
+marked `aria-busy`: nothing resolves a permanent busy state, so the build strips it. Each ends with exactly one non-interactive "No filters yet" placeholder.
 The item grid mirrors `/character`: six columns of 1:1 glinting art with the same centered 14px muted
 "Item name" placeholder label underneath, `grid-auto-rows: max-content`, and a 16–24px gap; it drops to five,
 four, and three columns as the viewport narrows.

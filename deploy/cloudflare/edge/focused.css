@@ -1204,3 +1204,18 @@ exchange__item-label.sk-line,
     aspect-ratio: 1;
   }
 }
+
+/* The input fills its 40px search pill, so the whole rounded field focuses it
+   instead of only the 25px text line. It is transparent, so nothing moves. */
+.search__input {
+  align-self: stretch;
+}
+
+/* Keep the 22px red badge at the slot's top-right, but grow the button to
+   32px inward and clip the red to the original content box. */
+.character__slot-remove {
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0 0 0.625rem 0.625rem;
+  background-clip: content-box;
+}
