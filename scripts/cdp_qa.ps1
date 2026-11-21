@@ -86,6 +86,16 @@ $desktop = @'
   const vs = getComputedStyle(favHeading);
   const avatarBox = document.querySelector('[data-drag-rail] .friend__avatar').getBoundingClientRect();
   const columnBox = friends.getBoundingClientRect();
+  const prevBox = prev.getBoundingClientRect();
+  const nextBox = next.getBoundingClientRect();
+  const stack = {
+    prevX: Math.round(prevBox.x),
+    nextX: Math.round(nextBox.x),
+    prevTop: Math.round(prevBox.top),
+    prevBottom: Math.round(prevBox.bottom),
+    nextTop: Math.round(nextBox.top),
+    right: Math.round(Math.max(prevBox.right, nextBox.right))
+  };
   return JSON.stringify({
     restBg: fs.backgroundColor,
     centers: {
@@ -95,8 +105,8 @@ $desktop = @'
     },
     overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     arrows: controls.querySelectorAll('button').length,
-    controlsCenter: Math.round(controls.getBoundingClientRect().x + controls.getBoundingClientRect().width / 2),
-    controlsTop: Math.round(controls.getBoundingClientRect().top),
+    stack: stack,
+    avatarLeft: Math.round(avatarBox.x),
     headingBottom: Math.round(document.querySelector('#friends-heading').getBoundingClientRect().bottom),
     previousDisabled: prev.disabled,
     arrowWidth: Math.round(next.getBoundingClientRect().width),
@@ -121,7 +131,7 @@ Shot 'desktop-top.png'
 
 Check 'desktop has no horizontal overflow' ($d.overflowX -eq 0) "$($d.overflowX)px"
 Check 'two step arrows render' ($d.arrows -eq 2 -and $d.arrowWidth -ge 20) "$($d.arrows) / $($d.arrowWidth)px"
-Check 'arrows sit centred under the heading' (([Math]::Abs($d.controlsCenter - $d.centers.column) -le 2) -and ($d.controlsTop -ge $d.headingBottom)) "$($d.controlsCenter)/$($d.controlsTop)"
+Check 'arrows stack left of the avatars, under the heading' (([Math]::Abs($d.stack.prevX - $d.stack.nextX) -le 1) -and ($d.stack.nextTop -ge $d.stack.prevBottom) -and ($d.stack.prevTop -ge $d.headingBottom) -and ($d.stack.right -le ($d.avatarLeft - 4))) (($d.stack | ConvertTo-Json -Compress) + ' avatar ' + $d.avatarLeft)
 Check 'up arrow starts disabled' ($d.previousDisabled -eq $true)
 Check 'column ends with a visible gutter' ($d.gap -ge 24) "$($d.gap)px"
 Check 'last row is clipped at the end' ($d.partialRows -ge 1) "$($d.partialRows) rows"
@@ -165,14 +175,32 @@ $rowHover = Evaluate @'
 '@
 Check 'rows stay hover-free' (($rowHover.bg -eq 'rgba(0, 0, 0, 0)') -and ($rowHover.shadow -eq 'none')) "$($rowHover.bg)"
 
+$arrowPoint = Evaluate @'
+(() => {
+  const r = document.querySelector(".friends__controls [data-drag-next]").getBoundingClientRect();
+  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), hit: !!(hit && hit.closest("[data-drag-next]")) });
+})()
+'@
+Check 'down arrow is the topmost hit target' ($arrowPoint.hit -eq $true)
 $beforeDown = (Evaluate '(() => { const l = document.querySelector("[data-drag-rail]"); return JSON.stringify({ t: Math.round(l.scrollTop) }); })()').t
-$null = Evaluate '(() => { document.querySelector(".friends__controls [data-drag-next]").click(); return JSON.stringify({ ok: true }); })()'
+MoveMouse $arrowPoint.x $arrowPoint.y
+Press $arrowPoint.x $arrowPoint.y
+Release $arrowPoint.x $arrowPoint.y
 Start-Sleep -Milliseconds 450
 $afterDown = (Evaluate '(() => { const l = document.querySelector("[data-drag-rail]"); return JSON.stringify({ t: Math.round(l.scrollTop) }); })()').t
 Check 'down arrow steps forward' ($afterDown -gt $beforeDown) "$beforeDown -> $afterDown"
 Check 'one click moves one row' (($afterDown - $beforeDown) -ge 80 -and ($afterDown - $beforeDown) -le 120) "$($afterDown - $beforeDown)px"
 
-$null = Evaluate '(() => { document.querySelector(".friends__controls [data-drag-previous]").click(); return JSON.stringify({ ok: true }); })()'
+$prevPoint = Evaluate @'
+(() => {
+  const r = document.querySelector(".friends__controls [data-drag-previous]").getBoundingClientRect();
+  return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) });
+})()
+'@
+MoveMouse $prevPoint.x $prevPoint.y
+Press $prevPoint.x $prevPoint.y
+Release $prevPoint.x $prevPoint.y
 Start-Sleep -Milliseconds 450
 $afterUp = (Evaluate '(() => { const l = document.querySelector("[data-drag-rail]"); return JSON.stringify({ t: Math.round(l.scrollTop) }); })()').t
 Check 'up arrow steps back' ($afterUp -lt $afterDown) "$afterDown -> $afterUp"

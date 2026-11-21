@@ -969,6 +969,7 @@ exchange__item-label.sk-line,
 }
 
 .home-sections > .friends .section-header {
+  position: relative;
   flex: 0 0 auto;
   flex-direction: column;
   justify-content: center;
@@ -982,14 +983,20 @@ exchange__item-label.sk-line,
   margin-inline-start: 0;
 }
 
-/* The same step controls the horizontal rails use, centred under the
-   heading. The carousel's left/right glyphs are rotated so the column's
-   pair points up and down without a second set of icons. */
+/* The same step controls the horizontal rails use, stacked in the gutter
+   left of the list and hung just under the heading, so the rows keep their
+   place and the pair reads as one control. The carousel's left/right
+   glyphs are rotated so the column's pair points up and down without a
+   second set of icons. */
 .home-sections > .friends .friends__controls {
-  position: static;
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-start: 0;
+  z-index: 2;
   display: flex;
-  align-self: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .home-sections > .friends .friends__controls .carousel__arrow-icon {
@@ -1099,8 +1106,13 @@ exchange__item-label.sk-line,
     overflow: visible;
   }
 
+  /* Back into the header's flow: heading at the start, pair at the end. */
   .home-sections > .friends .friends__controls {
+    position: static;
+    inset: auto;
+    z-index: auto;
     display: flex;
+    flex-direction: row;
     align-self: center;
   }
 

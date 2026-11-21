@@ -269,9 +269,9 @@ FRIENDS_RAIL, friends_root = re.subn(
     FRIENDS_RAIL,
 )
 assert friends_root == 1, "friends section anchor missing"
-# The step arrows live in the section header, the way the carousels put
-# theirs beside the heading, so the mobile row and the desktop column share
-# one header layout instead of a free-floating control block.
+# The step arrows live in the section header so the mobile row shares the
+# carousels' heading-left, arrows-right header. On the desktop column CSS
+# pins the pair into the gutter left of the list, under the heading.
 assert FRIENDS_RAIL.count("</h2></div>") == 1, "friends header anchor missing"
 FRIENDS_RAIL = FRIENDS_RAIL.replace(
     "</h2></div>", "</h2>" + FRIENDS_CONTROLS + "</div>"
