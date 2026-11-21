@@ -56,6 +56,8 @@ pub enum PublicSurface {
     Login,
     /// One launch handoff: a code and a deep link (P4).
     Play,
+    /// Redeem a launch code with a launcher device chain (A4).
+    PlayExchange,
     /// Start an editor device authorization (A2).
     DeviceStart,
     /// Collect an approved editor device authorization (A2).
@@ -76,7 +78,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -100,6 +102,7 @@ impl PublicSurface {
         Self::Signup,
         Self::Login,
         Self::Play,
+        Self::PlayExchange,
         Self::DeviceStart,
         Self::DeviceToken,
         Self::DeviceApprove,
@@ -137,6 +140,7 @@ impl PublicSurface {
             Self::Signup => "/signup",
             Self::Login => "/login",
             Self::Play => "/v1/play",
+            Self::PlayExchange => "/v1/play/exchange",
             Self::DeviceStart => "/v1/editor/device",
             Self::DeviceToken => "/v1/editor/device/token",
             Self::DeviceApprove => "/auth/device",
@@ -184,7 +188,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 31);
+        assert_eq!(PublicSurface::ALL.len(), 32);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

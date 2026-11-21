@@ -25,7 +25,9 @@ use decay_web::data::accounts::{
     AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
 };
 use decay_web::data::storage::Storage;
-use decay_web::ids::Pseudonym;
+use decay_web::ids::{ExperienceId, Pseudonym};
+use decay_web::play::{self, Consume, LaunchCodeStore, Origin};
+use decay_web::play_pg::PgLaunchCodeStore;
 
 async fn database() -> Option<PgPool> {
     let dsn = std::env::var("TEST_POSTGRES_URL")
@@ -199,6 +201,11 @@ async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chai
     };
     assert_eq!(account, pseudonym);
     assert_eq!(
+        flow.account_for_token(refresh.expose(), now + 7).await,
+        Some(pseudonym.clone()),
+        "the launcher's chain names its account without rotating"
+    );
+    assert_eq!(
         flow.poll(&started.device_code, now + 12)
             .await
             .expect("poll"),
@@ -241,6 +248,86 @@ async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chai
     // Clean up this run's spent code so repeated runs do not accumulate rows.
     sqlx::query("DELETE FROM device_code WHERE user_code = $1")
         .bind(started.user_code.as_str())
+        .execute(&pool)
+        .await
+        .expect("cleanup");
+}
+
+#[tokio::test]
+async fn launch_codes_are_account_bound_durable_and_single_use() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (_, alice) = account(&accounts, 1_000).await;
+    let (_, bob) = account(&accounts, 1_000).await;
+    let store: Arc<dyn LaunchCodeStore> = Arc::new(PgLaunchCodeStore::new(pool.clone()));
+    let origin = Origin::parse("https://d8.ie").expect("origin");
+    let experience = ExperienceId::new(Uuid::new_v4());
+    let now = 1_700_000_000;
+
+    let ticket = play::mint(store.as_ref(), experience, alice.clone(), &origin, now)
+        .await
+        .expect("mint");
+    assert_eq!(
+        store
+            .consume(&ticket.code, &origin, &bob, now + 1)
+            .await
+            .expect("consume"),
+        Consume::Mismatch,
+        "another account is refused without burning the code"
+    );
+    let Consume::Consumed(intent) = store
+        .consume(&ticket.code, &origin, &alice, now + 2)
+        .await
+        .expect("consume")
+    else {
+        panic!("the rightful account consumes it");
+    };
+    assert_eq!(intent.account, alice);
+    assert_eq!(intent.experience, experience);
+    assert_eq!(
+        store
+            .consume(&ticket.code, &origin, &alice, now + 3)
+            .await
+            .expect("consume"),
+        Consume::Unknown,
+        "a replay is unknown, not a second launch"
+    );
+
+    let stored: Option<Uuid> =
+        sqlx::query_scalar("SELECT consumed_jti FROM launch_code WHERE code_hash = $1")
+            .bind(ticket.code.hash().as_slice())
+            .fetch_one(&pool)
+            .await
+            .expect("row");
+    assert_eq!(
+        stored,
+        Some(ticket.jti),
+        "the exchange records the launch identity the shard will see"
+    );
+
+    let expired = play::mint(
+        store.as_ref(),
+        experience,
+        alice.clone(),
+        &origin,
+        now - 120,
+    )
+    .await
+    .expect("mint");
+    assert_eq!(
+        store
+            .consume(&expired.code, &origin, &alice, now)
+            .await
+            .expect("consume"),
+        Consume::Expired
+    );
+
+    sqlx::query("DELETE FROM launch_code WHERE account_pseudonym IN ($1, $2)")
+        .bind(alice.as_str())
+        .bind(bob.as_str())
         .execute(&pool)
         .await
         .expect("cleanup");

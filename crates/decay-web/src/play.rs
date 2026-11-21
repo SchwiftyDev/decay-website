@@ -1,11 +1,11 @@
-//! Browser-to-client Play handoff (P4).
+//! Browser-to-client Play handoff (P4, extended by A4).
 //!
-//! The browser carries only a single-use, short-lived, origin-bound code. The code maps to an experience identity and
-//! nothing else. It is not a session, not a join token and not a long-lived credential. A client exchanges it over TLS
-//! with the directory; the exchange itself is the launcher's half (A2/A4), and this module mints only what the site
-//! hands over.
+//! The browser carries only a single-use, short-lived, origin-bound, account-bound code. The code maps to an
+//! experience, an account and nothing else. It is not a session, not a join token and not a long-lived credential. A
+//! launcher exchanges it over TLS with its own device chain; the exchange compares the chain's account with the code's
+//! account and refuses a mismatch by name without burning the code (`ACCOUNTS` §5).
 //!
-//! A minted ticket carries a `jti`. The consumed row keeps it, which is the fact presence is later checked against
+//! A minted ticket carries a `jti`. The consumed row keeps it, which is the fact presence is checked against
 //! (`ACCOUNTS` §6): a player is present because a ticket with this `jti` was consumed, not because a client said so.
 //!
 //! @requirements F-08
@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::crypto::{ct_eq, opaque_token, sha256};
 use crate::error::{Error, Result};
-use crate::ids::ExperienceId;
+use crate::ids::{ExperienceId, Pseudonym};
 
 /// How long a launch code lives. A launcher redeeming it is one click away, so a minute is long enough for the round
 /// trip and short enough that a screenshot of the page is stale before it is useful.
@@ -107,6 +107,8 @@ pub struct LaunchTicket {
     pub code: LaunchCode,
     /// Experience to open.
     pub experience: ExperienceId,
+    /// The only account that may redeem it.
+    pub account: Pseudonym,
     /// Identity of this launch, kept by the consumed row.
     pub jti: Uuid,
     /// Unix seconds after which the code is refused.
@@ -116,8 +118,8 @@ pub struct LaunchTicket {
 impl LaunchTicket {
     /// The deep link a launcher handles: exactly `decay://join?code=<43 characters>` (D10, §3.10).
     ///
-    /// Nothing else is put in the link. A URL that carries an experience id, a build or a token is a URL that leaks
-    /// what it names wherever it is pasted.
+    /// Nothing else is put in the link. A URL that carries an experience id, an account, a build or a token is a URL
+    /// that leaks what it names wherever it is pasted.
     #[must_use]
     pub fn deep_link(&self) -> String {
         format!("decay://join?code={}", self.code.expose())
@@ -128,12 +130,14 @@ impl LaunchTicket {
 pub async fn mint(
     store: &dyn LaunchCodeStore,
     experience: ExperienceId,
+    account: Pseudonym,
     origin: &Origin,
     now: i64,
 ) -> Result<LaunchTicket> {
     let ticket = LaunchTicket {
         code: LaunchCode::generate()?,
         experience,
+        account,
         jti: Uuid::new_v4(),
         expires_at: now.saturating_add(TICKET_TTL_SECS),
     };
@@ -141,13 +145,28 @@ pub async fn mint(
     Ok(ticket)
 }
 
-/// A consumed launch code. It carries an experience, a `jti` and no credential.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// A consumed launch code. It carries an experience, an account, a `jti` and no credential.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LaunchIntent {
     /// Experience to open.
     pub experience: ExperienceId,
+    /// The account the code was minted for.
+    pub account: Pseudonym,
     /// Identity of this launch, recorded by the exchange.
     pub jti: Uuid,
+}
+
+/// The answer to a consume attempt. `Mismatch` and `Expired` do not burn a code that is still valid for its owner.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Consume {
+    /// Spent by its rightful account from the right origin.
+    Consumed(LaunchIntent),
+    /// Wrong origin or wrong account. The code is untouched.
+    Mismatch,
+    /// Past its minute. The row is done.
+    Expired,
+    /// Never issued, or already consumed.
+    Unknown,
 }
 
 /// Single-use code storage.
@@ -156,21 +175,24 @@ pub trait LaunchCodeStore: Send + Sync + fmt::Debug {
     /// Store a ticket's hash until its expiry.
     async fn issue(&self, ticket: &LaunchTicket, origin: &Origin) -> Result<()>;
 
-    /// Consume a code exactly once. A mismatched origin does not burn the code.
+    /// Consume a code exactly once, for one origin and one account. A mismatched origin or account does not burn it.
     async fn consume(
         &self,
         code: &LaunchCode,
         origin: &Origin,
+        account: &Pseudonym,
         now: i64,
-    ) -> Result<Option<LaunchIntent>>;
+    ) -> Result<Consume>;
 }
 
 #[derive(Clone, Debug)]
 struct Pending {
     experience: ExperienceId,
+    account: Pseudonym,
     jti: Uuid,
     origin: Origin,
     expires_at: i64,
+    consumed: bool,
 }
 
 /// In-memory store for tests and the local foundation. A real deployment uses Postgres, so a restart between mint and
@@ -199,9 +221,11 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             ticket.code.hash(),
             Pending {
                 experience: ticket.experience,
+                account: ticket.account.clone(),
                 jti: ticket.jti,
                 origin: origin.clone(),
                 expires_at: ticket.expires_at,
+                consumed: false,
             },
         );
         Ok(())
@@ -211,28 +235,38 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
         &self,
         code: &LaunchCode,
         origin: &Origin,
+        account: &Pseudonym,
         now: i64,
-    ) -> Result<Option<LaunchIntent>> {
+    ) -> Result<Consume> {
         let mut codes = self
             .codes
             .lock()
             .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
         let hash = code.hash();
-        let Some(pending) = codes.get(&hash) else {
-            return Ok(None);
+        let Some((consumed, expires_at)) = codes.get(&hash).map(|p| (p.consumed, p.expires_at))
+        else {
+            return Ok(Consume::Unknown);
         };
-        if pending.origin != *origin || now >= pending.expires_at {
-            if now >= pending.expires_at {
-                codes.remove(&hash);
-            }
-            return Ok(None);
+        if consumed {
+            return Ok(Consume::Unknown);
+        }
+        if now >= expires_at {
+            codes.remove(&hash);
+            return Ok(Consume::Expired);
+        }
+        let Some(pending) = codes.get_mut(&hash) else {
+            return Ok(Consume::Unknown);
+        };
+        if pending.origin != *origin || &pending.account != account {
+            return Ok(Consume::Mismatch);
         }
         let intent = LaunchIntent {
             experience: pending.experience,
+            account: pending.account.clone(),
             jti: pending.jti,
         };
-        codes.remove(&hash);
-        Ok(Some(intent))
+        pending.consumed = true;
+        Ok(Consume::Consumed(intent))
     }
 }
 
@@ -242,6 +276,8 @@ pub fn hash_matches(stored: &[u8; 32], code: &LaunchCode) -> bool {
     ct_eq(stored, &code.hash())
 }
 
+pub use crate::play_pg::PgLaunchCodeStore;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,37 +286,53 @@ mod tests {
         Origin::parse("https://decay.example").expect("origin")
     }
 
+    fn account() -> Pseudonym {
+        Pseudonym::parse("moon").expect("account")
+    }
+
     #[tokio::test]
-    async fn f08_launch_code_is_single_use_and_origin_bound() {
+    async fn f08_launch_code_is_single_use_origin_bound_and_account_bound() {
         let store = MemoryLaunchCodeStore::new();
         let other = Origin::parse("https://evil.example").expect("origin");
         let experience = ExperienceId::new(Uuid::new_v4());
-        let ticket = mint(&store, experience, &origin(), 1_000)
+        let ticket = mint(&store, experience, account(), &origin(), 1_000)
             .await
             .expect("mint");
 
-        assert!(
+        assert_eq!(
             store
-                .consume(&ticket.code, &other, 1_010)
+                .consume(&ticket.code, &other, &account(), 1_010)
                 .await
-                .expect("consume")
-                .is_none(),
+                .expect("consume"),
+            Consume::Mismatch,
             "a foreign origin does not burn the code"
         );
-        let intent = store
-            .consume(&ticket.code, &origin(), 1_010)
-            .await
-            .expect("consume")
-            .expect("intent");
-        assert_eq!(intent.experience, experience);
-        assert_eq!(intent.jti, ticket.jti);
-        assert!(
+        let stranger = Pseudonym::parse("mars").expect("account");
+        assert_eq!(
             store
-                .consume(&ticket.code, &origin(), 1_010)
+                .consume(&ticket.code, &origin(), &stranger, 1_010)
                 .await
-                .expect("consume")
-                .is_none(),
-            "reuse is refused"
+                .expect("consume"),
+            Consume::Mismatch,
+            "another account does not burn it either"
+        );
+        let intent = store
+            .consume(&ticket.code, &origin(), &account(), 1_010)
+            .await
+            .expect("consume");
+        let Consume::Consumed(intent) = intent else {
+            panic!("the rightful account consumes it");
+        };
+        assert_eq!(intent.experience, experience);
+        assert_eq!(intent.account, account());
+        assert_eq!(intent.jti, ticket.jti);
+        assert_eq!(
+            store
+                .consume(&ticket.code, &origin(), &account(), 1_010)
+                .await
+                .expect("consume"),
+            Consume::Unknown,
+            "replay is unknown, not a second launch"
         );
     }
 
@@ -288,56 +340,76 @@ mod tests {
     async fn f08_a_ticket_lives_one_minute_and_carries_a_fresh_jti() {
         let store = MemoryLaunchCodeStore::new();
         let experience = ExperienceId::new(Uuid::nil());
-        let one = mint(&store, experience, &origin(), 1_000)
+        let one = mint(&store, experience, account(), &origin(), 1_000)
             .await
             .expect("mint");
-        let two = mint(&store, experience, &origin(), 1_000)
+        let two = mint(&store, experience, account(), &origin(), 1_000)
             .await
             .expect("mint");
         assert_eq!(one.expires_at, 1_060);
         assert_ne!(one.jti, two.jti);
         assert_ne!(one.code.expose(), two.code.expose());
-        assert!(
+        assert_eq!(
             store
-                .consume(&one.code, &origin(), 1_060)
+                .consume(&one.code, &origin(), &account(), 1_060)
                 .await
-                .expect("consume")
-                .is_none(),
+                .expect("consume"),
+            Consume::Expired,
             "the expiry second is already too late"
         );
-        assert!(
+        assert_eq!(
             store
-                .consume(&two.code, &origin(), 1_059)
+                .consume(&two.code, &origin(), &account(), 1_059)
                 .await
                 .expect("consume")
-                .is_some()
+                .clone(),
+            Consume::Consumed(LaunchIntent {
+                experience,
+                account: account(),
+                jti: two.jti,
+            })
         );
     }
 
     #[tokio::test]
     async fn f08_the_deep_link_names_the_action_and_the_code_only() {
         let store = MemoryLaunchCodeStore::new();
-        let ticket = mint(&store, ExperienceId::new(Uuid::nil()), &origin(), 1_000)
-            .await
-            .expect("mint");
+        let ticket = mint(
+            &store,
+            ExperienceId::new(Uuid::nil()),
+            account(),
+            &origin(),
+            1_000,
+        )
+        .await
+        .expect("mint");
         let link = ticket.deep_link();
         assert_eq!(link, format!("decay://join?code={}", ticket.code.expose()));
         assert_eq!(link.matches('=').count(), 1);
         assert!(!link.contains('&'), "no second parameter rides along");
         assert!(!link.contains(&ticket.jti.to_string()));
+        assert!(!link.contains(account().as_str()));
     }
 
     #[tokio::test]
     async fn f08_launch_intent_never_carries_a_session() {
         let store = MemoryLaunchCodeStore::new();
-        let ticket = mint(&store, ExperienceId::new(Uuid::nil()), &origin(), 1_000)
-            .await
-            .expect("mint");
-        let intent = store
-            .consume(&ticket.code, &origin(), 1_001)
+        let ticket = mint(
+            &store,
+            ExperienceId::new(Uuid::nil()),
+            account(),
+            &origin(),
+            1_000,
+        )
+        .await
+        .expect("mint");
+        let Consume::Consumed(intent) = store
+            .consume(&ticket.code, &origin(), &account(), 1_001)
             .await
             .expect("consume")
-            .expect("intent");
+        else {
+            panic!("consumed");
+        };
         let debug = format!("{intent:?}");
         assert!(debug.contains("LaunchIntent"));
         assert!(!debug.to_ascii_lowercase().contains("session"));

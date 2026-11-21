@@ -1,17 +1,17 @@
-//! `POST /v1/play` (P4): ask for one launch, get a code and a deep link.
+//! `POST /v1/play` and `POST /v1/play/exchange` (P4, A4).
 //!
-//! The endpoint mints only a single-use, origin-bound ticket (§5). It does not mint a session, does not read one and
-//! does not name an account: an account-bound code arrives with A4, and until then this is the pre-account handoff the
-//! plan calls P4. The reply is `no-store`, because a code in a cache is a code somebody else can spend.
+//! Minting requires a browser session: the code belongs to that account, and the exchange compares it with the
+//! redeeming launcher's device chain. A mismatch is refused by name without burning the code, so the rightful owner can
+//! still spend it. The reply is `no-store`, because a code in a cache is a code somebody else can spend.
 //!
-//! The launcher's half — redeeming the code with its device key and receiving a join ticket — is A2/A4's. This is the
-//! site's half, and it refuses a body that is not an experience id rather than guessing at one.
+//! The launcher's side of the exchange — turning the accepted intent into a join ticket — belongs to the launcher and
+//! the shard, not to the web role, which never holds a platform signing key.
 //!
-//! @requirements F-08
+//! @requirements F-08, F-10
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -19,7 +19,8 @@ use uuid::Uuid;
 use crate::app::AppState;
 use crate::error::AppError;
 use crate::ids::ExperienceId;
-use crate::play::{self, Origin};
+use crate::play::{self, Consume, LaunchCode, Origin};
+use crate::routes::device::current_session;
 
 /// What the page posts: which game to launch.
 #[derive(Debug, Deserialize)]
@@ -39,11 +40,42 @@ pub struct PlayResponse {
     pub expires_in: i64,
 }
 
-/// Mint one launch.
+/// What a launcher posts to redeem a code: the code and its device chain's refresh token.
+#[derive(Debug, Deserialize)]
+pub struct ExchangeRequest {
+    /// The 43-character code from the link.
+    pub code: String,
+    /// The launcher's device refresh token, which names the account.
+    pub refresh_token: String,
+}
+
+/// An accepted exchange. The launcher turns this into a join ticket for its shard.
+#[derive(Debug, Serialize)]
+pub struct ExchangeResponse {
+    /// The experience to open.
+    pub experience: String,
+    /// The launch identity the consumed row keeps.
+    pub jti: String,
+}
+
+/// A named refusal, so a launcher can tell "wrong account" from "expired".
+#[derive(Debug, Serialize)]
+pub struct RefusalBody {
+    /// `mismatch`, `expired` or `unknown`.
+    pub status: &'static str,
+    /// One sentence, safe to log.
+    pub reason: &'static str,
+}
+
+/// Mint one launch for the signed-in account.
 pub async fn play_endpoint(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<PlayRequest>,
 ) -> Response {
+    let Some((_token, session)) = current_session(&state, &headers).await else {
+        return no_store(StatusCode::UNAUTHORIZED.into_response());
+    };
     let Ok(experience) = Uuid::parse_str(body.experience.trim()) else {
         return AppError::BadRequest.into_response();
     };
@@ -54,6 +86,7 @@ pub async fn play_endpoint(
     match play::mint(
         state.launch_codes.as_ref(),
         ExperienceId::new(experience),
+        session.subject,
         &origin,
         state.now(),
     )
@@ -65,17 +98,83 @@ pub async fn play_endpoint(
                 deep_link: ticket.deep_link(),
                 expires_in: play::TICKET_TTL_SECS,
             });
-            let mut response = body.into_response();
-            response
-                .headers_mut()
-                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            response
+            no_store(body.into_response())
         }
         Err(error) => {
             tracing::error!(error = %error, "launch ticket could not be minted");
             AppError::Unavailable.into_response()
         }
     }
+}
+
+/// Redeem one launch code with a launcher's device chain.
+pub async fn exchange_endpoint(
+    State(state): State<AppState>,
+    Json(body): Json<ExchangeRequest>,
+) -> Response {
+    let Ok(code) = LaunchCode::parse(body.code.trim()) else {
+        return AppError::BadRequest.into_response();
+    };
+    let Some(account) = state
+        .device_flow
+        .account_for_token(&body.refresh_token, state.now())
+        .await
+    else {
+        return no_store(StatusCode::UNAUTHORIZED.into_response());
+    };
+    let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
+        return AppError::Unavailable.into_response();
+    };
+    match state
+        .launch_codes
+        .consume(&code, &origin, &account, state.now())
+        .await
+    {
+        Ok(Consume::Consumed(intent)) => no_store(
+            Json(ExchangeResponse {
+                experience: intent.experience.into_inner().to_string(),
+                jti: intent.jti.to_string(),
+            })
+            .into_response(),
+        ),
+        Ok(Consume::Mismatch) => refusal(
+            StatusCode::FORBIDDEN,
+            "mismatch",
+            "this launch belongs to another account",
+        ),
+        Ok(Consume::Expired) => {
+            refusal(StatusCode::GONE, "expired", "this launch code has expired")
+        }
+        Ok(Consume::Unknown) => refusal(
+            StatusCode::GONE,
+            "unknown",
+            "this launch code was never issued or is already spent",
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "launch code could not be consumed");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+fn refusal(status: StatusCode, word: &'static str, reason: &'static str) -> Response {
+    no_store(
+        (
+            status,
+            Json(RefusalBody {
+                status: word,
+                reason,
+            }),
+        )
+            .into_response(),
+    )
+}
+
+fn no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 #[cfg(test)]
@@ -105,5 +204,21 @@ mod tests {
         assert!(Uuid::parse_str("moon").is_err());
         assert!(Uuid::parse_str("").is_err());
         assert!(Uuid::parse_str("00000000-0000-0000-0000-000000000000").is_ok());
+    }
+
+    #[test]
+    fn f08_every_refusal_names_itself() {
+        let mismatch = serde_json::to_value(RefusalBody {
+            status: "mismatch",
+            reason: "this launch belongs to another account",
+        })
+        .expect("json");
+        assert_eq!(mismatch["status"], "mismatch");
+        assert!(
+            mismatch["reason"]
+                .as_str()
+                .expect("reason")
+                .contains("another account")
+        );
     }
 }

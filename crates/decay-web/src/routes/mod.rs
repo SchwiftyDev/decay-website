@@ -115,6 +115,10 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         .route(PublicSurface::Login.path(), post(accounts::signin_endpoint))
         .route(PublicSurface::Play.path(), post(play::play_endpoint))
         .route(
+            PublicSurface::PlayExchange.path(),
+            post(play::exchange_endpoint),
+        )
+        .route(
             PublicSurface::DeviceStart.path(),
             post(device::start_endpoint),
         )

@@ -674,6 +674,31 @@ impl DeviceFlow {
         Ok(Refresh::Reuse)
     }
 
+    /// The account behind a refresh token, without rotating it. Used by the handoff exchange, which authenticates the
+    /// launcher and must not spend the launcher's rotation to do it.
+    pub async fn account_for_token(&self, presented: &str, now: i64) -> Option<Pseudonym> {
+        let Ok((chain_id, mac)) = ChainToken::parse(presented) else {
+            return None;
+        };
+        let chain = self.store.chain(chain_id).await.ok()??;
+        if chain.revoked || now >= chain.created_at.saturating_add(CHAIN_TTL_SECS) {
+            return None;
+        }
+        if ct_eq(
+            mac.as_bytes(),
+            self.mac_for(chain_id, chain.counter).as_bytes(),
+        ) {
+            return Some(chain.account);
+        }
+        if chain.counter > 0 && now.saturating_sub(chain.last_rotation) <= ROTATION_GRACE_SECS {
+            let previous = self.mac_for(chain_id, chain.counter.saturating_sub(1));
+            if ct_eq(mac.as_bytes(), previous.as_bytes()) {
+                return Some(chain.account);
+            }
+        }
+        None
+    }
+
     /// Revoke a chain, used by sign-out-everywhere and by a device list.
     pub async fn revoke_chain(&self, chain: Uuid, now: i64) -> Result<bool> {
         self.store.revoke(chain, now).await
@@ -987,6 +1012,45 @@ mod tests {
         assert_eq!(flow.revoke_all(&account(), 1_100).await.expect("revoke"), 1);
         assert_eq!(flow.revoke_all(&account(), 1_200).await.expect("revoke"), 0);
         assert_eq!(flow.chain_account(chain).await, None);
+    }
+
+    #[tokio::test]
+    async fn f10_a_refresh_token_names_its_account_without_rotating() {
+        let flow = flow();
+        let started = flow.start(request(), 1_000).await.expect("start");
+        flow.approve(&started.user_code, &account(), 1_001)
+            .await
+            .expect("approve");
+        let Poll::Approved { refresh, chain, .. } =
+            flow.poll(&started.device_code, 1_006).await.expect("poll")
+        else {
+            panic!("expected approval");
+        };
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_010).await,
+            Some(account())
+        );
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_010).await,
+            Some(account())
+        );
+        assert_eq!(
+            flow.refresh(refresh.expose(), 1_012)
+                .await
+                .expect("refresh"),
+            Refresh::Rotated(ChainToken(flow.token_for(chain, 1))),
+            "resolution did not spend the rotation"
+        );
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_020).await,
+            Some(account()),
+            "the previous token still names the account inside the grace window"
+        );
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_100).await,
+            None,
+            "outside the window it is reuse, not identity"
+        );
     }
 
     #[test]

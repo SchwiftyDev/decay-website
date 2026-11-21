@@ -28,7 +28,7 @@ use crate::http::edge::EdgeSigner;
 use crate::http::origin::HostPolicy;
 use crate::http::{Overload, RateLimiter};
 use crate::i18n::I18n;
-use crate::play::MemoryLaunchCodeStore;
+use crate::play::{LaunchCodeStore, MemoryLaunchCodeStore, PgLaunchCodeStore};
 use crate::shutdown::Shutdown;
 use crate::telemetry::{AuditStore, MemoryAudit, Metrics, PgAudit};
 use crate::time::{SharedClock, system_clock};
@@ -75,7 +75,7 @@ pub struct AppState {
     /// Time-bounded levers.
     pub kills: KillSwitches,
     /// Single-use game launch codes.
-    pub launch_codes: Arc<MemoryLaunchCodeStore>,
+    pub launch_codes: Arc<dyn LaunchCodeStore>,
     /// Editor device authorizations and refresh chains.
     pub device_flow: Arc<DeviceFlow>,
 }
@@ -150,6 +150,10 @@ impl AppState {
             .security
             .edge_key()?
             .map(|key| Arc::new(EdgeSigner::new(key)));
+        let launch_store: Arc<dyn LaunchCodeStore> = match db.as_ref() {
+            Some(database) => Arc::new(PgLaunchCodeStore::new(database.pool().clone())),
+            None => Arc::new(MemoryLaunchCodeStore::new()),
+        };
         Ok(Self {
             settings: Arc::new(settings),
             assets,
@@ -170,7 +174,7 @@ impl AppState {
             shutdown,
             clock,
             kills,
-            launch_codes: Arc::new(MemoryLaunchCodeStore::new()),
+            launch_codes: launch_store,
             device_flow,
         })
     }

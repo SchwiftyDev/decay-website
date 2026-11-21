@@ -335,3 +335,35 @@ purpose = "Opens and closes the thirty-second idempotent retry window."
 [[table.column]]
 name = "revoked_at"
 purpose = "Sign-out or reuse; a revoked chain is refused from then on."
+
+[[table]]
+name = "launch_code"
+retention = "A minute of life, plus 30 days for diagnosis"
+deletion = "Delete rows whose expires_at is older than the retention window."
+[[table.column]]
+name = "code_hash"
+purpose = "A SHA-256 of the launch code; the code itself is never stored."
+[[table.column]]
+name = "account_pseudonym"
+purpose = "The only account that may redeem it, compared with the launcher's chain."
+[[table.column]]
+name = "experience"
+purpose = "The one experience the code opens."
+[[table.column]]
+name = "origin"
+purpose = "The site origin it was minted for; a foreign origin does not burn it."
+[[table.column]]
+name = "jti"
+purpose = "The launch identity that presence is later checked against."
+[[table.column]]
+name = "created_at"
+purpose = "Start of the sixty-second life."
+[[table.column]]
+name = "expires_at"
+purpose = "A code past this is refused and removed."
+[[table.column]]
+name = "consumed_at"
+purpose = "When a launcher redeemed it; null until then."
+[[table.column]]
+name = "consumed_jti"
+purpose = "The `jti` recorded at consumption, paired with the timestamp."
