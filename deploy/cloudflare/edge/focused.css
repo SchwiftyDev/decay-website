@@ -1043,7 +1043,16 @@ exchange__item-label.sk-line,
 
 @media (max-width: 64rem) {
   .home-sections {
-    grid-template-columns: 1fr;
+    /* minmax(0, ...) or the carousel's intrinsic width re-expands the
+       single column past the viewport. */
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The desktop grid puts carousels in column 2; in a one-column grid that
+     creates an implicit second column as wide as the carousel row. */
+  .home-sections > .carousel,
+  .home-sections > .recommended {
+    grid-column: 1;
   }
 
   .home-sections > .friends {
@@ -1053,10 +1062,48 @@ exchange__item-label.sk-line,
     max-block-size: none;
   }
 
+  .home-sections > .friends .section-header {
+    justify-content: flex-start;
+    text-align: start;
+  }
+
+  .home-sections > .friends .section-heading__link {
+    justify-content: flex-start;
+    margin-inline-start: calc(var(--space-2) * -1);
+  }
+
+  .home-sections > .friends .friends__rail {
+    display: block;
+    overflow: visible;
+  }
+
+  /* Short viewports get the original row of faces back: the sticky column,
+     its viewport cap and its inner scroller are desktop-only. */
   .home-sections > .friends .friends__list {
     flex-direction: row;
     flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
     max-block-size: none;
     overflow: visible;
+    cursor: default;
+  }
+
+  .home-sections > .friends .friends__item {
+    flex: 0 0 clamp(3rem, 8vw, 6rem);
+  }
+
+  .home-sections > .friends .friend {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    min-block-size: 0;
+    padding-inline: 0;
+  }
+
+  .home-sections > .friends .friend__avatar {
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 1;
   }
 }

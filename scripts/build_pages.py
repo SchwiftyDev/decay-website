@@ -114,7 +114,7 @@ def render_rail(active: str | None = None) -> str:
         '<a class="rail__heading-link" href="{href}"><span>{label}</span>' + HEADING_ARROW + "</a></h2>"
     )
     return (
-        '<aside class="rail" aria-label="Decay navigation"><details class="rail__details" open="">'
+        '<aside class="rail" aria-label="Decay navigation"><details class="rail__details">'
         f'<summary class="rail__toggle"><span>Browse</span>{TOGGLE_ICON}</summary><div class="rail__body">'
         '<nav class="rail__nav" aria-label="Decay navigation">'
         f'<ul class="rail__list">{primary}</ul>'
@@ -838,7 +838,7 @@ design_grow = "".join(
 )
 
 design_rail = (
-    '<aside class="rail design-rail" aria-label="Design navigation"><details class="rail__details" open="">'
+    '<aside class="rail design-rail" aria-label="Design navigation"><details class="rail__details">'
     f'<summary class="rail__toggle"><span>Design</span>{TOGGLE_ICON}</summary><div class="rail__body">'
     '<nav class="rail__nav" aria-label="Design">'
     f'<ul class="rail__list">{design_first}</ul>'
