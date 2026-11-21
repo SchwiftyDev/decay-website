@@ -359,8 +359,10 @@ right arrow like the sidebar. `static/carousel.js` adds mouse/pen drag, click su
 arrow paging; touch scrolling, keyboard scrolling, and every link work without it. Keep the
 `[data-carousel]` hooks and `carousel`/`game-card` classes generic for future rails. The
 `[data-drag]` rails re-read their row/column axis from a `ResizeObserver`, because the friends
-and market lists switch orientation without a reload. Do not add autoplay, looping, inline
-handlers, or another script without revisiting the 10 KiB asset budget.
+and market lists switch orientation without a reload. Both axes share the carousels' release
+physics: speed over the last 100ms projects 150ms ahead before snapping, so a vertical flick does
+not stop dead at the next row. Do not add autoplay, looping, inline handlers, or another script
+without revisiting the 10 KiB asset budget.
 
 **The listings page stacks eight copies of the Recent carousel.** `/listings` uses the same
 `carousel`/`game-card` markup, seven cards per rail, and unique heading/rail IDs derived from each

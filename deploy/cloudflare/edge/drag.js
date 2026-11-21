@@ -1,7 +1,8 @@
-/* Pointer drag and arrow steps for horizontal and vertical rails, snapping to
-   the nearest row or card on release. The axis comes from data-drag ("x" by
-   default, "y" for lists). Touch keeps native scrolling and CSS scroll
-   snapping; this file only adds mouse and pen dragging on top. */
+/* Pointer drag and arrow steps for horizontal and vertical rails, projecting
+   a flick's velocity and snapping to the nearest row or card on release. The
+   axis comes from data-drag ("x" by default, "y" for lists). Touch keeps
+   native scrolling and CSS scroll snapping; this file only adds mouse and pen
+   dragging on top. */
 (() => {
   "use strict";
 
@@ -139,6 +140,7 @@
         start: vertical ? event.clientY : event.clientX,
         origin: position(),
         moved: false,
+        samples: [{ position: position(), time: performance.now() }],
       };
       rail.setPointerCapture(event.pointerId);
       root.classList.add("is-dragging");
@@ -149,28 +151,62 @@
       if (!drag.moved && Math.abs(delta) > 8) drag.moved = true;
       if (!drag.moved) return;
       event.preventDefault();
-      place(clamp(drag.origin - delta, 0, extent()));
+      const scroll = clamp(drag.origin - delta, 0, extent());
+      place(scroll);
+      /* Match the carousels' 100ms sample window, so a flick projects the
+         distance the pointer was actually moving when it was released. */
+      const now = performance.now();
+      drag.samples.push({ position: scroll, time: now });
+      while (drag.samples.length > 2 && now - drag.samples[0].time > 100) {
+        drag.samples.shift();
+      }
     });
-    const release = (event) => {
+    const release = (event, canceled = false) => {
       if (!drag || event.pointerId !== drag.id) return;
-      const moved = drag.moved;
-      if (rail.hasPointerCapture(drag.id)) rail.releasePointerCapture(drag.id);
+      const active = drag;
       drag = null;
+      if (rail.hasPointerCapture(active.id)) rail.releasePointerCapture(active.id);
       root.classList.remove("is-dragging");
-      if (!moved) return;
-      const list = stops();
-      const nearest = list.reduce(
-        (best, stop) => (Math.abs(stop - position()) < Math.abs(best - position()) ? stop : best),
-        list[0] ?? 0,
-      );
-      animate(nearest);
-      swallowed = true;
+      if (!active.moved) return;
+      if (!canceled) swallowed = true;
       window.setTimeout(() => {
         swallowed = false;
       }, 0);
+
+      /* Both axes use the carousels' release physics: speed over the last
+         100ms projects 150ms ahead before snapping, so a vertical flick
+         carries like a horizontal one instead of stopping at the next row. */
+      const first = active.samples[0];
+      const last = active.samples[active.samples.length - 1];
+      const elapsed = last.time - first.time;
+      const speed =
+        canceled || active.samples.length < 2 || elapsed <= 0
+          ? 0
+          : (last.position - first.position) / elapsed;
+      const current = position();
+      const maximum = extent();
+      const projected = clamp(current + speed * 150, 0, maximum);
+      const list = stops();
+      let snap = list.reduce(
+        (nearest, stop) =>
+          Math.abs(stop - projected) < Math.abs(nearest - projected) ? stop : nearest,
+        list[0] ?? 0,
+      );
+      /* A quick flick that projects back onto its starting row should still
+         advance one stop, rather than feeling clamped. */
+      if (Math.abs(speed) > 0.35 && Math.abs(snap - current) < 1) {
+        if (speed > 0) {
+          snap = list.find((stop) => stop > current + 1) ?? maximum;
+        } else {
+          const before = list.filter((stop) => stop < current - 1);
+          snap = before.length > 0 ? before[before.length - 1] : 0;
+        }
+      }
+      animate(snap);
     };
-    rail.addEventListener("pointerup", release);
-    rail.addEventListener("pointercancel", release);
+    rail.addEventListener("pointerup", (event) => release(event));
+    rail.addEventListener("pointercancel", (event) => release(event, true));
+    rail.addEventListener("lostpointercapture", (event) => release(event, true));
     rail.addEventListener(
       "click",
       (event) => {
