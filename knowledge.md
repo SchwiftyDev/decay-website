@@ -71,8 +71,8 @@ variable 400-700. Their OFL texts are in `static/licenses/`.
 **The asset store rejects unknown extensions and symlinks.** CSS, images, fonts, and one budgeted
 first-party JavaScript island (`carousel.js`, at most 10 KiB) are allowed. The per-asset,
 JavaScript, and whole-tree byte limits are enforced during startup, so an oversized asset fails
-the server rather than a later check. The minified script is currently 9802 bytes, leaving
-438 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
+the server rather than a later check. The minified script is currently 10154 bytes, leaving
+86 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
 `build_pages.py` ships `carousel.js` only to pages with one of its hooks (`data-carousel`,
 `data-friends-list`, `data-profile-bio`, `data-profile-select`, `data-recommended-list`,
 `data-search`) and
@@ -222,6 +222,15 @@ submit button, and a red clear button at the right edge that appears only when t
 The clear/Escape/`/` binder in `carousel.js` sits after the carousel IIFE, not inside it, so it
 still runs on pages where the Recommended wall returns early. Keep it outside that early return.
 
+**Every dropdown shares one control and panel surface.** Exchange filters, profile selects,
+settings, profile actions and the bio font picker use 40px triggers, the site `--radius`, a
+`--color-control-border`, one inset top highlight and the same gradient fill. Open triggers switch
+the border to `--color-accent` and flip the caret. Panels use the same gradient, a 1px border, 4px
+padding and a soft canvas-toned shadow; options are 40px with a hover wash and a check mark when
+selected. Exchange filters, profile selects, settings and profile actions keep native Popover
+behaviour. The bio-font picker is native `<details>`, so its outside-click/Escape close is the one
+piece of dropdown script in `carousel.js`; keep that document-level listener.
+
 **Roboto is the interface family; Builder Sans is used only for the menu balance amount.** Builder
 Sans is loaded from a local OTF, not a CDN, and is intentionally not a general second UI font. The
 balance's tabular-looking number is the only place it appears. Resist applying Builder Sans to
@@ -319,8 +328,10 @@ never changes the panel's layout, and scrolls internally; the panel itself never
 any profile prompt is open, `html` sets `overflow: hidden` so the page behind cannot scroll.
 Choosing an option updates that dropdown's value label and closes the menu; the visible profile
 meta is not saved, matching the other local-only popovers. Opening a menu focuses its checked
-radio, and typing builds a short-lived prefix buffer that selects and highlights the first
-matching option (`u` then `nited K` reaches United Kingdom); Enter closes the menu.
+radio and scrolls the visible checked label into view; scrolling the hidden input instead leaves
+the last selected option clipped by the panel edge. Typing builds a short-lived prefix buffer that
+selects and highlights the first matching option (`u` then `nited K` reaches United Kingdom);
+Enter closes the menu.
 
 **The character editor at `/character` is a three-column loading shell.** The left column is a
 vertically scrollable five-slot list: each slot is an empty circular `--color-surface` placeholder

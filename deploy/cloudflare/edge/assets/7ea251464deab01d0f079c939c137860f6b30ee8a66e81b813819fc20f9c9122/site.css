@@ -351,7 +351,11 @@ svg {
   padding: var(--space-1);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-text) 3%, var(--color-surface)),
+    var(--color-surface)
+  );
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--color-canvas) 82%, transparent);
 }
 
 .settings-menu__panel:popover-open {
@@ -1363,6 +1367,7 @@ svg {
 }
 
 .exchange-filter__summary {
+  position: relative;
   -webkit-appearance: none;
   appearance: none;
   display: flex;
@@ -1374,17 +1379,35 @@ svg {
   padding-inline: var(--space-3);
   border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-text) 4%, var(--color-surface)),
+    var(--color-surface)
+  );
   color: var(--color-muted);
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: var(--leading-ui);
+  text-align: start;
   cursor: pointer;
+}
+
+/* One inset highlight, matching the search pill's top edge without adding a
+   second fill. Native Popover/details still owns open, close and focus. */
+.exchange-filter__summary::before,
+.profile__bio-font-toggle::before {
+  position: absolute;
+  inset-block-start: var(--border-width);
+  inset-inline: var(--space-3);
+  block-size: var(--border-width);
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
+  content: "";
+  pointer-events: none;
 }
 
 .exchange-filter__summary:hover,
 .exchange-filter:has(.exchange-filter__menu:popover-open) > .exchange-filter__summary {
+  border-color: color-mix(in srgb, var(--color-control-border) 70%, var(--color-text));
   color: var(--color-text);
 }
 
@@ -1400,6 +1423,7 @@ svg {
 }
 
 .exchange-filter:has(.exchange-filter__menu:popover-open) .exchange-filter__icon {
+  color: var(--color-text);
   transform: rotate(180deg);
 }
 
@@ -1407,7 +1431,11 @@ svg {
   padding: var(--space-1);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-text) 3%, var(--color-surface)),
+    var(--color-surface)
+  );
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--color-canvas) 82%, transparent);
 }
 
 .exchange-filter__menu[popover] {
@@ -1418,6 +1446,8 @@ svg {
   max-block-size: 12rem;
   margin: var(--space-1) 0 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-1);
 }
 
 @supports (anchor-name: --exchange-filter) {
@@ -1432,11 +1462,27 @@ svg {
 .exchange-filter__item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   min-block-size: var(--size-tap);
+  padding-block: 0;
   padding-inline: var(--space-3);
   border-radius: calc(var(--radius) - var(--border-width));
-  color: var(--color-subtle);
+  color: var(--color-text);
   font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  cursor: pointer;
+}
+
+.exchange-filter__item[aria-disabled="true"] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.exchange-filter__item:not([aria-disabled="true"]):hover,
+.exchange-filter__item:not([aria-disabled="true"]):focus-within {
+  background: var(--color-hover);
+  color: var(--color-text);
 }
 
 .exchange__items {
@@ -2042,7 +2088,11 @@ h1 {
   padding: var(--space-1);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-text) 3%, var(--color-surface)),
+    var(--color-surface)
+  );
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--color-canvas) 82%, transparent);
 }
 
 .profile__menu-panel:popover-open {
@@ -2191,6 +2241,7 @@ h1 {
 }
 
 .profile__bio-font-toggle {
+  position: relative;
   -webkit-appearance: none;
   appearance: none;
   display: flex;
@@ -2198,9 +2249,12 @@ h1 {
   gap: var(--space-2);
   min-block-size: var(--size-tap);
   padding-inline: var(--space-3);
-  border: 0;
+  border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius);
-  background: var(--color-button);
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-text) 4%, var(--color-surface)),
+    var(--color-surface)
+  );
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-sm);
@@ -2214,11 +2268,11 @@ h1 {
 }
 
 .profile__bio-font-toggle:hover {
-  background: var(--color-button-hover);
+  border-color: color-mix(in srgb, var(--color-control-border) 70%, var(--color-text));
 }
 
 .profile__bio-font[open] .profile__bio-font-toggle {
-  background: var(--color-button-active);
+  border-color: var(--color-accent);
 }
 
 .profile__bio-font-toggle:focus-visible,
@@ -2234,11 +2288,12 @@ h1 {
 .profile__bio-font-caret {
   inline-size: var(--size-icon-sm);
   block-size: var(--size-icon-sm);
-  color: var(--color-subtle);
+  color: var(--color-muted);
   transition: transform var(--duration-fast) ease-out;
 }
 
 .profile__bio-font[open] .profile__bio-font-caret {
+  color: var(--color-text);
   transform: rotate(180deg);
 }
 
@@ -2255,13 +2310,16 @@ h1 {
   padding: var(--space-1);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-text) 3%, var(--color-surface)),
+    var(--color-surface)
+  );
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--color-canvas) 82%, transparent);
 }
 
 .profile__bio-font-option {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   inline-size: 100%;
@@ -2279,11 +2337,23 @@ h1 {
 }
 
 .profile__bio-font-option:hover {
-  background: var(--color-button-hover);
+  background: var(--color-hover);
 }
 
 .profile__bio-font-option[aria-pressed="true"] {
-  background: var(--color-button-active);
+  background: var(--color-hover);
+}
+
+.profile__bio-font-option[aria-pressed="true"]::after,
+.profile__select-option:has(input:checked)::after {
+  content: "";
+  flex: 0 0 auto;
+  inline-size: 0.4rem;
+  block-size: 0.7rem;
+  margin-inline-start: auto;
+  border: solid currentColor;
+  border-width: 0 var(--border-width-strong) var(--border-width-strong) 0;
+  transform: rotate(45deg) translateY(-0.1rem);
 }
 
 .profile__bio-font-option:focus-visible {

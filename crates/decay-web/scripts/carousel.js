@@ -431,7 +431,7 @@
       typed = "";
       const checked = options.find((option) => option.checked) ?? options[0];
       checked?.focus({ preventScroll: true });
-      checked?.scrollIntoView({ block: "nearest" });
+      checked?.closest("label")?.scrollIntoView({ block: "nearest" });
     });
 
     menu.addEventListener("change", (event) => {
@@ -647,4 +647,29 @@ document.addEventListener("keydown", (event) => {
 
   event.preventDefault();
   input.focus();
+});
+
+// The bio-font picker is a native <details>. Native disclosure has no
+// outside-click or Escape dismissal, so supply the same close behaviour the
+// popover-based dropdowns already get.
+document.querySelectorAll("details[data-bio-font-picker]").forEach((picker) => {
+  const summary = picker.querySelector("summary");
+  if (!(summary instanceof HTMLElement)) {
+    return;
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (picker.open && !picker.contains(event.target)) {
+      picker.open = false;
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !picker.open) {
+      return;
+    }
+    event.preventDefault();
+    picker.open = false;
+    summary.focus();
+  });
 });
