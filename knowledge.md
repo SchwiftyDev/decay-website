@@ -125,7 +125,7 @@ canvas color by the first viewport so long pages settle into solid black. `--tex
 faint tiled SVG noise layer over that wash, present to dither the ramp and prevent visible
 banding. The topbar repeats both layers so its edge aligns with the page at rest. `body` owns the
 page background; the rail and main surface are transparent. The only other gradient is
-`--glint-band`, a wide, low-contrast warm loading wash on empty media placeholders. It is
+`--glint-band`, a wide, low-contrast cool loading wash on empty media placeholders. It is
 clipped by the game-card art frame, friend avatar, profile banner, or profile avatar and positioned
 from the registered `--glint-position` property. A single 2s `glint-clock` animation on `html` drives that shared
 value, so every placeholder—including offscreen cards and later infinite-feed batches—sweeps in
@@ -137,31 +137,35 @@ glint: any child content, including the Friend Requests user-plus icon, is compl
 loading overlay. It remains a straight diagonal wash even inside the circular avatars; do not
 replace it with a radial mask or a radial highlight. There are no decorative box shadows or
 glows. Surface
-changes, borders, weight, and spacing still carry the hierarchy. Hover feedback is the 8% bone
+changes, borders, weight, and spacing still carry the hierarchy. Hover feedback is the 8% text
 overlay (`--color-hover`); it does not change text color. Do not add radial/mesh gradients or
 extra color stops outside the palette tokens.
 
 **The palette and type scale are hard budgets.** `spec/budgets.toml` allows 8 palette colors and
-6 type sizes. The eight base literals are canvas `#0b0b0b`, warm surface `#151210`, bone text
-`#f4efe7`, muted `#b8b0a4`, border `#2d2822`, control border `#746b5e`, ember accent `#d67a5a`,
-and alert red `#b8452f`. `--color-subtle` is a 70% muted / 30% canvas mix, so the legal tier does
-not spend a ninth literal. `--color-focus` still aliases text so a focus ring stays visible on an
-accent-filled control. Do not introduce raw hex values or arbitrary `font-size` values; add
-additional literals only with a reviewed budget change.
+6 type sizes. The eight base literals are canvas `#0a0b0c`, cool surface `#141619`, text
+`#f2f4f5`, muted `#a9b0b6`, border `#2b2f34`, control border `#747d86`, signal blue `#8fb5d7`,
+and destructive red `#b34b4b`. The blue bias stays between 2 and 18 RGB points in the neutral
+ramp: enough to make the grays feel cool and deliberate, not enough to read as blue-gray.
+`--color-accent` is a derived 92% text / 8% signal mix, and `--color-subtle` is a 75% muted /
+25% canvas mix, so neither spends a ninth literal. `--color-focus` still aliases text so a focus
+ring stays visible on an accent-filled control. Do not introduce raw hex values or arbitrary
+`font-size` values; add additional literals only with a reviewed budget change.
 
-**`--color-red` (`#b8452f`) and `--color-accent` (`#d67a5a`) have separate jobs.** Red is the
-warm alert color for the friend-request badge and character-slot remove control; bone text on it
-clears 4.5:1. The ember accent is for links, selection, section chevrons, carousel-arrow hover,
-active tab underlines, and primary buttons; canvas text on it clears 4.5:1. Do not swap the
-roles, and do not add a third chromatic role without a budget review.
+**Signal blue and red have separate jobs.** `--color-signal` (`#8fb5d7`) is only for unread or
+pending counts: the friends `99+` badge and the rail badge. It is the one deliberate exception to
+the grayscale rule, uses canvas text at 9.15:1, and must not become a general link or button
+color. `--color-red` (`#b34b4b`) is only for destructive actions, currently the character-slot
+remove control; text on it clears 4.5:1. The neutral `--color-accent` is for links, selection,
+section chevrons, carousel-arrow hover, active tab underlines, and primary buttons. Do not swap
+the roles, and do not add a third chromatic role without a budget review.
 
 **`--color-border` is for separation, not for control boundaries.** It is intentionally quieter
 than 3:1. The search field, exchange filter summaries, page-search inputs and profile-name prompt
-use `--color-control-border` (`#746b5e`) so their boundaries meet WCAG non-text contrast. Search
+use `--color-control-border` (`#747d86`) so their boundaries meet WCAG non-text contrast. Search
 and prompt focus switch that border to `--color-accent`; there is no bright outer ring. A new
 input or outlined control needs the same contrast treatment, not the decorative border token.
 
-**Empty media frames carry a one-pixel `--color-border` edge.** Without it, the warm surface and
+**Empty media frames carry a one-pixel `--color-border` edge.** Without it, the cool surface and
 canvas collapse into one another at card and avatar sizes. Game-card art lifts its edge to
 `--color-control-border` on hover and keyboard focus. It is a border, not a shadow; the no-glow
 rule still holds.

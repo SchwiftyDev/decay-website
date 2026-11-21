@@ -11,9 +11,9 @@
 :root {
   color-scheme: dark;
 
-  --color-canvas: #0b0b0b;
-  --color-surface: #151210;
-  --color-text: #f4efe7;
+  --color-canvas: #0a0b0c;
+  --color-surface: #141619;
+  --color-text: #f2f4f5;
   --gradient-page: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--color-text) 5%, var(--color-canvas)) 0%,
@@ -43,20 +43,23 @@
     color-mix(in srgb, var(--color-text) 0.5%, transparent) 86%,
     transparent 100%
   );
-  --color-muted: #b8b0a4;
-  /* Legal/footer text is derived so the palette keeps one warm subtle tier
+  --color-muted: #a9b0b6;
+  /* Legal/footer text is derived so the palette keeps one cool subtle tier
      without spending a ninth base color. It clears 4.5:1 on both surfaces. */
-  --color-subtle: color-mix(in srgb, var(--color-muted) 70%, var(--color-canvas));
-  --color-border: #2d2822;
-  --color-control-border: #746b5e;
+  --color-subtle: color-mix(in srgb, var(--color-muted) 75%, var(--color-canvas));
+  --color-border: #2b2f34;
+  --color-control-border: #747d86;
   --color-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
   --color-button: color-mix(in srgb, var(--color-text) 8%, var(--color-surface));
   --color-button-hover: color-mix(in srgb, var(--color-text) 12%, var(--color-surface));
   --color-button-active: color-mix(in srgb, var(--color-text) 16%, var(--color-surface));
-  --color-red: #b8452f;
-  /* One warm interaction accent. Focus stays bone so an outline never
-     disappears against an accent-filled control. */
-  --color-accent: #d67a5a;
+  --color-red: #b34b4b;
+  /* The only chromatic signal: unread counts. Kept separate from red so a
+     notification never reads as an error. */
+  --color-signal: #8fb5d7;
+  /* The interaction accent is neutral value, cooled by 8% signal at most;
+     focus stays text so it remains visible on a filled control. */
+  --color-accent: color-mix(in srgb, var(--color-text) 92%, var(--color-signal));
   --color-focus: var(--color-text);
 
   --space-1: 0.25rem;
