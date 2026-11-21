@@ -80,20 +80,28 @@ def main() -> int:
     if not home_h1 or "visually-hidden" not in home_h1.group(0):
         fail("home title is painted instead of hidden")
 
-    def active_title(folder: str) -> None:
+    def page_titles(folder: str, page_title: str) -> None:
         for page in sorted((EDGE / folder).rglob("index.html")):
             markup = page.read_text(encoding="utf-8")
             heading = H1.search(markup)
             current = re.search(r'<a class="exchange__category" href="[^"]+" aria-current="page">([^<]+)</a>', markup)
+            tab = re.search(r'<h2 class="exchange__title">([^<]+)</h2>', markup)
             if not heading:
                 fail(f"{page}: no heading")
-            if not current:
-                continue
-            if text_of(heading.group(1)) != text_of(current.group(1)):
-                fail(f"{page}: heading {text_of(heading.group(1))!r} does not match tab {text_of(current.group(1))!r}")
+            if text_of(heading.group(1)) != page_title:
+                fail(f"{page}: heading {text_of(heading.group(1))!r} is not the fixed {page_title!r}")
+            if markup.find("exchange__search") > markup.find("exchange-filter"):
+                fail(f"{page}: the search is not the first item in the toolbar")
+            if current:
+                if not tab:
+                    fail(f"{page}: tab {text_of(current.group(1))!r} is not named above the search")
+                if text_of(tab.group(1)) != text_of(current.group(1)):
+                    fail(f"{page}: search title {text_of(tab.group(1))!r} does not match tab {text_of(current.group(1))!r}")
+            elif tab:
+                fail(f"{page}: a search title was rendered with no current tab")
 
-    active_title("exchange")
-    active_title("store")
+    page_titles("exchange", "The Exchange")
+    page_titles("store", "Store")
 
     not_found = (EDGE / "404.html").read_text(encoding="utf-8")
     for required in ("Uhm, this is awkward", "not-found__art", "Back to Decay"):
@@ -112,7 +120,7 @@ def main() -> int:
 
     print(
         f"PAGE CONTRACT: PASS: {len(pages)} pages, one chrome, no sublabels, "
-        f"no retired words, {drag_surfaces} drag surfaces, tabs own their titles"
+        f"no retired words, {drag_surfaces} drag surfaces, fixed surface titles, tabs name the search"
     )
     return 0
 

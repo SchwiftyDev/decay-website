@@ -322,9 +322,11 @@ aspect-ratio art sizes its row instead of overlapping. Tabs are real
 become a horizontal scroll row.
 
 **The exchange at `/exchange` is a categorized loading shell, not a storefront.** Assets, Items,
-Character, Plugins, Games, and Jobs are real `?category={slug}` links in a scrollable left column;
-the visible `h2` always names the selected category. The catalog area has an exact two-row toolbar
-on desktop: title plus four filters, then search plus four more filters. The exchange search reuses
+Character, Plugins, Games, and Jobs are real `?category={slug}` links in a scrollable left column.
+The page title is always the surface, "The Exchange" or "Store", and does not change with the tab;
+the selected tab's name sits as a small `h2` above the search. The catalog area has an exact
+two-row toolbar on desktop: the tab-named search spans the first column across both rows, and the
+eight filters fill the other four columns. The exchange search reuses
 the navbar `.search` markup and styles; because the compact topbar rule sets `grid-area: search` on
 every `.search`, the toolbar needs the more specific `.exchange__toolbar .exchange__search`
 override, or it creates implicit grid columns and crushes the filters. Filters are custom native

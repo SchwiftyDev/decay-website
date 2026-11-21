@@ -724,8 +724,21 @@ def market_page(template, *, heading, title, categories, active, href_base, acti
     h1 = f'<h1 class="page-title exchange__heading" id="exchange-title">{heading}</h1>'
     doc, count = re.subn(r'<h1 class="visually-hidden">The Exchange</h1>', h1, doc)
     assert count == 1, "exchange heading"
-    doc, count = re.subn(r'<h2 class="exchange__title" id="exchange-title">[^<]*</h2>', "", doc)
-    assert count == 1, "exchange toolbar title"
+
+    # The search leads the toolbar, with the selected tab's name above it;
+    # the eight filters fill the other four columns. The page title stays
+    # with the surface, so it does not change as tabs do.
+    search = take(r'<form class="search exchange__search".*?</form>', doc, "exchange search")
+    doc, count = re.subn(r'<form class="search exchange__search".*?</form>', "", doc, flags=re.S)
+    assert count == 1, "exchange search removal"
+    tab = dict(categories).get(active) if active is not None else None
+    tab_title = f'<h2 class="exchange__title">{tab}</h2>' if tab else ""
+    doc, count = re.subn(
+        r'<h2 class="exchange__title" id="exchange-title">[^<]*</h2>',
+        f'<div class="exchange__search-group">{tab_title}{search}</div>',
+        doc,
+    )
+    assert count == 1, "exchange search group"
 
     doc = doc.replace(
         '<section class="exchange__main" aria-labelledby="exchange-title">',
@@ -758,7 +771,7 @@ def market_page(template, *, heading, title, categories, active, href_base, acti
 for slug, label in EXCHANGE_CATEGORIES:
     doc = market_page(
         EXCHANGE,
-        heading=label,
+        heading="The Exchange",
         title=f"{label} · Exchange · Decay",
         categories=EXCHANGE_CATEGORIES,
         active=slug,
@@ -784,7 +797,7 @@ write(
 for slug, label in STORE_CATEGORIES:
     doc = market_page(
         EXCHANGE,
-        heading=label,
+        heading="Store",
         title=f"{label} · Store · Decay",
         categories=STORE_CATEGORIES,
         active=slug,

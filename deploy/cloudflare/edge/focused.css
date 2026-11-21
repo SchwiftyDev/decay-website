@@ -757,6 +757,29 @@ exchange__item-label.sk-line,
   margin-block-end: var(--space-4);
 }
 
+/* The page title names the surface. The toolbar's first column is the
+   selected tab's name above the search; the eight filters fill the four
+   columns to its right, two rows deep. */
+.exchange__search-group {
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.exchange__search-group .exchange__title {
+  min-block-size: 0;
+  font-size: var(--text-lg);
+}
+
+@media (max-width: 40rem) {
+  .exchange__search-group {
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+}
+
 /* /shop packages: three bare listings. */
 .package-grid {
   display: grid;
