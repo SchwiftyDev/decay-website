@@ -53,13 +53,11 @@
   --color-button: color-mix(in srgb, var(--color-text) 8%, var(--color-surface));
   --color-button-hover: color-mix(in srgb, var(--color-text) 12%, var(--color-surface));
   --color-button-active: color-mix(in srgb, var(--color-text) 16%, var(--color-surface));
+  /* Red is the only chromatic role: pending counts and destructive actions. */
   --color-red: #b34b4b;
-  /* The only chromatic signal: unread counts. Kept separate from red so a
-     notification never reads as an error. */
-  --color-signal: #8fb5d7;
-  /* The interaction accent is neutral value, cooled by 8% signal at most;
+  /* The interaction accent is neutral value, cooled by 8% muted at most;
      focus stays text so it remains visible on a filled control. */
-  --color-accent: color-mix(in srgb, var(--color-text) 92%, var(--color-signal));
+  --color-accent: color-mix(in srgb, var(--color-text) 92%, var(--color-muted));
   --color-focus: var(--color-text);
 
   --space-1: 0.25rem;

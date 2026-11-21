@@ -142,22 +142,21 @@ overlay (`--color-hover`); it does not change text color. Do not add radial/mesh
 extra color stops outside the palette tokens.
 
 **The palette and type scale are hard budgets.** `spec/budgets.toml` allows 8 palette colors and
-6 type sizes. The eight base literals are canvas `#0a0b0c`, cool surface `#141619`, text
-`#f2f4f5`, muted `#a9b0b6`, border `#2b2f34`, control border `#747d86`, signal blue `#8fb5d7`,
-and destructive red `#b34b4b`. The blue bias stays between 2 and 18 RGB points in the neutral
-ramp: enough to make the grays feel cool and deliberate, not enough to read as blue-gray.
-`--color-accent` is a derived 92% text / 8% signal mix, and `--color-subtle` is a 75% muted /
-25% canvas mix, so neither spends a ninth literal. `--color-focus` still aliases text so a focus
-ring stays visible on an accent-filled control. Do not introduce raw hex values or arbitrary
+6 type sizes. The seven base literals are canvas `#0a0b0c`, cool surface `#141619`, text
+`#f2f4f5`, muted `#a9b0b6`, border `#2b2f34`, control border `#747d86`, and
+notification/destructive red `#b34b4b`. The blue bias stays between 2 and 18 RGB points in the
+neutral ramp: enough to make the grays feel cool and deliberate, not enough to read as blue-gray.
+`--color-accent` is a derived 92% text / 8% muted mix, and `--color-subtle` is a 75% muted / 25%
+canvas mix, so neither spends another literal. `--color-focus` still aliases text so a focus ring
+stays visible on an accent-filled control. Do not introduce raw hex values or arbitrary
 `font-size` values; add additional literals only with a reviewed budget change.
 
-**Signal blue and red have separate jobs.** `--color-signal` (`#8fb5d7`) is only for unread or
-pending counts: the friends `99+` badge and the rail badge. It is the one deliberate exception to
-the grayscale rule, uses canvas text at 9.15:1, and must not become a general link or button
-color. `--color-red` (`#b34b4b`) is only for destructive actions, currently the character-slot
-remove control; text on it clears 4.5:1. The neutral `--color-accent` is for links, selection,
-section chevrons, carousel-arrow hover, active tab underlines, and primary buttons. Do not swap
-the roles, and do not add a third chromatic role without a budget review.
+**Red is the one chromatic role.** `--color-red` (`#b34b4b`) marks pending counts and destructive
+actions: the friends `99+` badge, the rail badge, and the character-slot remove control. The
+badges and remove control use text on red at 4.73:1, and the red boundary clears 3:1 against the
+surface. The neutral `--color-accent` is for links, selection, section chevrons, carousel-arrow
+hover, active tab underlines, and primary buttons. Do not let red become a general link or button
+color, and do not add a second chromatic role without a budget review.
 
 **`--color-border` is for separation, not for control boundaries.** It is intentionally quieter
 than 3:1. The search field, exchange filter summaries, page-search inputs and profile-name prompt
