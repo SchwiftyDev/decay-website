@@ -25,6 +25,13 @@ CHARACTER = (TEMPLATES / "character.html").read_text(encoding="utf-8")
 
 MAIN = re.compile(r'<main id="main"[^>]*>.*?</main>', re.S)
 CAROUSEL_SCRIPT = re.compile(r'<script src="/assets/[0-9a-f]+/carousel\.js"[^>]*></script>')
+CAROUSEL_HOOKS = (
+    "data-carousel",
+    "data-friends-list",
+    "data-profile-bio",
+    "data-profile-select",
+    "data-recommended-list",
+)
 
 BANNED_PHRASES = ("in this build", "is invented", "rather than", "deliberately", "seamless", "elevate")
 RETIRED = ("experience", "creator", "connection")
@@ -40,6 +47,11 @@ def take(pattern: str, text: str, label: str) -> str:
 BRAND_HTML = take(r'<a class="brand".*?</a>', HOME, "brand")
 GEAR_SVG = take(r'<svg class="icon-button__icon".*?</svg>', HOME, "gear")
 HEAD_HTML = take(r"<head>.*?</head>", HOME, "head")
+CAROUSEL_TAG = take(
+    r'<script src="/assets/[0-9a-f]+/carousel\.js"[^>]*></script>',
+    HOME,
+    "carousel script",
+)
 RAIL_HTML = take(r'<aside class="rail".*?</aside>', HOME, "rail")
 RAIL_FOOTER = take(r'<footer class="rail__footer">.*?</footer>', RAIL_HTML, "rail footer")
 RECENT_CARD = take(r'<div class="recent">.*?</div>', RAIL_HTML, "recent card")
@@ -160,8 +172,6 @@ def refresh_chrome(doc: str) -> str:
     doc = apply_common(doc)
     if "/focused.css" not in doc:
         doc = doc.replace("</head>", '<link rel="stylesheet" href="/focused.css">\n</head>')
-    if "data-drag=" in doc and "/drag.js" not in doc:
-        doc = doc.replace("</head>", '<script src="/drag.js" defer=""></script>\n</head>')
     return doc
 
 
@@ -174,7 +184,28 @@ def assert_clean(doc: str, label: str) -> None:
         assert word not in text, f"{label}: retired word {word!r}"
 
 
+def sync_scripts(doc: str) -> str:
+    """Ship a script exactly to the pages that have one of its hooks.
+
+    This runs on the final document, after market/character code has added
+    its drag rails and after the Rust-sourced pages have been read, so it
+    both adds a missing script and removes one the page never uses.
+    """
+    if any(hook in doc for hook in CAROUSEL_HOOKS):
+        if not CAROUSEL_SCRIPT.search(doc):
+            doc = doc.replace("</head>", CAROUSEL_TAG + "\n</head>")
+    else:
+        doc = CAROUSEL_SCRIPT.sub("", doc)
+    if "data-drag=" in doc:
+        if "/drag.js" not in doc:
+            doc = doc.replace("</head>", '<script src="/drag.js" defer=""></script>\n</head>')
+    else:
+        doc = re.sub(r'<script src="/drag\.js"[^>]*></script>\n?', "", doc)
+    return doc
+
+
 def write(path: str, content: str, strict: bool = True) -> None:
+    content = sync_scripts(content)
     if strict:
         assert_clean(content, path)
     assert content.count("<h1") == 1, f"{path}: expected one h1"
@@ -984,7 +1015,7 @@ for page_path in sorted(EDGE.rglob("*.html")):
     if relative in WRITTEN:
         continue
     source = page_path.read_text(encoding="utf-8")
-    refreshed = refresh_chrome(source)
+    refreshed = sync_scripts(refresh_chrome(source))
     if refreshed != source:
         assert_clean(refreshed, relative)
         page_path.write_text(refreshed, encoding="utf-8", newline="")

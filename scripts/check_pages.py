@@ -22,6 +22,13 @@ RETIRED = ("experience", "creator", "connection")
 LEGAL_PAGES = {"terms/index.html", "privacy/index.html", "cookies/index.html"}
 RAIL = re.compile(r'<aside class="rail".*?</aside>', re.S)
 H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
+CAROUSEL_HOOKS = (
+    "data-carousel",
+    "data-friends-list",
+    "data-profile-bio",
+    "data-profile-select",
+    "data-recommended-list",
+)
 
 
 def text_of(markup: str) -> str:
@@ -107,6 +114,15 @@ def main() -> int:
             if "data-drag-rail" not in markup[container.end() : container.end() + 20000]:
                 fail(f"{relative}: data-drag without a rail")
             drag_surfaces += 1
+
+        needs_carousel = any(hook in markup for hook in CAROUSEL_HOOKS)
+        has_carousel = re.search(r'<script src="/assets/[0-9a-f]+/carousel\.js"', markup) is not None
+        if needs_carousel != has_carousel:
+            fail(f"{relative}: carousel.js {'missing' if needs_carousel else 'loaded without a hook'}")
+        needs_drag = "data-drag=" in markup
+        has_drag = 'src="/drag.js"' in markup
+        if needs_drag != has_drag:
+            fail(f"{relative}: drag.js {'missing' if needs_drag else 'loaded without a hook'}")
 
     if drag_surfaces < 10:
         fail(f"only {drag_surfaces} drag surfaces; expected the lists and markets")

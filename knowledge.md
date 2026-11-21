@@ -80,6 +80,10 @@ first-party JavaScript island (`carousel.js`, at most 10 KiB) are allowed. The p
 JavaScript, and whole-tree byte limits are enforced during startup, so an oversized asset fails
 the server rather than a later check. The minified script is currently 8994 bytes, leaving
 1246 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
+`build_pages.py` ships `carousel.js` only to pages with one of its hooks (`data-carousel`,
+`data-friends-list`, `data-profile-bio`, `data-profile-select`, `data-recommended-list`) and
+`drag.js` only to pages with `data-drag`; `check_pages.py` rejects either mismatch. That also
+repairs a page whose markup needs a script its head never loaded.
 Edit the readable source at `crates/decay-web/scripts/carousel.js`, not `static/carousel.js`, then
 regenerate it from the website directory with `npx terser crates/decay-web/scripts/carousel.js --compress --mangle
 --format comments=false -o static/carousel.js`. The served file keeps a source-path header comment.
