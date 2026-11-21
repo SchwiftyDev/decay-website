@@ -71,10 +71,11 @@ variable 400-700. Their OFL texts are in `static/licenses/`.
 **The asset store rejects unknown extensions and symlinks.** CSS, images, fonts, and one budgeted
 first-party JavaScript island (`carousel.js`, at most 10 KiB) are allowed. The per-asset,
 JavaScript, and whole-tree byte limits are enforced during startup, so an oversized asset fails
-the server rather than a later check. The minified script is currently 8994 bytes, leaving
-1246 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
+the server rather than a later check. The minified script is currently 9802 bytes, leaving
+438 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
 `build_pages.py` ships `carousel.js` only to pages with one of its hooks (`data-carousel`,
-`data-friends-list`, `data-profile-bio`, `data-profile-select`, `data-recommended-list`) and
+`data-friends-list`, `data-profile-bio`, `data-profile-select`, `data-recommended-list`,
+`data-search`) and
 `drag.js` only to pages with `data-drag`; `check_pages.py` rejects either mismatch. That also
 repairs a page whose markup needs a script its head never loaded.
 Edit the readable source at `crates/decay-web/scripts/carousel.js`, not `static/carousel.js`, then
@@ -216,6 +217,10 @@ current item. This is deliberate and should survive future navigation work.
 **The search field is a pill with a visible boundary.** Its fill is `--color-surface` and its
 border is `--color-control-border`; keyboard focus switches the border to `--color-accent`, with
 no outer ring. The visible `<label>` is screen-reader-only and the placeholder repeats "Search".
+The topbar, page and Exchange searches share the same `.search` form: a 40px pill, a left icon
+submit button, and a red clear button at the right edge that appears only when the field has text.
+The clear/Escape/`/` binder in `carousel.js` sits after the carousel IIFE, not inside it, so it
+still runs on pages where the Recommended wall returns early. Keep it outside that early return.
 
 **Roboto is the interface family; Builder Sans is used only for the menu balance amount.** Builder
 Sans is loaded from a local OTF, not a CDN, and is intentionally not a general second UI font. The
@@ -338,8 +343,8 @@ The page title is always the surface, "The Exchange" or "Store", and does not ch
 `/store` stands in for its first tab, Hats, so every market page has a current tab. The toolbar is
 an exact 2x5 grid on desktop with five equal columns: the selected tab's name fills row one of the
 first column and the search fills row two, so both align with the eight filters that fill the
-other four columns, two rows deep. The exchange search reuses
-the navbar `.search` markup and styles; because the compact topbar rule sets `grid-area: search` on
+other four columns, two rows deep. The exchange search reuses the navbar `.search` markup,
+including its left submit icon and right clear button; because the compact topbar rule sets `grid-area: search` on
 every `.search`, the toolbar needs the more specific `.exchange__toolbar .exchange__search`
 override, or it creates implicit grid columns and crushes the filters. Filters are custom native
 popovers (`popovertarget` + `popover=""`) opened by `.exchange-filter__summary` buttons, not native

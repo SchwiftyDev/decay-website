@@ -28,6 +28,7 @@ CAROUSEL_HOOKS = (
     "data-profile-bio",
     "data-profile-select",
     "data-recommended-list",
+    "data-search",
 )
 
 
@@ -127,6 +128,16 @@ def main() -> int:
                 fail(f"{relative}: rail differs from home")
             if 'class="rail-badge"' not in markup or "99+" not in markup:
                 fail(f"{relative}: pending-request badge missing from the friends heading")
+
+        for form in re.findall(
+            r'<form class="[^"]*\bsearch\b[^"]*"[^>]*>.*?</form>', markup, re.S
+        ):
+            if 'data-search=""' not in form:
+                fail(f"{relative}: search form has no search behaviour hook")
+            if form.count('type="search"') != 1:
+                fail(f"{relative}: search form needs one typed field")
+            if 'class="search__submit"' not in form or 'data-search-clear=""' not in form:
+                fail(f"{relative}: search form is missing its submit or clear control")
 
         for container in re.finditer(r'<[^>]*data-drag="(x|y)"[^>]*>', markup):
             if "data-drag-rail" not in markup[container.end() : container.end() + 20000]:

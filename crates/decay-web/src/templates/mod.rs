@@ -75,6 +75,7 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
     let design = i18n.t(locale, "nav.design");
     let search_label = i18n.t(locale, "nav.search_label");
     let search_placeholder = i18n.t(locale, "nav.search_placeholder");
+    let clear_search = i18n.t(locale, "nav.search_clear");
     let exchange = i18n.t(locale, "nav.exchange");
     let balance_value = i18n.t(locale, "nav.balance_value");
     let balance_amount = i18n.format(
@@ -97,9 +98,11 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                         a class="primary__link" href="/design" { (design) }
                     }
                 }
-                form class="search" role="search" action="/search" method="get" {
-                    label class="visually-hidden" for="site-search" { (search_label) }
-                    (icon(IconName::Search, "search__icon"))
+                form class="search" role="search" action="/search" method="get" data-search="" {
+                    label class="visually-hidden" for="site-search" { (&search_label) }
+                    button class="search__submit" type="submit" aria-label=(&search_label) {
+                        (icon(IconName::Search, "search__icon"))
+                    }
                     input
                         class="search__input"
                         id="site-search"
@@ -108,6 +111,9 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                         placeholder=(search_placeholder)
                         autocomplete="off"
                         spellcheck="false";
+                    button class="search__clear" type="button" aria-label=(&clear_search) data-search-clear="" {
+                        (icon(IconName::X, "search__clear-icon"))
+                    }
                 }
                 div class="topbar__actions" {
                     a class="topbar__link" href="/exchange" { (exchange) }
@@ -1251,6 +1257,7 @@ pub fn exchange_page(
     let item_label = i18n.t(locale, "catalog.item_label");
     let search_label = i18n.t(locale, "exchange.search_label");
     let search_placeholder = i18n.t(locale, "nav.search_placeholder");
+    let clear_search = i18n.t(locale, "nav.search_clear");
     let content = html! {
         h1 class="visually-hidden" { (&heading) }
         div class="exchange" {
@@ -1278,9 +1285,11 @@ pub fn exchange_page(
                     @for index in 0..EXCHANGE_FILTER_LIMIT {
                         (exchange_filter(locale, i18n, index))
                     }
-                    form class="search exchange__search" role="search" action="/exchange" method="get" {
+                    form class="search exchange__search" role="search" action="/exchange" method="get" data-search="" {
                         label class="visually-hidden" for="exchange-search" { (&search_label) }
-                        (icon(IconName::Search, "search__icon"))
+                        button class="search__submit" type="submit" aria-label=(&search_label) {
+                            (icon(IconName::Search, "search__icon"))
+                        }
                         input
                             class="search__input"
                             id="exchange-search"
@@ -1289,6 +1298,9 @@ pub fn exchange_page(
                             placeholder=(&search_placeholder)
                             autocomplete="off"
                             spellcheck="false";
+                        button class="search__clear" type="button" aria-label=(&clear_search) data-search-clear="" {
+                            (icon(IconName::X, "search__clear-icon"))
+                        }
                         input type="hidden" name="category" value=(category.slug());
                     }
                     @for index in EXCHANGE_FILTER_LIMIT..EXCHANGE_FILTER_LIMIT * 2 {

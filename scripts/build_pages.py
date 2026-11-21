@@ -31,6 +31,7 @@ CAROUSEL_HOOKS = (
     "data-profile-bio",
     "data-profile-select",
     "data-recommended-list",
+    "data-search",
 )
 
 BANNED_PHRASES = ("in this build", "is invented", "rather than", "deliberately", "seamless", "elevate")
@@ -291,6 +292,34 @@ FRIENDS_CONTROLS = (
     "</path></svg></button></div>"
 )
 
+SEARCH_ICON = (
+    '<svg class="search__icon" viewBox="0 0 256 256" fill="currentColor" '
+    'aria-hidden="true" focusable="false"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z">'
+    "</path></svg>"
+)
+SEARCH_CLEAR_ICON = (
+    '<svg class="search__clear-icon" viewBox="0 0 256 256" fill="currentColor" '
+    'aria-hidden="true" focusable="false"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66a8,8,0,0,1,11.32-11.32L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z">'
+    "</path></svg>"
+)
+
+
+def page_search(action: str, input_id: str, label: str, placeholder: str, wide: bool = False) -> str:
+    classes = "search page-search page-search--wide" if wide else "search page-search"
+    return (
+        f'<form class="{classes}" role="search" action="{action}" method="get" data-search="">'
+        f'<label class="visually-hidden" for="{input_id}">{label}</label>'
+        '<button class="search__submit" type="submit" aria-label="Search">'
+        + SEARCH_ICON
+        + '</button>'
+        f'<input class="search__input" id="{input_id}" type="search" name="q" '
+        f'placeholder="{placeholder}" autocomplete="off" spellcheck="false">'
+        '<button class="search__clear" type="button" aria-label="Clear search" data-search-clear="">'
+        + SEARCH_CLEAR_ICON
+        + "</button></form>"
+    )
+
+
 FRIENDS_BLOCK = take(r'<section class="friends".*?</section>', HOME, "home friends section")
 FRIENDS_SECTION, request_items = re.subn(
     r'<li class="friends__item" data-friends-request="">.*?</li>', "", FRIENDS_BLOCK, flags=re.S
@@ -423,10 +452,9 @@ def friends_page(tab: str) -> str:
     )
     body += f'<nav class="tabs" aria-label="Sections">{links}</nav>\n'
     body += (
-        '<div class="toolbar"><form class="page-search" role="search" action="/friends/" method="get">'
-        '<label class="visually-hidden" for="friend-search">Search people</label>'
-        '<input id="friend-search" type="search" name="q" placeholder="Search people" autocomplete="off" spellcheck="false">'
-        '</form><p class="toolbar__status">Loading</p></div>\n'
+        '<div class="toolbar">'
+        + page_search("/friends/", "friend-search", "Search people", "Search people")
+        + '<p class="toolbar__status">Loading</p></div>\n'
     )
     body += skeleton_people(6)
     return page(tab, body, busy=True)
@@ -499,10 +527,8 @@ write("disputes/index.html", page("Reports and disputes", disputes, rail="/dispu
 
 search = page_head("Search")
 search += (
-    '<form class="page-search page-search--wide" role="search" action="/search" method="get">'
-    '<label class="visually-hidden" for="page-search">Search Decay</label>'
-    '<input id="page-search" type="search" name="q" placeholder="Search games and people" autocomplete="off" spellcheck="false">'
-    '<button class="button button--primary" type="submit">Search</button></form>\n'
+    page_search("/search", "page-search", "Search Decay", "Search games and people", wide=True)
+    + "\n"
 )
 search += skeleton_cards(8)
 write("search/index.html", page("Search", search, busy=True))

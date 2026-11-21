@@ -593,3 +593,58 @@
     announce();
   }
 })();
+
+// Search is on every page, including pages with no carousel or Recommended
+// wall, so its binder lives outside the carousel IIFE and its early return.
+document.querySelectorAll("form[data-search]").forEach((form) => {
+  const input = form.querySelector(".search__input");
+  const clear = form.querySelector("[data-search-clear]");
+
+  if (!(input instanceof HTMLInputElement) || !(clear instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  clear.addEventListener("click", () => {
+    input.value = "";
+    input.focus();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !input.value) {
+      return;
+    }
+    event.preventDefault();
+    clear.click();
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (
+    event.key !== "/" ||
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey
+  ) {
+    return;
+  }
+
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+  ) {
+    return;
+  }
+
+  const input =
+    document.querySelector("main .search__input") ||
+    document.querySelector(".topbar .search__input");
+  if (!(input instanceof HTMLInputElement)) {
+    return;
+  }
+
+  event.preventDefault();
+  input.focus();
+});

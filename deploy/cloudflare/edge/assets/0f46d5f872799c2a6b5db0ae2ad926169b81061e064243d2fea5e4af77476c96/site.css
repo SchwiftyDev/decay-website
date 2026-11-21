@@ -177,40 +177,117 @@ svg {
 }
 
 .search {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  align-items: stretch;
   justify-self: center;
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: var(--size-tap);
-  padding-inline: var(--space-3);
+  padding: 0;
   border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius-round);
   background: var(--color-surface);
   color: var(--color-muted);
 }
 
-.search:has(.search__input:focus-visible) {
+/* One inset highlight, not a second gradient: it gives the pill its top
+   edge without adding a fill behind the control. */
+.search::before {
+  position: absolute;
+  inset-block-start: var(--border-width);
+  inset-inline: var(--space-5);
+  block-size: var(--border-width);
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.search:hover {
+  border-color: color-mix(in srgb, var(--color-control-border) 70%, var(--color-text));
+}
+
+.search:focus-within {
   border-color: var(--color-accent);
   outline: none;
+}
+
+.search__submit,
+.search__clear {
+  -webkit-appearance: none;
+  appearance: none;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.search__submit {
+  inline-size: var(--size-tap);
+  border-start-start-radius: var(--radius-round);
+  border-end-start-radius: var(--radius-round);
+  color: var(--color-muted);
+}
+
+.search__clear {
+  position: absolute;
+  inset-block: var(--border-width);
+  inset-inline-end: var(--border-width);
+  inline-size: var(--size-tap);
+  border-radius: var(--radius-round);
+  color: var(--color-red);
+}
+
+.search__submit:hover,
+.search:focus-within .search__submit {
+  color: var(--color-text);
+}
+
+.search__submit:hover {
+  background: var(--color-hover);
+}
+
+.search__clear:hover {
+  background: color-mix(in srgb, var(--color-red) 14%, transparent);
+  color: color-mix(in srgb, var(--color-red) 78%, var(--color-text));
+}
+
+.search__submit:focus-visible,
+.search__clear:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus);
+  outline-offset: calc(var(--border-width-strong) * -1);
 }
 
 .search__icon {
   inline-size: var(--size-icon);
   block-size: var(--size-icon);
-  color: var(--color-muted);
+}
+
+.search__clear-icon {
+  inline-size: var(--size-icon-sm);
+  block-size: var(--size-icon-sm);
 }
 
 .search__input {
+  flex: 1 1 auto;
   inline-size: 100%;
   min-inline-size: 0;
-  padding: 0;
+  padding-block: 0;
+  padding-inline: var(--space-2) calc(var(--size-tap) + var(--space-1));
   border: 0;
   background: transparent;
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-md);
+}
+
+.search__input::-webkit-search-cancel-button,
+.search__input::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
 }
 
 .search__input::placeholder {
@@ -220,6 +297,10 @@ svg {
 
 .search__input:focus {
   outline: none;
+}
+
+.search__input:placeholder-shown + .search__clear {
+  visibility: hidden;
 }
 
 .topbar__actions {

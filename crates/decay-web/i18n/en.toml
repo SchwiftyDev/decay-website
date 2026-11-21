@@ -9,6 +9,7 @@
 "nav.design" = "Design"
 "nav.search_label" = "Search"
 "nav.search_placeholder" = "Search"
+"nav.search_clear" = "Clear search"
 "nav.exchange" = "The Exchange"
 "nav.balance_value" = "0"
 "nav.balance_amount" = "{balance} Debucks"
