@@ -122,8 +122,8 @@ $rowBad = $results | Where-Object { $_.friends -and $_.friends.dir -ne 'row' }
 if ($rowBad) { throw "home friends are not a row: $(($rowBad | ForEach-Object { $_.path }) -join ', ')" }
 $wrapBad = $results | Where-Object { $_.friends -and $_.friends.wrap -ne 'nowrap' }
 if ($wrapBad) { throw "friends wrap into rows on mobile: $(($wrapBad | ForEach-Object { $_.path }) -join ', ')" }
-$controlsBad = $results | Where-Object { $_.friends -and $_.controls -ne 'none' }
-if ($controlsBad) { throw "friends arrows show on mobile: $(($controlsBad | ForEach-Object { $_.path }) -join ', ')" }
+$arrowBad = $results | Where-Object { $_.path -eq '/home/' -and $_.controls -ne 'flex' }
+if ($arrowBad) { throw "friends arrows hidden on mobile: $(($arrowBad | ForEach-Object { $_.controls }) -join ', ')" }
 
 $ws.Dispose()
 Write-Output "SHOTS_OK $OutDir"

@@ -95,6 +95,9 @@ $desktop = @'
     },
     overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     arrows: controls.querySelectorAll('button').length,
+    controlsCenter: Math.round(controls.getBoundingClientRect().x + controls.getBoundingClientRect().width / 2),
+    controlsTop: Math.round(controls.getBoundingClientRect().top),
+    headingBottom: Math.round(document.querySelector('#friends-heading').getBoundingClientRect().bottom),
     previousDisabled: prev.disabled,
     arrowWidth: Math.round(next.getBoundingClientRect().width),
     gap: Math.round(innerHeight - lr.bottom),
@@ -118,6 +121,7 @@ Shot 'desktop-top.png'
 
 Check 'desktop has no horizontal overflow' ($d.overflowX -eq 0) "$($d.overflowX)px"
 Check 'two step arrows render' ($d.arrows -eq 2 -and $d.arrowWidth -ge 20) "$($d.arrows) / $($d.arrowWidth)px"
+Check 'arrows sit centred under the heading' (([Math]::Abs($d.controlsCenter - $d.centers.column) -le 2) -and ($d.controlsTop -ge $d.headingBottom)) "$($d.controlsCenter)/$($d.controlsTop)"
 Check 'up arrow starts disabled' ($d.previousDisabled -eq $true)
 Check 'column ends with a visible gutter' ($d.gap -ge 24) "$($d.gap)px"
 Check 'last row is clipped at the end' ($d.partialRows -ge 1) "$($d.partialRows) rows"
@@ -166,6 +170,7 @@ $null = Evaluate '(() => { document.querySelector(".friends__controls [data-drag
 Start-Sleep -Milliseconds 450
 $afterDown = (Evaluate '(() => { const l = document.querySelector("[data-drag-rail]"); return JSON.stringify({ t: Math.round(l.scrollTop) }); })()').t
 Check 'down arrow steps forward' ($afterDown -gt $beforeDown) "$beforeDown -> $afterDown"
+Check 'one click moves one row' (($afterDown - $beforeDown) -ge 80 -and ($afterDown - $beforeDown) -le 120) "$($afterDown - $beforeDown)px"
 
 $null = Evaluate '(() => { document.querySelector(".friends__controls [data-drag-previous]").click(); return JSON.stringify({ ok: true }); })()'
 Start-Sleep -Milliseconds 450
@@ -240,7 +245,7 @@ $m | ConvertTo-Json -Compress | Write-Output
 Shot 'mobile-top.png'
 Check 'mobile has no horizontal overflow' ($m.overflowX -eq 0) "$($m.overflowX)px"
 Check 'mobile friends are one row' ($m.dir -eq 'row' -and $m.wrap -eq 'nowrap') "$($m.dir)/$($m.wrap)"
-Check 'mobile arrows hidden' ($m.controls -eq 'none') "$($m.controls)"
+Check 'mobile arrows show like the rails' ($m.controls -eq 'flex' -and $m.arrows -eq 2) "$($m.controls)/$($m.arrows)"
 Check 'mobile row actually overflows for dragging' ($m.scrollWidth -gt $m.clientWidth) "$($m.scrollWidth)/$($m.clientWidth)"
 Check 'mobile rail starts collapsed' ($m.railOpen -eq $false -and $m.railHeight -lt 100) "$($m.railOpen)/$($m.railHeight)"
 
@@ -314,7 +319,7 @@ $t | ConvertTo-Json -Compress | Write-Output
 Shot 'tablet-home.png'
 Check 'tablet has no horizontal overflow' ($t.overflowX -eq 0) "$($t.overflowX)px"
 Check 'tablet friends stay a row' ($t.dir -eq 'row' -and $t.wrap -eq 'nowrap') "$($t.dir)/$($t.wrap)"
-Check 'tablet arrows hidden' ($t.controls -eq 'none') "$($t.controls)"
+Check 'tablet arrows show like the rails' ($t.controls -eq 'flex') "$($t.controls)"
 Check 'tablet rail collapsed' ($t.railOpen -eq $false) "$($t.railOpen)"
 
 $ws.Dispose()

@@ -960,7 +960,7 @@ exchange__item-label.sk-line,
      offset, main's top padding and a full gutter below all come out of the
      budget, so the clipped last row and the space past it stay visible even
      before the page has scrolled. */
-  max-block-size: calc(100dvh - var(--size-topbar) - var(--space-4) - 4rem);
+  max-block-size: calc(100dvh - var(--size-topbar) - var(--space-4) - 5rem);
 }
 
 .home-sections > .carousel,
@@ -970,7 +970,10 @@ exchange__item-label.sk-line,
 
 .home-sections > .friends .section-header {
   flex: 0 0 auto;
+  flex-direction: column;
   justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
   text-align: center;
 }
 
@@ -979,12 +982,18 @@ exchange__item-label.sk-line,
   margin-inline-start: 0;
 }
 
-/* The same step controls the horizontal rails use, at the column's top left. */
+/* The same step controls the horizontal rails use, centred under the
+   heading. The carousel's left/right glyphs are rotated so the column's
+   pair points up and down without a second set of icons. */
 .home-sections > .friends .friends__controls {
   position: static;
   display: flex;
-  align-self: flex-start;
-  gap: var(--space-1);
+  align-self: center;
+  gap: var(--space-2);
+}
+
+.home-sections > .friends .friends__controls .carousel__arrow-icon {
+  transform: rotate(90deg);
 }
 
 .home-sections > .friends .friends__rail {
@@ -1070,8 +1079,13 @@ exchange__item-label.sk-line,
     max-block-size: none;
   }
 
+  /* On a row the header matches the carousels exactly: heading at the
+     start, arrow pair at the end. */
   .home-sections > .friends .section-header {
-    justify-content: flex-start;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
     text-align: start;
   }
 
@@ -1086,7 +1100,12 @@ exchange__item-label.sk-line,
   }
 
   .home-sections > .friends .friends__controls {
-    display: none;
+    display: flex;
+    align-self: center;
+  }
+
+  .home-sections > .friends .friends__controls .carousel__arrow-icon {
+    transform: none;
   }
 
   /* Short viewports get the original row of faces back: the sticky column,
@@ -1097,7 +1116,12 @@ exchange__item-label.sk-line,
     align-items: flex-start;
     gap: var(--space-3);
     max-block-size: none;
-    overflow: hidden;
+    /* A row scrolls natively on touch, like the carousels, while drag.js
+       still supplies mouse and pen dragging. */
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
     cursor: grab;
   }
 

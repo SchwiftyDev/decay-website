@@ -230,12 +230,12 @@ FRIENDS_CONTROLS = (
     '<button class="carousel__arrow" type="button" data-drag-previous=""'
     ' aria-label="Previous friends" aria-controls="friends-list">'
     '<svg class="carousel__arrow-icon" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false">'
-    '<path d="M213.66,122.34l-80-80a8,8,0,0,0-11.32,0l-80,80a8,8,0,0,0,11.32,11.32L128,59.31l74.34,74.35a8,8,0,0,0,11.32-11.32Z">'
+    '<path d="M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z">'
     "</path></svg></button>"
     '<button class="carousel__arrow" type="button" data-drag-next=""'
     ' aria-label="Next friends" aria-controls="friends-list">'
     '<svg class="carousel__arrow-icon" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false">'
-    '<path d="M213.66,133.66l-80,80a8,8,0,0,1-11.32,0l-80-80a8,8,0,0,1,11.32-11.32L128,196.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z">'
+    '<path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z">'
     "</path></svg></button></div>"
 )
 
@@ -265,10 +265,17 @@ assert FRIENDS_RAIL.count("</ul>") == 1, "friends list has more than one list"
 FRIENDS_RAIL = FRIENDS_RAIL.replace("</ul>", "</ul></div>")
 FRIENDS_RAIL, friends_root = re.subn(
     r'(<section class="friends" aria-labelledby="friends-heading")>',
-    r'\1 data-drag="y">' + FRIENDS_CONTROLS,
+    r'\1 data-drag="y">',
     FRIENDS_RAIL,
 )
 assert friends_root == 1, "friends section anchor missing"
+# The step arrows live in the section header, the way the carousels put
+# theirs beside the heading, so the mobile row and the desktop column share
+# one header layout instead of a free-floating control block.
+assert FRIENDS_RAIL.count("</h2></div>") == 1, "friends header anchor missing"
+FRIENDS_RAIL = FRIENDS_RAIL.replace(
+    "</h2></div>", "</h2>" + FRIENDS_CONTROLS + "</div>"
+)
 
 home = HOME
 home, count = re.subn(r'<aside class="rail".*?</aside>', lambda _: render_rail("/home"), home, flags=re.S)

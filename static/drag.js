@@ -78,15 +78,25 @@
       frame = requestAnimationFrame(step);
     };
 
-    const advance = (direction) => {
-      const list = stops();
-      if (!list.length) return;
-      const current = position();
-      if (direction > 0) animate(list.find((stop) => stop > current + 1) ?? extent());
-      else {
-        const behind = list.filter((stop) => stop < current - 1);
-        animate(behind.length ? behind[behind.length - 1] : 0);
+    /* One click moves exactly one row (or one card, on a row). The step is
+       read from the layout, so a click can never fall through to the rail's
+       end when the stop list has not settled yet - that fallback turned a
+       short list into a jump to the bottom. */
+    const step = () => {
+      const children = rail.children;
+      if (!children.length) return 0;
+      const first = children[0].getBoundingClientRect();
+      if (children.length > 1) {
+        const second = children[1].getBoundingClientRect();
+        const distance = vertical ? second.top - first.top : second.left - first.left;
+        if (distance > 0) return distance;
       }
+      return vertical ? first.height : first.width;
+    };
+    const advance = (direction) => {
+      const size = step();
+      if (!(size > 0) || extent() <= 1) return;
+      animate(position() + direction * size);
     };
 
     if (previous) previous.addEventListener("click", () => advance(-1));
