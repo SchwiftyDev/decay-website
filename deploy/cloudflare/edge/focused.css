@@ -985,9 +985,14 @@ exchange__item-label.sk-line,
   gap: var(--space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.home-sections > .friends .friends__list::-webkit-scrollbar {
+  display: none;
 }
 
 .home-sections > .friends .is-dragging .friends__list {
@@ -1004,7 +1009,7 @@ exchange__item-label.sk-line,
   flex-direction: row;
   align-items: center;
   gap: var(--space-3);
-  min-block-size: 3.25rem;
+  min-block-size: 4rem;
   padding-inline: var(--space-2);
   border-radius: var(--radius-round);
   -webkit-user-drag: none;
@@ -1017,8 +1022,8 @@ exchange__item-label.sk-line,
 
 .home-sections > .friends .friend__avatar {
   flex: 0 0 auto;
-  inline-size: 3.25rem;
-  block-size: 3.25rem;
+  inline-size: 4rem;
+  block-size: 4rem;
 }
 
 @media (max-width: 64rem) {

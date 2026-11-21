@@ -58,6 +58,8 @@ $geometry = @'
     pitch: Math.round(second.getBoundingClientRect().top - first.getBoundingClientRect().top),
     clientH: list.clientHeight,
     scrollH: list.scrollHeight,
+    scrollbarWidth: getComputedStyle(list).scrollbarWidth,
+    scrollbarPx: list.offsetWidth - list.clientWidth,
     listBottom: Math.round(list.getBoundingClientRect().bottom),
     viewport: innerHeight,
     basis: cs.flexBasis,
@@ -104,7 +106,8 @@ if ($geo.rows -ne 14) { throw "expected 14 friend rows, saw $($geo.rows)" }
 if ($geo.names -ne 0) { throw "expected no name labels, saw $($geo.names)" }
 if ($geo.badge -ne '99+') { throw 'home friends badge missing' }
 if (-not $geo.badgeBeforeArrow) { throw 'badge is not before the arrow' }
-if ($geo.pitch -gt 64) { throw "row pitch too loose: $($geo.pitch)" }
-if ($geo.avatar -lt 48) { throw "avatar too small: $($geo.avatar)" }
+if ($geo.pitch -lt 72 -or $geo.pitch -gt 84) { throw "row pitch wrong: $($geo.pitch)" }
+if ($geo.avatar -lt 60) { throw "avatar too small: $($geo.avatar)" }
+if ($geo.scrollbarWidth -ne 'none' -or $geo.scrollbarPx -ne 0) { throw "visible scrollbar: $($geo.scrollbarWidth) / $($geo.scrollbarPx)px" }
 if ($geo.listBottom -gt $geo.viewport) { throw "friends list runs past the viewport: $($geo.listBottom) > $($geo.viewport)" }
 Write-Output 'DRAG_OK'
