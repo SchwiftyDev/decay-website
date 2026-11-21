@@ -123,10 +123,10 @@
 "home.recent.tier.extreme" = "Extreme"
 
 "home.recommended.heading" = "Recommended"
-"home.recommended.status" = "Showing {shown} of {total} recommendations"
-"home.recommended.load_more" = "Load more recommendations"
-"home.recommended.error" = "Recommendations could not load. Try again."
-"home.recommended.no_js" = "Enable JavaScript to load more recommendations as you scroll."
+"home.recommended.status" = "Showing {shown} of {total} games"
+"home.recommended.load_more" = "Load more games"
+"home.recommended.error" = "Games could not load. Try again."
+"home.recommended.no_js" = "Enable JavaScript to load more games as you scroll."
 
 "profile.title" = "Profile"
 "profile.display_name" = "Display Name"

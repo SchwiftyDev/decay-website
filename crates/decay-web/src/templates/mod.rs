@@ -803,6 +803,7 @@ fn friends_section(locale: Locale, i18n: &I18n, friend_count: usize) -> Markup {
 struct RecommendedSection<'a> {
     heading: &'a str,
     heading_id: &'a str,
+    show_heading: bool,
     status_key: &'static str,
     load_more_key: &'static str,
     error_key: &'static str,
@@ -823,9 +824,11 @@ fn recommended_section(locale: Locale, i18n: &I18n, section: &RecommendedSection
     let no_js = i18n.t(locale, section.no_js_key);
     html! {
         section class="recommended" aria-labelledby=(section.heading_id) {
-            div class="section-header" {
-                h2 class="section-heading" id=(section.heading_id) {
-                    (section.heading)
+            @if section.show_heading {
+                div class="section-header" {
+                    h2 class="section-heading" id=(section.heading_id) {
+                        (section.heading)
+                    }
                 }
             }
             ul
@@ -944,6 +947,7 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
                 &RecommendedSection {
                     heading: &recommended_heading,
                     heading_id: "recommended-heading",
+                    show_heading: true,
                     status_key: "home.recommended.status",
                     load_more_key: "home.recommended.load_more",
                     error_key: "home.recommended.error",
@@ -995,7 +999,11 @@ pub fn recommended_page(
 ) -> Markup {
     let title = i18n.t(locale, title_key);
     let content = html! {
-        h1 class="visually-hidden" { (&title) }
+        header class="page-head" {
+            div {
+                h1 class="page-title" id=(heading_id) { (&title) }
+            }
+        }
         div class="home-sections" {
             (recommended_section(
                 locale,
@@ -1003,6 +1011,7 @@ pub fn recommended_page(
                 &RecommendedSection {
                     heading: &title,
                     heading_id,
+                    show_heading: false,
                     status_key: "discover.status",
                     load_more_key: "discover.load_more",
                     error_key: "discover.error",
@@ -2278,8 +2287,10 @@ mod tests {
             assert!(page.len() < 100_000);
             assert!(page.contains(&format!("<title>{title} \u{00b7} Decay</title>")));
             assert!(page.contains(&format!(
-                "<h2 class=\"section-heading\" id=\"{heading_id}\">{title}</h2>"
+                "<h1 class=\"page-title\" id=\"{heading_id}\">{title}</h1>"
             )));
+            assert_eq!(page.matches("<h1").count(), 1);
+            assert!(!page.contains("class=\"section-heading\""));
             assert!(!page.contains("class=\"section-heading__link\""));
             assert!(!page.contains("data-carousel"));
             assert_eq!(page.matches("class=\"recommended__grid\"").count(), 1);

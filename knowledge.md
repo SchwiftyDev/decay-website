@@ -71,8 +71,8 @@ variable 400-700. Their OFL texts are in `static/licenses/`.
 **The asset store rejects unknown extensions and symlinks.** CSS, images, fonts, and one budgeted
 first-party JavaScript island (`carousel.js`, at most 10 KiB) are allowed. The per-asset,
 JavaScript, and whole-tree byte limits are enforced during startup, so an oversized asset fails
-the server rather than a later check. The minified script is currently 10154 bytes, leaving
-86 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
+the server rather than a later check. The minified script is currently 9759 bytes, leaving
+481 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
 `build_pages.py` ships `carousel.js` only to pages with one of its hooks (`data-carousel`,
 `data-friends-list`, `data-profile-bio`, `data-profile-select`, `data-recommended-list`,
 `data-search`) and
@@ -402,13 +402,11 @@ Returned To, Most Earning, and Most Rated. Every section heading links to `/disc
 the same trailing arrow as Recent; each destination is a standalone Recommended wall. Keep all
 eight carousels progressively enhanced and avoid duplicating carousel JavaScript per section.
 
-**Recommended is a finite 400-card wall of full Recent-style placeholder game cards.** The Rust template server-renders the first 40 cards; `static/carousel.js` uses an `IntersectionObserver` sentinel to request `/recommended-feed?offset=40`, then continues in 40-card batches through offset 360. The endpoint is localized, uncached (`no-store`), hard-capped by `HOME_RECOMMENDED_TOTAL`, and
-returns a fragment rather than a page shell. The list uses CSS grid: two columns by default, three at `40rem`, and four at `103.75rem`. Every card is a real `<a>` to `/games/1/placeholder-game-name` (same placeholder as the Recent cards, `draggable="false"`), and the `<li>` items are not `aria-hidden`; loading progress announces through a polite live region. The manual retry button is hidden unless loading fails or `IntersectionObserver` is unavailable; with no JavaScript the page keeps the first 40 cards plus a note. Do not restore flex sizing, section scrolling, a clickable Recommended heading, or the old decorative (`div`, `aria-hidden`) card markup.
+**Recommended is a finite 400-card wall of full Recent-style placeholder game cards.** The Rust template server-renders the first 40 cards; `static/carousel.js` clones cards from that batch in 40-card batches as an `IntersectionObserver` sentinel comes into view, through 400. Cloning keeps the wall working on the static Pages build, where `/recommended-feed` does not exist; the localized endpoint still exists but the script no longer depends on it. The list uses CSS grid: two columns by default, three at `40rem`, and four at `103.75rem`. Every card is a real `<a>` to `/games/1/placeholder-game-name` (same placeholder as the Recent cards, `draggable="false"`), and the `<li>` items are not `aria-hidden`; loading progress announces through a polite live region. The “Load more games” button is hidden while the observer appends, appears when `IntersectionObserver` is unavailable, and hides once the wall is complete; with no JavaScript the page keeps the first 40 cards plus a note. Do not restore flex sizing, section scrolling, a clickable Recommended heading, or the old decorative (`div`, `aria-hidden`) card markup.
 
 **Discover, discovery, and recent pages reuse the same 400-card Recommended wall.**
 `/discover/popular`, `/discover/trending`, `/discover/promising`, `/discover/recommended`,
-`/discover/favourites`, and `/recent` each render one plain, non-clickable section heading plus the shared Recommended grid and
-infinite-scroll feed. The eight `/discovery/{section}` walls back the Listings headings: featured,
+`/discover/favourites`, and `/recent` each render a visible `h1.page-title` — the same 48px scale as Listings — plus the shared Recommended grid and load-more behaviour. The wall's `aria-labelledby` points at that `h1`, so there is no duplicate section heading. The eight `/discovery/{section}` walls back the Listings headings: featured,
 popular, trending, promising, play-with-friends, most-returned-to, most-earning, and most-rated.
 They have no carousel. The rail highlights the matching `/discover/*` path; `/recent` and the
 `/discovery/*` walls have no dedicated rail row.

@@ -824,10 +824,10 @@ exchange__item-label.sk-line,
 /* 404: one compact empty state, centered in the content column. */
 .not-found {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 12rem;
-  gap: var(--space-4) var(--space-6);
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: var(--space-5) var(--space-7);
   align-items: center;
-  max-inline-size: 42rem;
+  max-inline-size: 54rem;
   margin: clamp(var(--space-5), 8vh, var(--space-8)) auto 0;
 }
 
@@ -855,7 +855,7 @@ exchange__item-label.sk-line,
 @media (max-width: 64rem) {
   .not-found {
     grid-template-columns: 1fr;
-    max-inline-size: 30rem;
+    max-inline-size: 34rem;
     margin-block-start: var(--space-6);
     text-align: center;
   }
@@ -872,7 +872,7 @@ exchange__item-label.sk-line,
 
   .not-found__art {
     order: -1;
-    inline-size: 9rem;
+    inline-size: 12rem;
     margin-inline: auto;
   }
 }
@@ -884,7 +884,7 @@ exchange__item-label.sk-line,
   }
 
   .not-found__art {
-    inline-size: 8rem;
+    inline-size: 10rem;
   }
 }
 

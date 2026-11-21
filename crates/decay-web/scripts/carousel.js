@@ -491,14 +491,13 @@
   }
 
   const total = Number(list.dataset.recommendedTotal) || 0;
-  const feed = list.dataset.recommendedFeed;
+  const batch = Math.max(1, Number(list.dataset.recommendedBatch) || 1);
   const status = section.querySelector("[data-recommended-status]");
   const sentinel = section.querySelector("[data-recommended-sentinel]");
   const more = section.querySelector("[data-recommended-more]");
   const statusTemplate = list.dataset.recommendedStatusTemplate ?? "";
-  const errorMessage = list.dataset.recommendedError ?? "";
-  let shown = list.querySelectorAll("[data-recommended-item]").length;
-  let loading = false;
+  const seed = Array.from(list.querySelectorAll("[data-recommended-item]"));
+  let shown = seed.length;
   let complete = shown >= total;
 
   const announce = () => {
@@ -518,56 +517,28 @@
     }
   };
 
+  // Every card on this wall is a placeholder, so appending clones keeps Load
+  // more working on the static Pages build, where no feed endpoint exists.
   const load = () => {
-    if (loading || complete || !feed) {
+    if (complete || seed.length === 0) {
       return;
     }
-    loading = true;
-    list.setAttribute("aria-busy", "true");
-    if (more instanceof HTMLElement) {
-      more.hidden = true;
+    const count = Math.min(batch, total - shown);
+    const fragment = document.createDocumentFragment();
+    for (let index = 0; index < count; index += 1) {
+      fragment.append(seed[(shown + index) % seed.length].cloneNode(true));
     }
-
-    fetch(`${feed}?offset=${shown}`, {
-      headers: { Accept: "text/html" },
-      credentials: "same-origin",
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Recommended feed request failed");
-        }
-        return response.text();
-      })
-      .then((markup) => {
-        const template = document.createElement("template");
-        template.innerHTML = markup;
-        const added = template.content.querySelectorAll("[data-recommended-item]");
-        if (added.length === 0) {
-          finish();
-          return;
-        }
-        shown += added.length;
-        list.append(template.content);
-        announce();
-        if (shown >= total) {
-          finish();
-        } else {
-          observer?.observe(sentinel);
-        }
-      })
-      .catch(() => {
-        observer?.disconnect();
-        if (status instanceof HTMLElement) {
-          status.textContent = errorMessage;
-        }
-        if (more instanceof HTMLElement) {
-          more.hidden = false;
-        }
-      })
-      .finally(() => {
-        loading = false;
-        list.removeAttribute("aria-busy");
-      });
+    shown += count;
+    list.append(fragment);
+    announce();
+    if (shown >= total) {
+      finish();
+    } else {
+      observer?.observe(sentinel);
+    }
+    if (!observer && more instanceof HTMLElement) {
+      more.hidden = false;
+    }
   };
 
   let observer = null;
