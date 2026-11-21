@@ -69,6 +69,8 @@ $geometry = @'
     scrollH: list.scrollHeight,
     scrollbarWidth: getComputedStyle(list).scrollbarWidth,
     scrollbarPx: list.offsetWidth - list.clientWidth,
+    overflowY: getComputedStyle(list).overflowY,
+    bottomGap: Math.round(innerHeight - list.getBoundingClientRect().bottom),
     listBottom: Math.round(list.getBoundingClientRect().bottom),
     viewport: innerHeight,
     basis: cs.flexBasis,
@@ -124,8 +126,21 @@ $post = Evaluate 21 @'
   });
 })()
 '@
-$ws.Dispose()
 $post | ConvertTo-Json -Compress | Write-Output
+
+Send-Cdp 22 'Input.dispatchMouseEvent' @{ type = 'mouseWheel'; x = $geo.x; y = $geo.y; deltaX = 0; deltaY = -400 }
+$null = Receive-Cdp
+Start-Sleep -Milliseconds 250
+$wheel = Evaluate 23 @'
+(() => {
+  const list = document.querySelector('[data-drag-rail]');
+  return JSON.stringify({ scrollTop: Math.round(list.scrollTop), page: Math.round(scrollY) });
+})()
+'@
+$wheel | ConvertTo-Json -Compress | Write-Output
+if ($wheel.scrollTop -ne $post.scrollTop) { throw "wheel scrolls the friends rail: $($post.scrollTop) -> $($wheel.scrollTop)" }
+
+$ws.Dispose()
 
 if ($post.scrollTop -le 0) { throw 'drag did not scroll the friends rail' }
 if ($post.drags -ne 0) { throw 'native link drag fired' }
@@ -133,8 +148,10 @@ if ($geo.rows -ne 14) { throw "expected 14 friend rows, saw $($geo.rows)" }
 if ($geo.names -ne 0) { throw "expected no name labels, saw $($geo.names)" }
 if ($geo.badge -ne '99+') { throw 'home friends badge missing' }
 if (-not $geo.badgeBeforeArrow) { throw 'badge is not before the arrow' }
-if ($geo.pitch -lt 88 -or $geo.pitch -gt 96) { throw "row pitch wrong: $($geo.pitch)" }
-if ($geo.avatar -lt 76) { throw "avatar too small: $($geo.avatar)" }
+if ($geo.pitch -lt 92 -or $geo.pitch -gt 104) { throw "row pitch wrong: $($geo.pitch)" }
+if ($geo.avatar -lt 84) { throw "avatar too small: $($geo.avatar)" }
+if ($geo.overflowY -ne 'hidden') { throw "friends rail is wheel-scrollable: $($geo.overflowY)" }
+if ($geo.bottomGap -lt 24) { throw "no visible ending below the column: $($geo.bottomGap)px" }
 if ([Math]::Abs($geo.centers.heading - $geo.centers.column) -gt 2) { throw "heading off centre: $($geo.centers | ConvertTo-Json -Compress)" }
 if ([Math]::Abs($geo.centers.avatar - $geo.centers.column) -gt 2) { throw "avatars off centre: $($geo.centers | ConvertTo-Json -Compress)" }
 if ($geo.scrollbarWidth -ne 'none' -or $geo.scrollbarPx -ne 0) { throw "visible scrollbar: $($geo.scrollbarWidth) / $($geo.scrollbarPx)px" }

@@ -956,9 +956,11 @@ exchange__item-label.sk-line,
   flex-direction: column;
   gap: var(--space-3);
   min-block-size: 0;
-  /* main's top padding and the sticky offset both sit above the column, so
-     both come out of the viewport budget or the last row is cut off. */
-  max-block-size: calc(100dvh - var(--size-topbar) - var(--space-6) - var(--space-4));
+  /* The column ends above the fold at every scroll position: the sticky
+     offset, main's top padding and a full gutter below all come out of the
+     budget, so the clipped last row and the space past it stay visible even
+     before the page has scrolled. */
+  max-block-size: calc(100dvh - var(--size-topbar) - var(--space-4) - 4rem);
 }
 
 .home-sections > .carousel,
@@ -997,7 +999,9 @@ exchange__item-label.sk-line,
      the column so their avatars can centre on the Friends heading. */
   align-items: stretch;
   gap: var(--space-2);
-  overflow-y: auto;
+  /* Drag and keyboard only: an overflow-hidden box still exposes scrollTop
+     for drag.js, but the wheel no longer scrolls the column. */
+  overflow-y: hidden;
   overscroll-behavior: contain;
   scrollbar-width: none;
   cursor: grab;
@@ -1024,7 +1028,7 @@ exchange__item-label.sk-line,
   align-items: center;
   justify-content: center;
   gap: 0;
-  min-block-size: 5rem;
+  min-block-size: 5.5rem;
   padding-inline: 0;
   border-radius: var(--radius-round);
   -webkit-user-drag: none;
@@ -1037,8 +1041,8 @@ exchange__item-label.sk-line,
 
 .home-sections > .friends .friend__avatar {
   flex: 0 0 auto;
-  inline-size: 5rem;
-  block-size: 5rem;
+  inline-size: 5.5rem;
+  block-size: 5.5rem;
 }
 
 @media (max-width: 64rem) {
