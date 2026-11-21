@@ -56,6 +56,7 @@
     let frame = 0;
     const animate = (target) => {
       cancelAnimationFrame(frame);
+      root.classList.remove("is-moving");
       const destination = clamp(target, 0, extent());
       const from = position();
       const distance = destination - from;
@@ -64,6 +65,10 @@
         settle();
         return;
       }
+      /* Same as the carousels' carousel--moving: snap is off while the step
+         glides. A proximity snap lands every frame on a row start, which
+         turned the 200ms ease into a single jump. */
+      root.classList.add("is-moving");
       const start = performance.now();
       const step = (now) => {
         const t = Math.min(1, (now - start) / 200);
@@ -73,6 +78,7 @@
           frame = 0;
           place(destination);
           settle();
+          root.classList.remove("is-moving");
         }
       };
       frame = requestAnimationFrame(step);

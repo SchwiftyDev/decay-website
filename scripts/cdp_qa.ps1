@@ -187,8 +187,11 @@ $beforeDown = (Evaluate '(() => { const l = document.querySelector("[data-drag-r
 MoveMouse $arrowPoint.x $arrowPoint.y
 Press $arrowPoint.x $arrowPoint.y
 Release $arrowPoint.x $arrowPoint.y
-Start-Sleep -Milliseconds 450
+Start-Sleep -Milliseconds 80
+$midDown = Evaluate '(() => { const l = document.querySelector("[data-drag-rail]"); return JSON.stringify({ t: Math.round(l.scrollTop), snap: getComputedStyle(l).scrollSnapType }); })()'
+Start-Sleep -Milliseconds 400
 $afterDown = (Evaluate '(() => { const l = document.querySelector("[data-drag-rail]"); return JSON.stringify({ t: Math.round(l.scrollTop) }); })()').t
+Check 'down arrow glides with snap off, like a carousel' ($midDown.t -gt $beforeDown -and $midDown.t -lt $afterDown -and $midDown.snap -eq 'none') "$beforeDown -> $($midDown.t) ($($midDown.snap)) -> $afterDown"
 Check 'down arrow steps forward' ($afterDown -gt $beforeDown) "$beforeDown -> $afterDown"
 Check 'one click moves one row' (($afterDown - $beforeDown) -ge 80 -and ($afterDown - $beforeDown) -le 120) "$($afterDown - $beforeDown)px"
 

@@ -718,7 +718,8 @@
   scroll-snap-align: start;
 }
 
-[data-drag].is-dragging [data-drag-rail] {
+[data-drag].is-dragging [data-drag-rail],
+[data-drag].is-moving [data-drag-rail] {
   scroll-snap-type: none;
 }
 
