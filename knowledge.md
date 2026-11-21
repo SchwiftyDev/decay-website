@@ -159,10 +159,10 @@ surface. The neutral `--color-accent` is for links, selection, section chevrons,
 hover, active tab underlines, and primary buttons. Do not let red become a general link or button
 color, and do not add a second chromatic role without a budget review.
 
-**The disputes illustration is the only decorative use of red.** Its document and lens handle stay
-in the cool neutral ramp; the flagged line, status dot and lens rim use `#b34b4b`, so the art
-belongs to the shell instead of carrying a second blue or purple palette. Do not run it through a
-grayscale filter or restore the old blue/violet gradients.
+**The disputes illustration is the only decorative use of red.** The balance tips toward a
+flagged document against a conversation; the flag, hub dot and ambient glow use `#b34b4b`, so
+the art belongs to the shell instead of carrying a second blue or purple palette. Do not run it
+through a grayscale filter or restore the old blue/violet gradients.
 
 **`--color-border` is for separation, not for control boundaries.** It is intentionally quieter
 than 3:1. The search field, exchange filter summaries, page-search inputs and profile-name prompt
@@ -210,9 +210,10 @@ desktop media query overrides that with `content-visibility: visible` and keeps 
 can leave a permanently blank sidebar. With the details closed on desktop, Chromium's
 accessibility tree still exposes the rail links; preserve that when changing the override.
 
-**Active sidebar state is weight only.** `aria-current="page"` and focus/active switch the label
-to 700; there is no filled background, color accent, or bar. The icons stay muted even on the
-current item. This is deliberate and should survive future navigation work.
+**Active sidebar state is weight plus a filled icon.** `aria-current="page"` and focus/active
+switch the label to 700 and lift the icon to `--color-text`; the icon's soft-fill layer uses
+text at 20%. There is still no filled row background, color accent, or bar. Hover lifts the icon
+and leaves the fill clear. The settings button gets the same fill while its panel is open.
 
 **The search field is a pill with a visible boundary.** Its fill is `--color-surface` and its
 border is `--color-control-border`; keyboard focus switches the border to `--color-accent`, with
@@ -237,10 +238,13 @@ balance's tabular-looking number is the only place it appears. Resist applying B
 headings. The additional bio fonts are user content choices only; they must not leak into the
 interface, headings, or controls.
 
-**Inline SVG icons come from Phosphor geometry in `templates/icons.rs`.** They are decorative
-(`aria-hidden="true"`, `focusable="false"`) and never create network requests. An icon-only link
-must carry its own `aria-label`; a visible icon paired with a label remains hidden from assistive
-technology. Do not replace these with an icon font or sprite.
+**Inline SVG shell icons use the 24px outline sheet in `templates/icons.rs`.** Each has a
+`<g class="icon__fill">` soft-fill layer and an outline at 1.6 stroke; active/focused rows set
+`--ic-fill`. The design rail's folder, layers, tray and chart glyphs come from the same sheet.
+Formatting, arrows, search and close glyphs keep their Phosphor utility geometry.
+All icons are decorative (`aria-hidden="true"`, `focusable="false"`) and never create network
+requests. An icon-only link must carry its own `aria-label`; a visible icon paired with a label
+remains hidden from assistive technology. Do not replace these with an icon font or sprite.
 
 **Brand marks are separate from UI icons.** They live in `static/brand/`; `DefaultPack.svg` is
 the engine icon sheet and is not a website source. Use `logo.svg` and `wordmark.svg` inline so they

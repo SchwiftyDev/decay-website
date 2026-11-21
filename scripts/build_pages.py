@@ -62,9 +62,17 @@ HEADING_ARROW = take(r'<svg class="rail__heading-icon".*?</svg>', RAIL_HTML, "he
 
 
 ICON_ALIASES = {"/friends": "/connections"}
+DESIGN_ICONS = {
+    "projects": '<svg class="rail__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><g class="icon__fill"><path d="M3.5 7a2 2 0 0 1 2-2h3.8a2 2 0 0 1 1.5.7l1.1 1.3h6.6a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></g><path d="M3.5 7a2 2 0 0 1 2-2h3.8a2 2 0 0 1 1.5.7l1.1 1.3h6.6a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+    "assets": '<svg class="rail__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><g class="icon__fill"><path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z"/></g><path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z"/><path d="M3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/></svg>',
+    "publish": '<svg class="rail__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><g class="icon__fill"><path d="M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5z"/></g><path d="M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5z"/><path d="M12 14V4M7.5 8.5L12 4l4.5 4.5"/></svg>',
+    "insights": '<svg class="rail__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><g class="icon__fill"><path d="M8 15l3.5-4.5 3 2.5 4.5-6V18H8z"/></g><path d="M4 4.5v13.5a2 2 0 0 0 2 2h13.5"/><path d="M8 15l3.5-4.5 3 2.5 4.5-6"/></svg>',
+}
 
 
 def rail_icon(href: str) -> str:
+    if href in DESIGN_ICONS:
+        return DESIGN_ICONS[href]
     for candidate in (href, ICON_ALIASES.get(href)):
         if not candidate:
             continue
@@ -747,7 +755,6 @@ write("shop/index.html", page("Shop", shop, busy=True))
 
 art_404 = (BRAND / "404-art.svg").read_text(encoding="utf-8").strip()
 assert art_404.startswith("<svg"), "404 art is not an svg"
-art_404 = art_404.replace("<svg ", '<svg fill="currentColor" ', 1)
 not_found = f"""<div class="not-found">
 <div>
 <h1 class="page-title">Uhm, this is awkward…</h1>
@@ -966,14 +973,14 @@ design_topbar = (
 design_first = "".join(
     (
         rail_item("Home", "#design-home", "/home", "#design-home"),
-        rail_item("Projects", "#design-projects", "/games", "#design-home"),
-        rail_item("Assets", "#design-assets", "/character", "#design-home"),
-        rail_item("Publish", "#design-publish", "/discover/promising", "#design-home"),
+        rail_item("Projects", "#design-projects", "projects", "#design-home"),
+        rail_item("Assets", "#design-assets", "assets", "#design-home"),
+        rail_item("Publish", "#design-publish", "publish", "#design-home"),
     )
 )
 design_grow = "".join(
     (
-        rail_item("Insights", "#design-insights", "/discover/popular", "#design-home"),
+        rail_item("Insights", "#design-insights", "insights", "#design-home"),
         rail_item("Team", "#design-team", "/friends", "#design-home"),
     )
 )

@@ -1,12 +1,12 @@
 //! Inline icon geometry.
 //!
-//! Geometry is adapted from Phosphor Icons (<https://phosphoricons.com>), MIT
-//! licensed. The paths are compiled into the page instead of loaded from a
-//! sprite or CDN, so rendering an icon never creates a network request.
+//! Shell icons follow the 24px outline sheet: one soft-fill layer and one
+//! outline, both compiled into the page. Utility icons keep their existing
+//! Phosphor geometry. Rendering an icon never creates a network request.
 //!
 //! @requirements F-15, F-19
 
-use maud::{Markup, html};
+use maud::{Markup, PreEscaped, html};
 
 /// Icons used by the application shell.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,7 +43,72 @@ pub(super) enum IconName {
     X,
 }
 
+/// The two layers of a 24px shell icon. The fill layer is transparent until
+/// an active or focused ancestor sets `--ic-fill`.
+struct LogoLayer {
+    fill: &'static str,
+    outline: &'static str,
+}
+
 impl IconName {
+    const fn logo(self) -> Option<LogoLayer> {
+        Some(match self {
+            Self::House => LogoLayer {
+                fill: r#"<path d="M4 10.8L12 4l8 6.8V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>"#,
+                outline: r#"<path d="M4 10.8L12 4l8 6.8V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9.5 20v-4.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V20"/>"#,
+            },
+            Self::User => LogoLayer {
+                fill: r#"<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z"/>"#,
+                outline: r#"<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/>"#,
+            },
+            Self::PaintBrush => LogoLayer {
+                fill: r#"<rect x="8" y="3.5" width="8" height="7" rx="2"/><path d="M5.5 20.5V17a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v3.5z"/>"#,
+                outline: r#"<rect x="8" y="3.5" width="8" height="7" rx="2"/><path d="M10.6 7h.01M13.4 7h.01"/><path d="M5.5 20.5V17a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v3.5"/>"#,
+            },
+            Self::UsersThree => LogoLayer {
+                fill: r#"<circle cx="15" cy="8.5" r="3"/><path d="M9.5 20c0-3.3 2.4-5.5 5.5-5.5s5.5 2.2 5.5 5.5z"/>"#,
+                outline: r#"<circle cx="15" cy="8.5" r="3"/><path d="M9.5 20c0-3.3 2.4-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><circle cx="7.5" cy="8.5" r="2.5"/><path d="M2.8 19c0-2.6 1.9-4.6 4.7-4.6"/>"#,
+            },
+            Self::Users => LogoLayer {
+                fill: r#"<circle cx="12" cy="6.5" r="2.5"/><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/>"#,
+                outline: r#"<circle cx="12" cy="6.5" r="2.5"/><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M10.9 8.7L7.1 14.8M13.1 8.7l3.8 6.1M8.5 17h7"/>"#,
+            },
+            Self::Code => LogoLayer {
+                fill: r#"<path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7z"/>"#,
+                outline: r#"<path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7z"/><path d="M4.5 7.7L12 12l7.5-4.3M12 12v8.5"/>"#,
+            },
+            Self::TrendUp => LogoLayer {
+                fill: r#"<rect x="3.5" y="12.5" width="5" height="8" rx="1.5"/><rect x="9.5" y="7" width="5" height="13.5" rx="1.5"/><rect x="15.5" y="14.5" width="5" height="6" rx="1.5"/>"#,
+                outline: r#"<rect x="3.5" y="12.5" width="5" height="8" rx="1.5"/><rect x="9.5" y="7" width="5" height="13.5" rx="1.5"/><rect x="15.5" y="14.5" width="5" height="6" rx="1.5"/>"#,
+            },
+            Self::Fire => LogoLayer {
+                fill: r#"<path d="M12 3.2c.3 2.6-1.2 4-2.6 5.6C8.1 10.3 6.5 12 6.5 14.6a5.5 5.5 0 0 0 11 0c0-2-.9-3.4-1.9-4.5-.2 1.2-.8 2-1.7 2.4.5-3.2-.3-6.7-1.9-9.3z"/>"#,
+                outline: r#"<path d="M12 3.2c.3 2.6-1.2 4-2.6 5.6C8.1 10.3 6.5 12 6.5 14.6a5.5 5.5 0 0 0 11 0c0-2-.9-3.4-1.9-4.5-.2 1.2-.8 2-1.7 2.4.5-3.2-.3-6.7-1.9-9.3z"/>"#,
+            },
+            Self::ShootingStar => LogoLayer {
+                fill: r#"<path d="M12 3.5c.6 4.2 2.3 5.9 6.5 6.5-4.2.6-5.9 2.3-6.5 6.5-.6-4.2-2.3-5.9-6.5-6.5 4.2-.6 5.9-2.3 6.5-6.5z"/>"#,
+                outline: r#"<path d="M12 3.5c.6 4.2 2.3 5.9 6.5 6.5-4.2.6-5.9 2.3-6.5 6.5-.6-4.2-2.3-5.9-6.5-6.5 4.2-.6 5.9-2.3 6.5-6.5z"/><path d="M18.5 16.8v3.4M16.8 18.5h3.4"/>"#,
+            },
+            Self::Heart => LogoLayer {
+                fill: r#"<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>"#,
+                outline: r#"<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>"#,
+            },
+            Self::Scales => LogoLayer {
+                fill: r#"<path d="M5 7.5l-2.5 6a2.8 2.8 0 0 0 5 0z"/><path d="M19 7.5l-2.5 6a2.8 2.8 0 0 0 5 0z"/>"#,
+                outline: r#"<path d="M12 4v16M8 20h8M5 7.5h14"/><path d="M5 7.5l-2.5 6a2.8 2.8 0 0 0 5 0z"/><path d="M19 7.5l-2.5 6a2.8 2.8 0 0 0 5 0z"/>"#,
+            },
+            Self::GameController => LogoLayer {
+                fill: r#"<path d="M7 7.5h10a4.5 4.5 0 0 1 4.4 5.4l-.7 3.3a2.6 2.6 0 0 1-4.5 1.2L14.5 15h-5l-2.2 2.4a2.6 2.6 0 0 1-4.5-1.2l-.7-3.3A4.5 4.5 0 0 1 7 7.5z"/>"#,
+                outline: r#"<path d="M7 7.5h10a4.5 4.5 0 0 1 4.4 5.4l-.7 3.3a2.6 2.6 0 0 1-4.5 1.2L14.5 15h-5l-2.2 2.4a2.6 2.6 0 0 1-4.5-1.2l-.7-3.3A4.5 4.5 0 0 1 7 7.5z"/><path d="M8 10.5v3M6.5 12h3M15.6 11h.01M17.6 13h.01"/>"#,
+            },
+            Self::Gear => LogoLayer {
+                fill: r#"<path d="M18.34 10.18L20.47 10.51L20.47 13.49L18.34 13.82L16.75 16.58L17.53 18.59L14.94 20.08L13.60 18.40L10.40 18.40L9.06 20.08L6.47 18.59L7.25 16.58L5.66 13.82L3.53 13.49L3.53 10.51L5.66 10.18L7.25 7.42L6.47 5.41L9.06 3.92L10.40 5.60L13.60 5.60L14.94 3.92L17.53 5.41L16.75 7.42z"/>"#,
+                outline: r#"<path d="M18.34 10.18L20.47 10.51L20.47 13.49L18.34 13.82L16.75 16.58L17.53 18.59L14.94 20.08L13.60 18.40L10.40 18.40L9.06 20.08L6.47 18.59L7.25 16.58L5.66 13.82L3.53 13.49L3.53 10.51L5.66 10.18L7.25 7.42L6.47 5.41L9.06 3.92L10.40 5.60L13.60 5.60L14.94 3.92L17.53 5.41L16.75 7.42z"/><circle cx="12" cy="12" r="2.8"/>"#,
+            },
+            _ => return None,
+        })
+    }
+
     const fn path(self) -> &'static str {
         match self {
             Self::ArrowLeft => {
@@ -143,6 +208,24 @@ impl IconName {
 /// Render one decorative, inline icon.
 #[must_use]
 pub(super) fn icon(name: IconName, class: &str) -> Markup {
+    if let Some(layers) = name.logo() {
+        return html! {
+            svg
+                class=(class)
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+            {
+                g class="icon__fill" { (PreEscaped(layers.fill)) }
+                (PreEscaped(layers.outline))
+            }
+        };
+    }
     html! {
         svg class=(class) viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false" {
             path d=(name.path()) {}
@@ -159,6 +242,8 @@ mod tests {
         let markup = icon(IconName::House, "icon").into_string();
         assert!(markup.starts_with("<svg"));
         assert!(markup.contains("aria-hidden=\"true\""));
+        assert!(markup.contains("viewBox=\"0 0 24 24\""));
+        assert!(markup.contains("class=\"icon__fill\""));
         assert!(!markup.contains("http"));
         assert!(!markup.contains("<script"));
     }

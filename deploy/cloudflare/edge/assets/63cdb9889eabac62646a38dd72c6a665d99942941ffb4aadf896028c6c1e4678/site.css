@@ -333,6 +333,8 @@ svg {
 
 .settings-menu:has(.settings-menu__panel:popover-open) > .icon-button {
   background: var(--color-hover);
+  color: var(--color-text);
+  --ic-fill: color-mix(in srgb, var(--color-text) 20%, transparent);
 }
 
 .settings-menu__amount {
@@ -404,8 +406,16 @@ svg {
   cursor: pointer;
 }
 
-.icon-button:hover {
+.icon-button:hover,
+.icon-button:focus-visible,
+.icon-button:active {
   background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.icon-button:focus-visible,
+.icon-button:active {
+  --ic-fill: color-mix(in srgb, var(--color-text) 20%, transparent);
 }
 
 .icon-button__icon {
@@ -536,6 +546,10 @@ svg {
   background: var(--color-hover);
 }
 
+.rail__link:hover .rail__link-icon {
+  color: var(--color-text);
+}
+
 .rail__link-icon {
   flex: 0 0 auto;
   inline-size: var(--size-icon-lg);
@@ -543,10 +557,22 @@ svg {
   color: var(--color-muted);
 }
 
+.rail__link:focus .rail__link-icon,
+.rail__link:active .rail__link-icon,
+.rail__link[aria-current="page"] .rail__link-icon {
+  color: var(--color-text);
+  --ic-fill: color-mix(in srgb, var(--color-text) 20%, transparent);
+}
+
 .rail__link:focus > .rail__link-label,
 .rail__link:active > .rail__link-label,
 .rail__link[aria-current="page"] > .rail__link-label {
   font-weight: 700;
+}
+
+.icon__fill {
+  fill: var(--ic-fill, transparent);
+  stroke: none;
 }
 
 .recent {
