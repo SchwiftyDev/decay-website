@@ -736,16 +736,7 @@ exchange__item-label.sk-line,
   display: block;
 }
 
-/* Friends in the rail: requests first, then a capped list. */
-.rail__friends {
-  display: flex;
-  flex-direction: column;
-}
-
-.rail__friends-list {
-  max-block-size: min(46vh, 20rem);
-}
-
+/* Requests is the first option in the rail's Friends section. */
 .rail-request {
   display: flex;
   align-items: center;
@@ -765,16 +756,16 @@ exchange__item-label.sk-line,
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: 3rem;
+  block-size: 3rem;
   border-radius: var(--radius-round);
   background: var(--color-text);
   color: var(--color-canvas);
 }
 
 .rail-request__icon svg {
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
 }
 
 .rail-request__label {
@@ -795,33 +786,6 @@ exchange__item-label.sk-line,
   font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1;
-}
-
-.rail__friend {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.rail__friend:hover {
-  background: var(--color-hover);
-}
-
-.rail__friend-avatar {
-  flex: 0 0 auto;
-  inline-size: 2rem;
-  block-size: 2rem;
-  border-radius: var(--radius-round);
-  background: var(--color-surface);
-}
-
-.rail__friend-name {
-  font-size: var(--text-sm);
-  font-weight: 600;
 }
 
 /* Market headings sit above the two-pane layout, like Home's title did. */
@@ -1009,5 +973,76 @@ exchange__item-label.sk-line,
 @media (max-width: 40rem) {
   .legal-toc ol {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Home: friends are a sticky column of rows beside the carousels. */
+.home-sections {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.home-sections > .friends {
+  grid-column: 1;
+  grid-row: 1 / span 4;
+  position: sticky;
+  inset-block-start: calc(var(--size-topbar) + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-block-size: 0;
+  max-block-size: calc(100dvh - var(--size-topbar) - var(--space-6));
+}
+
+.home-sections > .carousel,
+.home-sections > .recommended {
+  grid-column: 2;
+}
+
+.home-sections > .friends .friends__rail {
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.home-sections > .friends .friends__list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  max-block-size: 100%;
+  overflow-y: auto;
+}
+
+.home-sections > .friends .friend {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--size-tap);
+}
+
+.home-sections > .friends .friend__avatar {
+  flex: 0 0 auto;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+}
+
+@media (max-width: 64rem) {
+  .home-sections {
+    grid-template-columns: 1fr;
+  }
+
+  .home-sections > .friends {
+    position: static;
+    grid-column: 1;
+    grid-row: auto;
+    max-block-size: none;
+  }
+
+  .home-sections > .friends .friends__list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-block-size: none;
+    overflow: visible;
   }
 }

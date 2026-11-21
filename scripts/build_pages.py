@@ -97,9 +97,11 @@ def render_rail(active: str | None = None) -> str:
             rail_item("Recommended", "/discover/recommended", "/discover/recommended", active),
         )
     )
-    people = "".join(
-        f'<li><a class="rail__friend" href="/users/2/star"><span class="rail__friend-avatar" aria-hidden="true"></span><span class="rail__friend-name" aria-hidden="true">{name}</span></a></li>'
-        for name in FRIENDS
+    friends_card = (
+        '<div class="recent"><span class="recent__art" aria-hidden="true">'
+        + rail_icon("/users/1/moon").replace('class="rail__link-icon"', 'class="recent__icon"')
+        + '</span><span class="recent__copy"><span class="recent__title">No friends</span>'
+        '<span class="recent__body">People you add will collect here.</span></span></div>'
     )
     heading = (
         '<h2 class="rail__heading rail__heading--action" id="{id}">'
@@ -120,9 +122,8 @@ def render_rail(active: str | None = None) -> str:
         '<span class="rail-request__label">Requests</span>'
         '<span class="rail-request__badge" aria-hidden="true">99+</span>'
         '<span class="visually-hidden">99 or more pending friend requests</span></a>'
-        '<div class="rail__friends" data-drag="y">'
-        f'<ul class="rail__friends-list" data-drag-rail="" tabindex="0" aria-label="Friends">{people}</ul>'
-        "</div></section>"
+        + friends_card
+        + "</section>"
         '<section class="rail__section" aria-labelledby="rail-recent-heading">'
         + heading.format(id="rail-recent-heading", href="/recent", label="Recent")
         + RECENT_CARD
@@ -223,9 +224,20 @@ def page(title: str, content: str, rail: str | None = None, nav: str | None = No
 
 # ---------- Home ----------
 
+FRIENDS_SECTION = take(r'<section class="friends".*?</section>', HOME, "home friends section")
+FRIENDS_RAIL = FRIENDS_SECTION.replace(
+    '<ul class="friends__list" data-friends-list="">',
+    '<div class="friends__rail" data-drag="y"><ul class="friends__list" data-friends-list="" data-drag-rail="" tabindex="0" aria-label="Friends">',
+)
+assert FRIENDS_RAIL != FRIENDS_SECTION, "friends list anchor missing"
+assert FRIENDS_RAIL.count("</ul>") == 1, "friends list has more than one list"
+FRIENDS_RAIL = FRIENDS_RAIL.replace("</ul>", "</ul></div>")
+
 home = HOME
 home, count = re.subn(r'<aside class="rail".*?</aside>', lambda _: render_rail("/home"), home, flags=re.S)
 assert count == 1, "home rail"
+assert home.count(FRIENDS_SECTION) == 1, "home friends section moved"
+home = home.replace(FRIENDS_SECTION, FRIENDS_RAIL)
 home, count = re.subn(r'<h1 class="home-title">Home</h1>', '<h1 class="visually-hidden">Home</h1>', home)
 assert count == 1, "home title"
 home = apply_common(home)
