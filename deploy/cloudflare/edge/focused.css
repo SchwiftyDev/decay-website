@@ -1016,6 +1016,26 @@ exchange__item-label.sk-line,
   max-block-size: calc(100dvh - var(--size-topbar) - var(--space-4) - 5rem);
 }
 
+/* The column starts one main-pad below its sticky top. As it rises into that
+   offset, grow the cap by the same distance, so the bottom cut stays at its
+   resting y while a little more of the next row is revealed. The range is the
+   distance between the normal and sticky tops; once stuck, the cap stops. */
+@supports (animation-timeline: scroll()) {
+  .home-sections > .friends {
+    animation: friends-reveal linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 var(--space-6);
+  }
+
+  @keyframes friends-reveal {
+    to {
+      max-block-size: calc(
+        100dvh - var(--size-topbar) - var(--space-4) - var(--space-7)
+      );
+    }
+  }
+}
+
 .home-sections > .carousel,
 .home-sections > .recommended {
   grid-column: 2;
@@ -1137,6 +1157,7 @@ exchange__item-label.sk-line,
     grid-column: 1;
     grid-row: auto;
     max-block-size: none;
+    animation: none;
   }
 
   /* On a row the header matches the carousels exactly: heading at the

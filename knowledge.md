@@ -158,6 +158,11 @@ surface. The neutral `--color-accent` is for links, selection, section chevrons,
 hover, active tab underlines, and primary buttons. Do not let red become a general link or button
 color, and do not add a second chromatic role without a budget review.
 
+**The disputes illustration is the only decorative use of red.** Its document and lens handle stay
+in the cool neutral ramp; the flagged line, status dot and lens rim use `#b34b4b`, so the art
+belongs to the shell instead of carrying a second blue or purple palette. Do not run it through a
+grayscale filter or restore the old blue/violet gradients.
+
 **`--color-border` is for separation, not for control boundaries.** It is intentionally quieter
 than 3:1. The search field, exchange filter summaries, page-search inputs and profile-name prompt
 use `--color-control-border` (`#747d86`) so their boundaries meet WCAG non-text contrast. Search
@@ -389,6 +394,14 @@ tier mirrors the right-aligned player count in the metadata row and has a screen
 “Tier:” prefix. Keep the names externalized rather than using per-tier colors. Art frames and
 friend avatars are borderless; do not reintroduce decorative borders or hover border-color
 transitions. Keep the `:focus-visible` outlines for keyboard users.
+
+**The desktop friends column pins its bottom cut while it sticks.** Above `64rem`,
+`.home-sections > .friends` is a 12rem sticky column capped to the viewport. Its normal top is
+`--space-7` below the sticky offset, so a scroll-driven `friends-reveal` animation grows
+`max-block-size` by `--space-6` over the first 32px of page scroll. That growth exactly matches the
+rise into the sticky offset: the bottom edge stays at the same y while a little more of the next
+avatar is revealed. Keep the normal and animated caps in step; a fixed height brings back the jump.
+The row layout at `64rem` and below has no cap or animation.
 
 **The home friends strip is fixed, capped, and non-scrolling.** It server-renders up to 14
 blank-avatar placeholders labelled “Display Name”, followed by the always-last user-plus control
