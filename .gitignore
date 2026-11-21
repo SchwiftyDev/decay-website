@@ -8,5 +8,7 @@
 /config/production.toml
 /config/local.toml
 *.log
+__pycache__/
+*.py[cod]
 .DS_Store
 Thumbs.db
