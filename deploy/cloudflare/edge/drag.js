@@ -24,7 +24,13 @@
     /* The friends column is a row on short viewports, so follow the layout
        rather than the declared axis when deciding how to drag it. */
     const declared = (root.getAttribute("data-drag") || "x") === "y";
-    let vertical = declared && getComputedStyle(rail).flexDirection !== "row";
+    /* Grid rails still report flex-direction: row, so only a real flex row
+       (the friends column on short viewports) overrides the declared axis. */
+    const isRow = () => {
+      const style = getComputedStyle(rail);
+      return style.display.includes("flex") && style.flexDirection === "row";
+    };
+    let vertical = declared && !isRow();
     const previous = root.querySelector("[data-drag-previous]");
     const next = root.querySelector("[data-drag-next]");
     const position = () => (vertical ? rail.scrollTop : rail.scrollLeft);
@@ -58,7 +64,7 @@
        a column at their breakpoints. Re-read the axis when the rail's box
        changes, or stepping keeps scrolling the direction it had at load. */
     const refreshAxis = () => {
-      const next = declared && getComputedStyle(rail).flexDirection !== "row";
+      const next = declared && !isRow();
       if (next === vertical) return;
       vertical = next;
       settle();

@@ -733,6 +733,85 @@ exchange__item-label.sk-line,
   line-height: 1;
 }
 
+/* Market and character surfaces own the viewport: the page frame stays put,
+   the heading keeps its space, and only the item list scrolls. */
+@media (min-width: 56.0625rem) {
+  .main:has(> .main__inner > .exchange) {
+    display: flex;
+    block-size: calc(100dvh - var(--size-topbar));
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .main:has(> .main__inner > .exchange) > .main__inner {
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    min-block-size: 0;
+  }
+
+  .main:has(> .main__inner > .exchange) .exchange {
+    flex: 1 1 auto;
+    block-size: auto;
+    min-block-size: 0;
+  }
+}
+
+@media (min-width: 70.0625rem) {
+  .main:has(> .main__inner > .character) {
+    display: flex;
+    block-size: calc(100dvh - var(--size-topbar));
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .main:has(> .main__inner > .character) > .main__inner {
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    min-block-size: 0;
+  }
+
+  .main:has(> .main__inner > .character) .character {
+    flex: 1 1 auto;
+    block-size: auto;
+    min-block-size: 0;
+  }
+}
+
+/* The scrolling lists keep a visible, styled bar on every platform. */
+.exchange__items,
+.character__items,
+.exchange__sidebar,
+.character__slots {
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.exchange__items::-webkit-scrollbar,
+.character__items::-webkit-scrollbar,
+.exchange__sidebar::-webkit-scrollbar,
+.character__slots::-webkit-scrollbar {
+  width: 0.5rem;
+  height: 0.5rem;
+}
+
+.exchange__items::-webkit-scrollbar-thumb,
+.character__items::-webkit-scrollbar-thumb,
+.exchange__sidebar::-webkit-scrollbar-thumb,
+.character__slots::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-round);
+  background: var(--color-border);
+}
+
+.exchange__items::-webkit-scrollbar-track,
+.character__items::-webkit-scrollbar-track,
+.exchange__sidebar::-webkit-scrollbar-track,
+.character__slots::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 /* Market headings sit above the two-pane layout, like Home's title did. */
 .exchange__heading {
   margin-block-end: var(--space-4);

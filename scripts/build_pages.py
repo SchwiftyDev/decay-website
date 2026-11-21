@@ -848,7 +848,7 @@ def market_page(template, *, heading, title, categories, active, href_base, acti
 
     doc = doc.replace(
         '<section class="exchange__main" aria-labelledby="exchange-title">',
-        '<section class="exchange__main" aria-labelledby="exchange-title" data-drag="x">',
+        '<section class="exchange__main" aria-labelledby="exchange-title" data-drag="y">',
     )
     doc = doc.replace(
         '<div class="exchange__items" tabindex="0"',
@@ -933,7 +933,7 @@ character = character.replace(
 )
 character = character.replace(
     '<section class="character__catalog" aria-label="Character parts">',
-    '<section class="character__catalog" aria-label="Character parts" data-drag="x">',
+    '<section class="character__catalog" aria-label="Character parts" data-drag="y">',
 )
 character = character.replace(
     '<div class="character__items" tabindex="0" aria-label="Character part options">',
