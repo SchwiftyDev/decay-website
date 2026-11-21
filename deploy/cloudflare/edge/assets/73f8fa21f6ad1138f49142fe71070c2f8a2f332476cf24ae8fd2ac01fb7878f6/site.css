@@ -185,14 +185,14 @@ svg {
   min-inline-size: 0;
   min-block-size: var(--size-tap);
   padding-inline: var(--space-3);
-  border: var(--border-width) solid var(--color-border);
+  border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius-round);
   background: var(--color-surface);
   color: var(--color-muted);
 }
 
 .search:has(.search__input:focus-visible) {
-  border-color: color-mix(in srgb, var(--color-control-border) 30%, var(--color-border));
+  border-color: var(--color-accent);
   outline: none;
 }
 
@@ -620,7 +620,7 @@ svg {
 .section-heading__icon {
   inline-size: var(--size-icon-sm);
   block-size: var(--size-icon-sm);
-  color: var(--color-muted);
+  color: var(--color-accent);
 }
 
 [dir="rtl"] .section-heading__icon {
@@ -754,7 +754,7 @@ svg {
 
 .carousel__arrow:hover:not(:disabled) {
   background: var(--color-hover);
-  color: var(--color-text);
+  color: var(--color-accent);
 }
 
 .carousel__arrow:disabled {
@@ -877,6 +877,24 @@ svg {
 
 .game-card:focus-visible {
   outline-offset: -2px;
+}
+
+/* Empty preview media needs an edge so the frame reads as a surface, not a
+   hole in the page. Border, not shadow: the shell has no decorative glow. */
+.game-card__art,
+.friend__avatar,
+.profile__banner,
+.profile__avatar,
+.character__slot-art,
+.character__stage,
+.character__item-art,
+.exchange__item-art {
+  border: var(--border-width) solid var(--color-border);
+}
+
+.game-card:hover .game-card__art,
+.game-card:focus-visible .game-card__art {
+  border-color: var(--color-control-border);
 }
 
 .game-card__art {
@@ -1273,7 +1291,7 @@ svg {
   inline-size: 100%;
   min-block-size: var(--size-tap);
   padding-inline: var(--space-3);
-  border: var(--border-width) solid var(--color-border);
+  border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-muted);
@@ -1290,7 +1308,7 @@ svg {
 }
 
 .exchange-filter:has(.exchange-filter__menu:popover-open) > .exchange-filter__summary {
-  border-color: var(--color-outline-faint-focus);
+  border-color: var(--color-accent);
 }
 
 .exchange-filter__icon {
@@ -1750,7 +1768,7 @@ h1 {
   inline-size: 100%;
   min-block-size: var(--size-tap);
   padding-inline: var(--space-3);
-  border: var(--border-width) solid var(--color-border);
+  border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius-round);
   background: var(--color-canvas);
   color: var(--color-text);
@@ -1761,7 +1779,7 @@ h1 {
 
 .profile__prompt-input:focus-visible {
   outline: none;
-  border-color: color-mix(in srgb, var(--color-control-border) 30%, var(--color-border));
+  border-color: var(--color-accent);
 }
 
 .profile__prompt-actions {
@@ -2239,7 +2257,7 @@ h1 {
 }
 
 .profile__bio-count[data-over] {
-  color: var(--color-red);
+  color: var(--color-accent);
 }
 
 .profile__bio-text {

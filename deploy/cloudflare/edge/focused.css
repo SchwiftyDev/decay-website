@@ -41,13 +41,13 @@
 }
 
 .button--primary {
-  border-color: var(--color-text);
-  background: var(--color-text);
+  border-color: var(--color-accent);
+  background: var(--color-accent);
   color: var(--color-canvas);
 }
 
 .button--primary:hover:not(:disabled) {
-  background: var(--color-muted);
+  background: color-mix(in srgb, var(--color-accent) 88%, var(--color-text));
 }
 
 .button:disabled {
@@ -81,7 +81,7 @@
 }
 
 .tabs a[aria-current="page"] {
-  border-color: var(--color-text);
+  border-color: var(--color-accent);
   color: var(--color-text);
 }
 
@@ -105,11 +105,15 @@
   inline-size: 100%;
   min-block-size: var(--size-tap);
   padding-inline: var(--space-3);
-  border: var(--border-width) solid var(--color-border);
+  border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
+}
+
+.page-search input:focus-visible {
+  border-color: var(--color-accent);
 }
 
 .page-search input::placeholder {
@@ -746,7 +750,7 @@ exchange__item-label.sk-line,
   padding-inline: 0.35rem;
   border-radius: var(--radius-round);
   background: var(--color-red);
-  color: #fff;
+  color: var(--color-text);
   font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1;

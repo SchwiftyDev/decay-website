@@ -12,8 +12,8 @@
   color-scheme: dark;
 
   --color-canvas: #0b0b0b;
-  --color-surface: #141414;
-  --color-text: #ffffff;
+  --color-surface: #151210;
+  --color-text: #f4efe7;
   --gradient-page: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--color-text) 5%, var(--color-canvas)) 0%,
@@ -31,7 +31,7 @@
   --texture-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.03'/%3E%3C/svg%3E");
   --glint-band: linear-gradient(
     105deg,
-    rgb(255 255 255 / 0) 0%,
+    transparent 0%,
     color-mix(in srgb, var(--color-text) 0.5%, transparent) 14%,
     color-mix(in srgb, var(--color-text) 1.25%, transparent) 26%,
     color-mix(in srgb, var(--color-text) 2.5%, transparent) 36%,
@@ -41,24 +41,23 @@
     color-mix(in srgb, var(--color-text) 2.5%, transparent) 64%,
     color-mix(in srgb, var(--color-text) 1.25%, transparent) 74%,
     color-mix(in srgb, var(--color-text) 0.5%, transparent) 86%,
-    rgb(255 255 255 / 0) 100%
+    transparent 100%
   );
-  --color-muted: #b8b8b8;
-  --color-subtle: #888888;
-  --color-border: #2c2c2c;
-  --color-control-border: #6a6a6a;
-  --color-hover: rgb(255 255 255 / 8%);
+  --color-muted: #b8b0a4;
+  /* Legal/footer text is derived so the palette keeps one warm subtle tier
+     without spending a ninth base color. It clears 4.5:1 on both surfaces. */
+  --color-subtle: color-mix(in srgb, var(--color-muted) 70%, var(--color-canvas));
+  --color-border: #2d2822;
+  --color-control-border: #746b5e;
+  --color-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
   --color-button: color-mix(in srgb, var(--color-text) 8%, var(--color-surface));
   --color-button-hover: color-mix(in srgb, var(--color-text) 12%, var(--color-surface));
   --color-button-active: color-mix(in srgb, var(--color-text) 16%, var(--color-surface));
-  --color-red: #b42318;
-  --color-accent: var(--color-text);
+  --color-red: #b8452f;
+  /* One warm interaction accent. Focus stays bone so an outline never
+     disappears against an accent-filled control. */
+  --color-accent: #d67a5a;
   --color-focus: var(--color-text);
-  /* The search field's resting and focused outline. The resting one is barely a
-     hairline above the surface; the focused one is a step brighter than that, not
-     the white `--color-focus` used for keyboard focus elsewhere. */
-  --color-outline-faint: color-mix(in srgb, var(--color-text) 12%, var(--color-border));
-  --color-outline-faint-focus: color-mix(in srgb, var(--color-text) 26%, var(--color-border));
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

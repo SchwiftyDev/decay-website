@@ -29,18 +29,11 @@ published experiences, balances or player counts.
 
 ## Toolchain and local server
 
-**There is no usable `cargo` on this machine's PATH.** `cargo.exe` is absent from the expected
-locations, but the rustup proxy works. Run commands through it:
-
-```powershell
-& 'C:\Users\kenny\.cargo\bin\rustup.exe' run stable cargo test -p decay-web
-& 'C:\Users\kenny\.cargo\bin\rustup.exe' run stable cargo run -q -p decay-web -- check
-```
-
-The `.bat` wrappers work because `scripts/env.bat` prepends the GNU toolchain, MinGW, and Cargo
-paths for their child process. A direct `cargo` invocation from a fresh terminal does not inherit
-those paths. Prefer `test.bat` / `check.bat` for the full suite, or the `rustup run` form above
-for one Cargo command.
+**`cargo` is on PATH through `C:\Users\kenny\.cargo\bin`.** The rustup proxy files `cargo.exe`
+and `rustc.exe` live there; `cargo --version` and `rustc --version` report 1.94.1. The website's
+`rust-toolchain.toml` selects stable GNU for this project, while rustup's default is MSVC. The
+`.bat` wrappers still prepend the GNU toolchain, MinGW, and Cargo paths for their child process;
+prefer `test.bat` / `check.bat` for the full suite.
 
 **`cargo run -p xtask -- budget` currently checks nothing.** `crates/xtask/src/main.rs` is a stub
 whose `main` is empty, so the command exits successfully with no output. That is not evidence the
@@ -132,39 +125,46 @@ canvas color by the first viewport so long pages settle into solid black. `--tex
 faint tiled SVG noise layer over that wash, present to dither the ramp and prevent visible
 banding. The topbar repeats both layers so its edge aligns with the page at rest. `body` owns the
 page background; the rail and main surface are transparent. The only other gradient is
-`--glint-band`, a wide, low-contrast achromatic loading wash on empty media placeholders. It is
+`--glint-band`, a wide, low-contrast warm loading wash on empty media placeholders. It is
 clipped by the game-card art frame, friend avatar, profile banner, or profile avatar and positioned
 from the registered `--glint-position` property. A single 2s `glint-clock` animation on `html` drives that shared
 value, so every placeholder—including offscreen cards and later infinite-feed batches—sweeps in
 lockstep. The pass takes 1.5s, then holds fully outside the field for 0.5s before repeating. The
-gradient is one continuous multi-stop ramp with white-alpha endpoints, no secondary band, and no
+gradient is one continuous multi-stop ramp with transparent endpoints, no secondary band, and no
 hard stop. Each overlay is twice the size of its placeholder, and the shared pass moves it fully
 offscreen at both ends, so the ramp edges never stop inside a card. Only `:empty` placeholders
 glint: any child content, including the Friend Requests user-plus icon, is complete and gets no
 loading overlay. It remains a straight diagonal wash even inside the circular avatars; do not
 replace it with a radial mask or a radial highlight. There are no decorative box shadows or
 glows. Surface
-changes, borders, weight, and spacing still carry the hierarchy. Hover feedback is the 8% white
+changes, borders, weight, and spacing still carry the hierarchy. Hover feedback is the 8% bone
 overlay (`--color-hover`); it does not change text color. Do not add radial/mesh gradients or
-extra color stops outside the grayscale tokens.
+extra color stops outside the palette tokens.
 
 **The palette and type scale are hard budgets.** `spec/budgets.toml` allows 8 palette colors and
-6 type sizes. `--color-accent` and `--color-focus` deliberately alias `--color-text` so semantic
-CSS names do not add colors. All neutral tokens use equal RGB channels so the canvas, surfaces,
-text tiers, and borders stay achromatic. The canvas is `#0b0b0b` and the raised surface is
-`#141414`. The current type sizes are 12, 14, 16, 18, 24, and `clamp(2rem, 4.5vw, 3rem)` pixels.
-Do not introduce raw hex values or arbitrary `font-size` values; add tokens only with a reviewed
-budget change.
+6 type sizes. The eight base literals are canvas `#0b0b0b`, warm surface `#151210`, bone text
+`#f4efe7`, muted `#b8b0a4`, border `#2d2822`, control border `#746b5e`, ember accent `#d67a5a`,
+and alert red `#b8452f`. `--color-subtle` is a 70% muted / 30% canvas mix, so the legal tier does
+not spend a ninth literal. `--color-focus` still aliases text so a focus ring stays visible on an
+accent-filled control. Do not introduce raw hex values or arbitrary `font-size` values; add
+additional literals only with a reviewed budget change.
 
-**`--color-red` (`#b42318`) is the only non-neutral color, and only the friend-requests badge uses
-it.** It was added for the notification badge, taking distinct palette colors from 6 to 7 of the 8
-allowed; white text on it clears 4.5:1. It is not a general danger/error token yet — do not spend it
-on other accents without a budget review.
+**`--color-red` (`#b8452f`) and `--color-accent` (`#d67a5a`) have separate jobs.** Red is the
+warm alert color for the friend-request badge and character-slot remove control; bone text on it
+clears 4.5:1. The ember accent is for links, selection, section chevrons, carousel-arrow hover,
+active tab underlines, and primary buttons; canvas text on it clears 4.5:1. Do not swap the
+roles, and do not add a third chromatic role without a budget review.
 
 **`--color-border` is for separation, not for control boundaries.** It is intentionally quieter
-than 3:1. The search field uses `--color-control-border` (`#6a6a6a`) so its boundary meets WCAG
-non-text contrast. A new input or outlined control needs the same contrast treatment, not the
-decorative border token.
+than 3:1. The search field, exchange filter summaries, page-search inputs and profile-name prompt
+use `--color-control-border` (`#746b5e`) so their boundaries meet WCAG non-text contrast. Search
+and prompt focus switch that border to `--color-accent`; there is no bright outer ring. A new
+input or outlined control needs the same contrast treatment, not the decorative border token.
+
+**Empty media frames carry a one-pixel `--color-border` edge.** Without it, the warm surface and
+canvas collapse into one another at card and avatar sizes. Game-card art lifts its edge to
+`--color-control-border` on hover and keyboard focus. It is a border, not a shadow; the no-glow
+rule still holds.
 
 **The text hierarchy is three tiers, not two.** `--color-text` is primary content,
 `--color-muted` is supporting copy, icons, section headings, and placeholders, and
@@ -205,11 +205,9 @@ accessibility tree still exposes the rail links; preserve that when changing the
 to 700; there is no filled background, color accent, or bar. The icons stay muted even on the
 current item. This is deliberate and should survive future navigation work.
 
-**The search field is a pill with a very faint border.** Its fill is `--color-surface`, and the
-border uses `--color-border`, deliberately only slightly lighter than the canvas. On keyboard
-focus the border brightens to a mix that is just a little lighter than the resting border; there
-is no bright outer ring. The visible `<label>` is screen-reader-only and the placeholder repeats
-"Search".
+**The search field is a pill with a visible boundary.** Its fill is `--color-surface` and its
+border is `--color-control-border`; keyboard focus switches the border to `--color-accent`, with
+no outer ring. The visible `<label>` is screen-reader-only and the placeholder repeats "Search".
 
 **Roboto is the interface family; Builder Sans is used only for the menu balance amount.** Builder
 Sans is loaded from a local OTF, not a CDN, and is intentionally not a general second UI font. The
