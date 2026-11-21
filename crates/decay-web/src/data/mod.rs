@@ -7,6 +7,7 @@
 //! @requirements F-09, F-10, F-23
 
 pub mod accounts;
+pub mod analytics;
 pub mod budget;
 pub mod catalogue;
 pub mod db;
@@ -20,6 +21,10 @@ pub mod storage;
 pub use accounts::{
     AccountRole, AccountRow, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT,
     RecoveryCode, RecoveryCodeHash, check_handle, generate_recovery_codes,
+};
+pub use analytics::{
+    AnalyticsStore, Daily, K_ANONYMITY, MAX_DAYS, MemoryAnalytics, OwnedExperience, PgAnalytics,
+    public_days,
 };
 pub use budget::{Budget, BudgetTable, Line, REQUIRED_METRICS, Verdict, window_for};
 pub use catalogue::{Catalogue, Entry, Moderation};

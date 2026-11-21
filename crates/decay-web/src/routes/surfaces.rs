@@ -78,11 +78,13 @@ pub enum PublicSurface {
     Presence,
     /// The signed-in account's own presence (A5).
     MePresence,
+    /// The owner's dashboard: live presence and daily analytics (A5, A6).
+    CreatorAnalytics,
 }
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -117,6 +119,7 @@ impl PublicSurface {
         Self::SettingsSecurity,
         Self::Presence,
         Self::MePresence,
+        Self::CreatorAnalytics,
     ];
 
     /// Route path registered on the public listener.
@@ -157,6 +160,7 @@ impl PublicSurface {
             Self::SettingsSecurity => "/settings/security",
             Self::Presence => "/v1/presence",
             Self::MePresence => "/v1/me/presence",
+            Self::CreatorAnalytics => "/creators/{handle}/analytics",
         }
     }
 }
@@ -196,7 +200,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 34);
+        assert_eq!(PublicSurface::ALL.len(), 35);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

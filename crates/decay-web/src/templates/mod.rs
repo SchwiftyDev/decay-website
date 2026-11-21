@@ -2000,6 +2000,105 @@ pub struct SettingsView {
     pub csrf: String,
 }
 
+/// One day on the analytics table.
+#[derive(Clone, Debug)]
+pub struct AnalyticsDay {
+    /// The civil date.
+    pub day: String,
+    /// Sessions started.
+    pub sessions: i64,
+    /// Unique players.
+    pub players: i64,
+    /// Playtime in whole minutes.
+    pub playtime_minutes: i64,
+    /// Highest concurrent players.
+    pub peak: i64,
+    /// Crashes.
+    pub crashes: i64,
+    /// Refused joins.
+    pub refusals: i64,
+    /// Median session in whole minutes.
+    pub median_minutes: i64,
+}
+
+/// Everything the owner's dashboard renders.
+#[derive(Clone, Debug)]
+pub struct AnalyticsView {
+    /// The experience handle.
+    pub handle: String,
+    /// Players in play sessions right now.
+    pub players_now: i64,
+    /// Editors in test sessions right now.
+    pub editors_now: i64,
+    /// Completed days, newest first.
+    pub days: Vec<AnalyticsDay>,
+}
+
+/// The owner's dashboard: live presence and daily rollups.
+#[must_use]
+pub fn analytics_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &AnalyticsView,
+) -> Markup {
+    let live = i18n.format(
+        locale,
+        "analytics.live_value",
+        &[
+            ("players", &view.players_now.to_string()),
+            ("editors", &view.editors_now.to_string()),
+        ],
+    );
+    let lede = i18n.format(locale, "analytics.lede", &[("handle", &view.handle)]);
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "analytics.heading")) } }
+        }
+        p class="lede" { (lede) }
+        section class="settings-section" aria-labelledby="analytics-live" {
+            h2 id="analytics-live" { (i18n.t(locale, "analytics.live")) }
+            p { (live) }
+        }
+        section class="settings-section" aria-labelledby="analytics-days" {
+            h2 id="analytics-days" { (i18n.t(locale, "analytics.days")) }
+            @if view.days.is_empty() {
+                p { (i18n.t(locale, "analytics.empty")) }
+            } @else {
+                table class="settings-devices" {
+                    thead {
+                        tr {
+                            th scope="col" { (i18n.t(locale, "analytics.day")) }
+                            th scope="col" { (i18n.t(locale, "analytics.sessions")) }
+                            th scope="col" { (i18n.t(locale, "analytics.players")) }
+                            th scope="col" { (i18n.t(locale, "analytics.playtime")) }
+                            th scope="col" { (i18n.t(locale, "analytics.peak")) }
+                            th scope="col" { (i18n.t(locale, "analytics.crashes")) }
+                            th scope="col" { (i18n.t(locale, "analytics.refusals")) }
+                            th scope="col" { (i18n.t(locale, "analytics.median")) }
+                        }
+                    }
+                    tbody {
+                        @for day in &view.days {
+                            tr {
+                                td { (day.day) }
+                                td { (day.sessions) }
+                                td { (day.players) }
+                                td { (day.playtime_minutes) }
+                                td { (day.peak) }
+                                td { (day.crashes) }
+                                td { (day.refusals) }
+                                td { (day.median_minutes) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    layout(locale, i18n, assets, "analytics.title", None, content)
+}
+
 /// The security page: one password change, with the cost of it stated.
 #[must_use]
 pub fn security_page(

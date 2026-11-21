@@ -86,6 +86,9 @@ pub trait PresenceStore: Send + Sync + fmt::Debug {
 
     /// Live rows for one experience, for a panel or a test.
     async fn count_for(&self, experience: ExperienceId, now: i64) -> Result<i64>;
+
+    /// Live rows for one experience filtered to play or editor sessions.
+    async fn count_role(&self, experience: ExperienceId, is_editor: bool, now: i64) -> Result<i64>;
 }
 
 /// One binding: a consumed ticket.
@@ -203,6 +206,19 @@ impl PresenceStore for MemoryPresence {
         let count = rows
             .values()
             .filter(|presence| presence.experience == experience && presence.expires_at > now)
+            .count();
+        Ok(i64::try_from(count).unwrap_or(i64::MAX))
+    }
+
+    async fn count_role(&self, experience: ExperienceId, is_editor: bool, now: i64) -> Result<i64> {
+        let rows = lock(&self.rows)?;
+        let count = rows
+            .values()
+            .filter(|presence| {
+                presence.experience == experience
+                    && presence.expires_at > now
+                    && presence.is_editor == is_editor
+            })
             .count();
         Ok(i64::try_from(count).unwrap_or(i64::MAX))
     }
@@ -324,6 +340,19 @@ impl PresenceStore for PgPresence {
         )
         .bind(experience.into_inner())
         .bind(now)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(count)
+    }
+
+    async fn count_role(&self, experience: ExperienceId, is_editor: bool, now: i64) -> Result<i64> {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM presence \
+             WHERE experience = $1 AND expires_at > $2 AND is_editor = $3",
+        )
+        .bind(experience.into_inner())
+        .bind(now)
+        .bind(is_editor)
         .fetch_one(&self.pool)
         .await?;
         Ok(count)

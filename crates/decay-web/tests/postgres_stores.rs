@@ -24,6 +24,7 @@ use decay_web::crypto::{LocalKey, hash_password, verify_password};
 use decay_web::data::accounts::{
     AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
 };
+use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
 use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
 use decay_web::data::storage::Storage;
 use decay_web::ids::{ExperienceId, Pseudonym};
@@ -272,6 +273,73 @@ async fn consume_ticket(
         Consume::Consumed(_)
     ));
     ticket
+}
+
+#[tokio::test]
+async fn analytics_rollups_are_owner_scoped_and_ordered() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (account_id, _) = account(&accounts, 1_000).await;
+    let experience = Uuid::new_v4();
+    let handle = format!("g{}", &experience.to_string()[..12]);
+    sqlx::query(
+        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(experience)
+    .bind(account_id)
+    .bind(&handle)
+    .bind(1_700_000_000_i64)
+    .execute(&pool)
+    .await
+    .expect("experience");
+
+    let store = PgAnalytics::new(pool.clone());
+    let owned = store
+        .experience_for_handle(&handle)
+        .await
+        .expect("lookup")
+        .expect("some");
+    assert_eq!(owned.account_id, account_id);
+    let identity = ExperienceId::new(experience);
+    store
+        .record(
+            identity,
+            &Daily {
+                day: 1,
+                sessions: 2,
+                players: 3,
+                ..Daily::default()
+            },
+        )
+        .await
+        .expect("record");
+    store
+        .record(
+            identity,
+            &Daily {
+                day: 2,
+                sessions: 5,
+                players: 9,
+                ..Daily::default()
+            },
+        )
+        .await
+        .expect("record");
+    let days = store.days(identity, 30).await.expect("days");
+    assert_eq!(
+        days.iter().map(|row| row.day).collect::<Vec<_>>(),
+        vec![2, 1],
+        "the dashboard reads newest first"
+    );
+
+    sqlx::query("DELETE FROM experience WHERE id = $1")
+        .bind(experience)
+        .execute(&pool)
+        .await
+        .expect("cleanup");
 }
 
 #[tokio::test]

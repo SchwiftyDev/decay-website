@@ -12,6 +12,7 @@ pub mod accounts;
 pub mod admin;
 pub mod assets;
 pub mod character;
+pub mod creator;
 pub mod device;
 pub mod discover;
 pub mod exchange;
@@ -124,6 +125,10 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             put(presence::put_endpoint).delete(presence::delete_endpoint),
         )
         .route(PublicSurface::MePresence.path(), get(presence::me_endpoint))
+        .route(
+            PublicSurface::CreatorAnalytics.path(),
+            get(creator::analytics_endpoint),
+        )
         .route(
             PublicSurface::DeviceStart.path(),
             post(device::start_endpoint),

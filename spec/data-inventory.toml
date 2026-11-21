@@ -393,3 +393,35 @@ purpose = "The origin's consumed-ticket time; newest join wins arbitration."
 [[table.column]]
 name = "expires_at"
 purpose = "One TTL after the last heartbeat; reads filter on it."
+
+[[table]]
+name = "game_daily"
+retention = "Two years"
+deletion = "Cascades with the experience; raw bundles expire after ninety days."
+[[table.column]]
+name = "experience"
+purpose = "The game the day belongs to."
+[[table.column]]
+name = "day"
+purpose = "Days since the Unix epoch, so a rollup has no timezone."
+[[table.column]]
+name = "sessions"
+purpose = "Sessions started that day."
+[[table.column]]
+name = "players"
+purpose = "Unique per-experience player ids; the value k-anonymity suppresses."
+[[table.column]]
+name = "playtime_ms"
+purpose = "Shard tick time, never the client's clock."
+[[table.column]]
+name = "peak_players"
+purpose = "Highest concurrent players."
+[[table.column]]
+name = "crashes"
+purpose = "Sessions with no session_end on the next boot."
+[[table.column]]
+name = "refusals"
+purpose = "Joins the shard refused."
+[[table.column]]
+name = "median_session_ms"
+purpose = "Median session length, from shard ticks."
