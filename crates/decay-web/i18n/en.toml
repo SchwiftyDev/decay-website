@@ -94,10 +94,9 @@
 "discover.trending.title" = "Trending"
 "discover.promising.title" = "Promising"
 "discover.recommended.title" = "Recommended"
-"discover.status" = "Showing {shown} of {total} games"
+"discover.status" = "Showing {shown} games"
 "discover.load_more" = "Load more games"
-"discover.error" = "Games could not load. Try again."
-"discover.no_js" = "Enable JavaScript to load more games as you scroll."
+"discover.no_js" = "Enable JavaScript to load more games."
 
 "home.friends.heading" = "Friends"
 "home.friends.display_name" = "Display Name"
@@ -123,10 +122,9 @@
 "home.recent.tier.extreme" = "Extreme"
 
 "home.recommended.heading" = "Recommended"
-"home.recommended.status" = "Showing {shown} of {total} games"
+"home.recommended.status" = "Showing {shown} games"
 "home.recommended.load_more" = "Load more games"
-"home.recommended.error" = "Games could not load. Try again."
-"home.recommended.no_js" = "Enable JavaScript to load more games as you scroll."
+"home.recommended.no_js" = "Enable JavaScript to load more games."
 
 "profile.title" = "Profile"
 "profile.display_name" = "Display Name"

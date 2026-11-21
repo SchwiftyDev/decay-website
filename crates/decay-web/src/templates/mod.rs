@@ -806,20 +806,13 @@ struct RecommendedSection<'a> {
     show_heading: bool,
     status_key: &'static str,
     load_more_key: &'static str,
-    error_key: &'static str,
     no_js_key: &'static str,
 }
 
 fn recommended_section(locale: Locale, i18n: &I18n, section: &RecommendedSection<'_>) -> Markup {
     let status_template = i18n.t(locale, section.status_key);
     let shown = HOME_RECOMMENDED_BATCH.to_string();
-    let total = HOME_RECOMMENDED_TOTAL.to_string();
-    let status = i18n.format(
-        locale,
-        section.status_key,
-        &[("shown", &shown), ("total", &total)],
-    );
-    let error = i18n.t(locale, section.error_key);
+    let status = i18n.format(locale, section.status_key, &[("shown", &shown)]);
     let load_more = i18n.t(locale, section.load_more_key);
     let no_js = i18n.t(locale, section.no_js_key);
     html! {
@@ -834,11 +827,8 @@ fn recommended_section(locale: Locale, i18n: &I18n, section: &RecommendedSection
             ul
                 class="recommended__grid"
                 data-recommended-list=""
-                data-recommended-feed="/recommended-feed"
-                data-recommended-total=(HOME_RECOMMENDED_TOTAL)
                 data-recommended-batch=(HOME_RECOMMENDED_BATCH)
-                data-recommended-status-template=(status_template)
-                data-recommended-error=(error) {
+                data-recommended-status-template=(status_template) {
                 (recommended_items(locale, i18n, 0, HOME_RECOMMENDED_BATCH))
             }
             p
@@ -849,12 +839,10 @@ fn recommended_section(locale: Locale, i18n: &I18n, section: &RecommendedSection
                 aria-atomic="true" {
                 (status)
             }
-            div class="recommended__sentinel" data-recommended-sentinel="" aria-hidden="true" {}
             button
                 class="recommended__more"
                 type="button"
-                data-recommended-more=""
-                hidden="" {
+                data-recommended-more="" {
                 (load_more)
             }
             noscript {
@@ -950,7 +938,6 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
                     show_heading: true,
                     status_key: "home.recommended.status",
                     load_more_key: "home.recommended.load_more",
-                    error_key: "home.recommended.error",
                     no_js_key: "home.recommended.no_js",
                 },
             ))
@@ -1014,7 +1001,6 @@ pub fn recommended_page(
                     show_heading: false,
                     status_key: "discover.status",
                     load_more_key: "discover.load_more",
-                    error_key: "discover.error",
                     no_js_key: "discover.no_js",
                 },
             ))
@@ -2040,9 +2026,8 @@ mod tests {
                 < page.find("id=\"recommended-heading\"").unwrap()
         );
         assert!(page.contains("data-recommended-list"));
-        assert!(page.contains("data-recommended-feed=\"/recommended-feed\""));
-        assert!(page.contains("data-recommended-total=\"400\""));
-        assert!(page.contains("data-recommended-sentinel"));
+        assert!(page.contains("data-recommended-more=\"\""));
+        assert!(!page.contains("data-recommended-sentinel"));
         assert!(!page.contains("recommended__tile"));
         assert!(!page.contains("href=\"/recommended\""));
         assert_eq!(
@@ -2302,9 +2287,8 @@ mod tests {
                 page.matches("class=\"game-card\"").count(),
                 HOME_RECOMMENDED_BATCH
             );
-            assert!(page.contains("data-recommended-feed=\"/recommended-feed\""));
-            assert!(page.contains("data-recommended-total=\"400\""));
-            assert!(page.contains("data-recommended-sentinel"));
+            assert!(page.contains("data-recommended-more=\"\""));
+            assert!(!page.contains("data-recommended-sentinel"));
             assert!(
                 page.contains(&format!("href=\"{path}\" aria-current=\"page\""))
                     || path == "/recent"

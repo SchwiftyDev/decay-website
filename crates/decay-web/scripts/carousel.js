@@ -490,79 +490,35 @@
     return;
   }
 
-  const total = Number(list.dataset.recommendedTotal) || 0;
   const batch = Math.max(1, Number(list.dataset.recommendedBatch) || 1);
   const status = section.querySelector("[data-recommended-status]");
-  const sentinel = section.querySelector("[data-recommended-sentinel]");
   const more = section.querySelector("[data-recommended-more]");
   const statusTemplate = list.dataset.recommendedStatusTemplate ?? "";
   const seed = Array.from(list.querySelectorAll("[data-recommended-item]"));
   let shown = seed.length;
-  let complete = shown >= total;
 
   const announce = () => {
     if (status instanceof HTMLElement) {
-      status.textContent = statusTemplate
-        .replace("{shown}", String(shown))
-        .replace("{total}", String(total));
+      status.textContent = statusTemplate.replace("{shown}", String(shown));
     }
   };
 
-  const finish = () => {
-    complete = true;
-    observer?.disconnect();
-    sentinel?.remove();
-    if (more instanceof HTMLElement) {
-      more.hidden = true;
-    }
-  };
-
-  // Every card on this wall is a placeholder, so appending clones keeps Load
-  // more working on the static Pages build, where no feed endpoint exists.
-  const load = () => {
-    if (complete || seed.length === 0) {
+  // Every card on this wall is a placeholder, so the button appends the next
+  // batch without a cap; the static Pages build needs no feed endpoint.
+  more?.addEventListener("click", () => {
+    if (seed.length === 0) {
       return;
     }
-    const count = Math.min(batch, total - shown);
     const fragment = document.createDocumentFragment();
-    for (let index = 0; index < count; index += 1) {
+    for (let index = 0; index < batch; index += 1) {
       fragment.append(seed[(shown + index) % seed.length].cloneNode(true));
     }
-    shown += count;
+    shown += batch;
     list.append(fragment);
     announce();
-    if (shown >= total) {
-      finish();
-    } else {
-      observer?.observe(sentinel);
-    }
-    if (!observer && more instanceof HTMLElement) {
-      more.hidden = false;
-    }
-  };
+  });
 
-  let observer = null;
-  if ("IntersectionObserver" in window && sentinel) {
-    observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          load();
-        }
-      },
-      { rootMargin: "600px 0px" },
-    );
-    observer.observe(sentinel);
-  } else if (more instanceof HTMLElement) {
-    more.hidden = false;
-  }
-
-  more?.addEventListener("click", load);
-
-  if (complete) {
-    finish();
-  } else if (shown > 0) {
-    announce();
-  }
+  announce();
 })();
 
 // Search is on every page, including pages with no carousel or Recommended
