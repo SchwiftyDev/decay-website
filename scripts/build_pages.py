@@ -230,6 +230,18 @@ FRIENDS_SECTION, request_items = re.subn(
     r'<li class="friends__item" data-friends-request="">.*?</li>', "", FRIENDS_BLOCK, flags=re.S
 )
 assert request_items == 1, "home requests card moved"
+FRIENDS_SECTION, name_labels = re.subn(
+    r'<span class="friend__name"[^>]*>.*?</span>', "", FRIENDS_SECTION, flags=re.S
+)
+assert name_labels == 14, f"home friend labels moved ({name_labels})"
+FRIENDS_SECTION, friends_badge = re.subn(
+    r'(<h2 class="section-heading" id="friends-heading"><a class="section-heading__link" href="/friends"><span>Friends</span>)',
+    r'\1<span class="rail-badge" aria-hidden="true">99+</span>'
+    '<span class="visually-hidden">99 or more pending friend requests</span>',
+    FRIENDS_SECTION,
+    count=1,
+)
+assert friends_badge == 1, "home friends heading moved"
 FRIENDS_RAIL = FRIENDS_SECTION.replace(
     '<ul class="friends__list" data-friends-list="">',
     '<div class="friends__rail" data-drag="y"><ul class="friends__list" data-friends-list="" data-drag-rail="" tabindex="0" aria-label="Friends">',

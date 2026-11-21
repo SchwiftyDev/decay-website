@@ -956,7 +956,9 @@ exchange__item-label.sk-line,
   flex-direction: column;
   gap: var(--space-3);
   min-block-size: 0;
-  max-block-size: calc(100dvh - var(--size-topbar) - var(--space-6));
+  /* main's top padding and the sticky offset both sit above the column, so
+     both come out of the viewport budget or the last row is cut off. */
+  max-block-size: calc(100dvh - var(--size-topbar) - var(--space-6) - var(--space-4));
 }
 
 .home-sections > .carousel,
@@ -969,6 +971,7 @@ exchange__item-label.sk-line,
 }
 
 .home-sections > .friends .friends__rail {
+  display: flex;
   flex: 1 1 auto;
   min-block-size: 0;
   overflow: hidden;
@@ -976,18 +979,40 @@ exchange__item-label.sk-line,
 
 .home-sections > .friends .friends__list {
   flex: 1 1 auto;
+  min-block-size: 0;
   flex-direction: column;
   flex-wrap: nowrap;
   gap: var(--space-2);
-  max-block-size: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.home-sections > .friends .is-dragging .friends__list {
+  cursor: grabbing;
+}
+
+/* site.css sizes friend items for a row of faces; in the column that
+   flex basis becomes the row height, so reset it and set the row here. */
+.home-sections > .friends .friends__item {
+  flex: 0 0 auto;
 }
 
 .home-sections > .friends .friend {
   flex-direction: row;
   align-items: center;
   gap: var(--space-3);
-  min-block-size: 3.75rem;
+  min-block-size: 3.25rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-round);
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
+.home-sections > .friends .friend:hover {
+  background: var(--color-hover);
 }
 
 .home-sections > .friends .friend__avatar {

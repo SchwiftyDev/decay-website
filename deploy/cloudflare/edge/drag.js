@@ -13,6 +13,13 @@
     const rail = root.querySelector("[data-drag-rail]");
     if (!(rail instanceof HTMLElement)) return;
 
+    /* Rows are links, so the browser would start a native link drag before
+       this rail ever scrolls. Keep anchors and images out of that path. */
+    rail.querySelectorAll("a, img").forEach((element) =>
+      element.setAttribute("draggable", "false"),
+    );
+    rail.addEventListener("dragstart", (event) => event.preventDefault());
+
     const vertical = (root.getAttribute("data-drag") || "x") === "y";
     const previous = root.querySelector("[data-drag-previous]");
     const next = root.querySelector("[data-drag-next]");
