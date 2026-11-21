@@ -1001,7 +1001,12 @@ exchange__item-label.sk-line,
   grid-column: 2;
 }
 
+.home-sections > .friends .section-header {
+  flex: 0 0 auto;
+}
+
 .home-sections > .friends .friends__rail {
+  flex: 1 1 auto;
   min-block-size: 0;
   overflow: hidden;
 }
