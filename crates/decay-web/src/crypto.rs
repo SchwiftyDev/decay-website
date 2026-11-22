@@ -76,6 +76,24 @@ pub fn random_bytes<const N: usize>() -> Result<[u8; N]> {
     Ok(bytes)
 }
 
+/// The S256 PKCE challenge for a verifier, base64url without padding.
+#[must_use]
+pub fn pkce_challenge(verifier: &str) -> String {
+    URL_SAFE_NO_PAD.encode(sha256(verifier.as_bytes()))
+}
+
+/// A lowercase hex digest, which every other digest this crate compares already is.
+#[must_use]
+pub fn hex_digest(bytes: &[u8]) -> String {
+    hex_lower(&sha256(bytes))
+}
+
+/// Constant-time comparison of two short opaque strings.
+#[must_use]
+pub fn constant_eq_str(left: &str, right: &str) -> bool {
+    left.len() == right.len() && bool::from(left.as_bytes().ct_eq(right.as_bytes()))
+}
+
 /// Generate an opaque URL-safe token without padding.
 pub fn opaque_token() -> Result<String> {
     let bytes = random_bytes::<TOKEN_BYTES>()?;

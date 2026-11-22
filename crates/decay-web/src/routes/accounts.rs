@@ -12,8 +12,8 @@
 //! @requirements F-04, F-05, F-07
 
 use axum::extract::{Form, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
 use serde::Deserialize;
 
 use crate::app::AppState;
@@ -23,6 +23,7 @@ use crate::auth::session::{session_cookie, viewer_hint_cookie};
 use crate::crypto::random_bytes;
 use crate::data::accounts::Accounts;
 use crate::error::{Error, Result};
+use crate::templates::{codes_page, signin_page, signup_page};
 
 /// What the signup form posts.
 #[derive(Debug, Deserialize)]
@@ -45,10 +46,17 @@ pub struct SignInForm {
 /// Create an account and reply with its ten one-time codes.
 pub async fn signup_endpoint(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Form(form): Form<SignupForm>,
 ) -> Response {
+    let locale = crate::routes::device::locale(&state, &headers);
     let Some(db) = state.db.as_ref() else {
-        return unavailable();
+        return signup_refusal(
+            &state,
+            locale,
+            "auth.signin.unavailable",
+            StatusCode::SERVICE_UNAVAILABLE,
+        );
     };
     let accounts = Accounts::new(db.pool().clone());
     let pseudonym = match mint_pseudonym() {
@@ -69,18 +77,61 @@ pub async fn signup_endpoint(
     )
     .await;
     match outcome {
-        Ok(outcome) => signup_response(&outcome),
-        Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        Ok(SignupOutcome::Created { account, codes }) => {
+            let handle = account.handle.clone().unwrap_or_default();
+            let shown: Vec<String> = codes
+                .iter()
+                .map(crate::data::accounts::RecoveryCode::display)
+                .collect();
+            page(
+                locale,
+                codes_page(locale, &state.i18n, &state.asset_urls, &handle, &shown),
+                StatusCode::CREATED,
+            )
+        }
+        Ok(SignupOutcome::HandleTaken) => signup_refusal(
+            &state,
+            locale,
+            "auth.signup.handle_taken",
+            StatusCode::CONFLICT,
+        ),
+        Ok(SignupOutcome::Refused(reason)) => page(
+            locale,
+            signup_page(
+                locale,
+                &state.i18n,
+                &state.asset_urls,
+                Some(&reason),
+                state.google.is_some(),
+            ),
+            StatusCode::BAD_REQUEST,
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "signup failed");
+            signup_refusal(
+                &state,
+                locale,
+                "auth.signin.unavailable",
+                StatusCode::SERVICE_UNAVAILABLE,
+            )
+        }
     }
 }
 
 /// Verify a handle and password and set the session cookie.
 pub async fn signin_endpoint(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Form(form): Form<SignInForm>,
 ) -> Response {
+    let locale = crate::routes::device::locale(&state, &headers);
     let Some(db) = state.db.as_ref() else {
-        return unavailable();
+        return signin_refusal(
+            &state,
+            locale,
+            "auth.signin.unavailable",
+            StatusCode::SERVICE_UNAVAILABLE,
+        );
     };
     let accounts = Accounts::new(db.pool().clone());
     let ttl = state.settings.security.session_ttl_secs;
@@ -93,8 +144,24 @@ pub async fn signin_endpoint(
     )
     .await
     {
-        Ok(outcome) => signin_response(&outcome, ttl),
-        Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        Ok(SignInOutcome::SignedIn { account, issued }) => {
+            signin_response(&SignInOutcome::SignedIn { account, issued }, ttl)
+        }
+        Ok(SignInOutcome::Refused) => signin_refusal(
+            &state,
+            locale,
+            "auth.signin.failed",
+            StatusCode::UNAUTHORIZED,
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "sign-in failed");
+            signin_refusal(
+                &state,
+                locale,
+                "auth.signin.unavailable",
+                StatusCode::SERVICE_UNAVAILABLE,
+            )
+        }
     }
 }
 
@@ -149,13 +216,6 @@ pub fn signin_response(outcome: &SignInOutcome, ttl_secs: i64) -> Response {
     }
 }
 
-fn unavailable() -> Response {
-    problem(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "accounts are not configured on this host",
-    )
-}
-
 fn problem(status: StatusCode, message: &str) -> Response {
     let mut response = (status, message.to_owned()).into_response();
     response
@@ -181,6 +241,85 @@ pub fn mint_pseudonym() -> Result<String> {
             .map_err(|error| Error::Config(format!("cannot format a pseudonym: {error}")))?;
     }
     Ok(text)
+}
+
+/// The sign-in form.
+pub async fn login_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let locale = crate::routes::device::locale(&state, &headers);
+    let markup = signin_page(
+        locale,
+        &state.i18n,
+        &state.asset_urls,
+        None,
+        state.google.is_some(),
+    );
+    page(locale, markup, StatusCode::OK)
+}
+
+/// The sign-up form.
+pub async fn signup_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let locale = crate::routes::device::locale(&state, &headers);
+    let markup = signup_page(
+        locale,
+        &state.i18n,
+        &state.asset_urls,
+        None,
+        state.google.is_some(),
+    );
+    page(locale, markup, StatusCode::OK)
+}
+
+fn signin_refusal(
+    state: &AppState,
+    locale: crate::i18n::Locale,
+    key: &str,
+    status: StatusCode,
+) -> Response {
+    let message = state.i18n.t(locale, key);
+    page(
+        locale,
+        signin_page(
+            locale,
+            &state.i18n,
+            &state.asset_urls,
+            Some(&message),
+            state.google.is_some(),
+        ),
+        status,
+    )
+}
+
+fn signup_refusal(
+    state: &AppState,
+    locale: crate::i18n::Locale,
+    key: &str,
+    status: StatusCode,
+) -> Response {
+    let message = state.i18n.t(locale, key);
+    page(
+        locale,
+        signup_page(
+            locale,
+            &state.i18n,
+            &state.asset_urls,
+            Some(&message),
+            state.google.is_some(),
+        ),
+        status,
+    )
+}
+
+/// A form page: its own locale, never cached, never framed.
+fn page(locale: crate::i18n::Locale, markup: maud::Markup, status: StatusCode) -> Response {
+    let mut response = (status, Html(markup.into_string())).into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
+        headers.insert(header::CONTENT_LANGUAGE, value);
+    }
+    headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    response
 }
 
 #[cfg(test)]

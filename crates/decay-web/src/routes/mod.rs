@@ -16,6 +16,7 @@ pub mod creator;
 pub mod device;
 pub mod discover;
 pub mod exchange;
+pub mod google;
 pub mod home;
 pub mod me;
 pub mod not_found;
@@ -105,6 +106,10 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             http::security,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::viewer::attach,
+        ))
         .with_state(state)
 }
 
@@ -114,9 +119,12 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
     router
         .route(
             PublicSurface::Signup.path(),
-            post(accounts::signup_endpoint),
+            get(accounts::signup_page_endpoint).post(accounts::signup_endpoint),
         )
-        .route(PublicSurface::Login.path(), post(accounts::signin_endpoint))
+        .route(
+            PublicSurface::Login.path(),
+            get(accounts::login_page_endpoint).post(accounts::signin_endpoint),
+        )
         .route(PublicSurface::Play.path(), post(play::play_endpoint))
         .route(
             PublicSurface::PlayExchange.path(),
@@ -127,6 +135,14 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             put(presence::put_endpoint).delete(presence::delete_endpoint),
         )
         .route(PublicSurface::MePresence.path(), get(presence::me_endpoint))
+        .route(
+            PublicSurface::GoogleStart.path(),
+            get(google::start_endpoint),
+        )
+        .route(
+            PublicSurface::GoogleCallback.path(),
+            get(google::callback_endpoint),
+        )
         .route(PublicSurface::Me.path(), get(me::me_endpoint))
         .route(
             PublicSurface::PublishTicket.path(),
@@ -166,7 +182,7 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         )
         .route(
             PublicSurface::Signout.path(),
-            post(settings::signout_endpoint),
+            get(settings::signout_page_endpoint).post(settings::signout_endpoint),
         )
         .route(
             PublicSurface::SettingsSignoutAll.path(),

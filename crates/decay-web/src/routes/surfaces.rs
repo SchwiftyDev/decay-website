@@ -72,6 +72,10 @@ pub enum PublicSurface {
     SettingsStoragePage,
     /// The signed-in account's own row (A5).
     Me,
+    /// Begin a Google sign-in.
+    GoogleStart,
+    /// Finish a Google sign-in.
+    GoogleCallback,
     /// Sign this browser out (A3).
     Signout,
     /// Sign out every browser session and editor (A3).
@@ -94,7 +98,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 42] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -126,6 +130,8 @@ impl PublicSurface {
         Self::SettingsAccountPage,
         Self::SettingsStoragePage,
         Self::Me,
+        Self::GoogleStart,
+        Self::GoogleCallback,
         Self::Signout,
         Self::SettingsSignoutAll,
         Self::SettingsDeviceRevoke,
@@ -172,6 +178,8 @@ impl PublicSurface {
             Self::SettingsAccountPage => "/settings/account",
             Self::SettingsStoragePage => "/settings/storage",
             Self::Me => "/v1/me",
+            Self::GoogleStart => "/auth/google/start",
+            Self::GoogleCallback => "/auth/google/callback",
             Self::Signout => "/signout",
             Self::SettingsSignoutAll => "/settings/signout-all",
             Self::SettingsDeviceRevoke => "/settings/devices/revoke",
@@ -220,7 +228,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 40);
+        assert_eq!(PublicSurface::ALL.len(), 42);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

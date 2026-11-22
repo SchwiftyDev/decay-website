@@ -12,6 +12,7 @@ mod icons;
 use maud::{DOCTYPE, Markup, html};
 
 use crate::assets::AssetUrls;
+use crate::http::viewer::current;
 use crate::i18n::{Direction, I18n, Locale};
 
 use self::icons::{IconName, icon};
@@ -117,6 +118,7 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                 }
                 div class="topbar__actions" {
                     a class="topbar__link" href="/exchange" { (exchange) }
+                    (account_chip(locale, i18n))
                     div class="settings-menu" {
                         button
                             class="icon-button"
@@ -130,7 +132,13 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                                 span class="settings-menu__amount" { (balance_amount) }
                             }
                             a class="settings-menu__item" href="/store" { (buy_debucks) }
-                            a class="settings-menu__item" href="/settings" { (settings_label) }
+                            @if current().signed_in() {
+                                a class="settings-menu__item" href="/settings" { (settings_label) }
+                            } @else {
+                                a class="settings-menu__item" href="/login" {
+                                    (i18n.t(locale, "nav.signin"))
+                                }
+                            }
                         }
                     }
                 }
@@ -2461,6 +2469,195 @@ pub const fn direction_attribute(direction: Direction) -> &'static str {
     direction.as_str()
 }
 
+/// The shell's account state: who is signed in, or the two ways in.
+fn account_chip(locale: Locale, i18n: &I18n) -> Markup {
+    let viewer = current();
+    html! {
+        div class="topbar__account" {
+            @if viewer.signed_in() {
+                @if let Some(label) = viewer.label() {
+                    span class="topbar__viewer" { (label) }
+                }
+                a class="topbar__link" href="/settings" { (i18n.t(locale, "nav.settings")) }
+                a class="topbar__link" href="/signout" { (i18n.t(locale, "nav.signout")) }
+            } @else {
+                a class="topbar__link" href="/login" { (i18n.t(locale, "nav.signin")) }
+                a class="button button--primary" href="/signup" { (i18n.t(locale, "nav.signup")) }
+            }
+        }
+    }
+}
+
+/// The sign-in page: Google when it is configured, and the password form always.
+#[must_use]
+pub fn signin_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    message: Option<&str>,
+    google: bool,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "auth.signin.heading")) } }
+        }
+        p class="lede" { (i18n.t(locale, "auth.signin.lede")) }
+        @if let Some(text) = message {
+            p class="settings-message" role="alert" { (text) }
+        }
+        @if google {
+            a class="button button--primary" href="/auth/google/start" { (i18n.t(locale, "auth.google")) }
+            p class="settings-note" { (i18n.t(locale, "auth.or")) }
+        }
+        form method="post" action="/login" class="settings-form" {
+            label for="signin-handle" { (i18n.t(locale, "auth.handle")) }
+            input id="signin-handle" name="handle" autocomplete="username" required="";
+            label for="signin-password" { (i18n.t(locale, "auth.password")) }
+            input
+                id="signin-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required="";
+            button type="submit" class="button button--primary" {
+                (i18n.t(locale, "auth.signin.submit"))
+            }
+        }
+        p class="settings-note" { a href="/signup" { (i18n.t(locale, "auth.to_signup")) } }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "auth.signin.title",
+        Some("/login"),
+        content,
+    )
+}
+
+/// The sign-up page.
+#[must_use]
+pub fn signup_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    message: Option<&str>,
+    google: bool,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "auth.signup.heading")) } }
+        }
+        p class="lede" { (i18n.t(locale, "auth.signup.lede")) }
+        @if let Some(text) = message {
+            p class="settings-message" role="alert" { (text) }
+        }
+        @if google {
+            a class="button button--primary" href="/auth/google/start" { (i18n.t(locale, "auth.google")) }
+            p class="settings-note" { (i18n.t(locale, "auth.or")) }
+        }
+        form method="post" action="/signup" class="settings-form" {
+            label for="signup-handle" { (i18n.t(locale, "auth.handle")) }
+            input
+                id="signup-handle"
+                name="handle"
+                autocomplete="username"
+                minlength="3"
+                maxlength="32"
+                required="";
+            label for="signup-password" { (i18n.t(locale, "auth.password")) }
+            input
+                id="signup-password"
+                name="password"
+                type="password"
+                autocomplete="new-password"
+                minlength="12"
+                required="";
+            button type="submit" class="button button--primary" {
+                (i18n.t(locale, "auth.signup.submit"))
+            }
+        }
+        p class="settings-note" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "auth.signup.title",
+        Some("/signup"),
+        content,
+    )
+}
+
+/// The recovery codes, shown once, as a page rather than plain text.
+#[must_use]
+pub fn codes_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    handle: &str,
+    codes: &[String],
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "auth.codes.heading")) } }
+        }
+        p class="lede" { (i18n.t(locale, "auth.codes.lede")) }
+        p { (i18n.t(locale, "auth.codes.handle")) " " (handle) }
+        ul class="settings-links" {
+            @for code in codes {
+                li { code { (code) } }
+            }
+        }
+        p class="settings-note" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
+    };
+    layout(locale, i18n, assets, "auth.codes.title", None, content)
+}
+
+/// The sign-out confirmation: a GET the shell can link to, and a POST that does the work.
+#[must_use]
+pub fn signout_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, csrf: &str) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "auth.signout.heading")) } }
+        }
+        p class="lede" { (i18n.t(locale, "auth.signout.lede")) }
+        form method="post" action="/signout" class="settings-form" {
+            (csrf_field(csrf))
+            button type="submit" class="button button--primary" {
+                (i18n.t(locale, "auth.signout.submit"))
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "auth.signout.title",
+        Some("/signout"),
+        content,
+    )
+}
+
+/// A page that says one thing and offers the way back.
+#[must_use]
+pub fn notice_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    title_key: &str,
+    body_key: &str,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, title_key)) } }
+        }
+        p class="lede" { (i18n.t(locale, body_key)) }
+        p class="settings-note" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
+    };
+    layout(locale, i18n, assets, title_key, None, content)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2507,11 +2704,12 @@ mod tests {
                     .find("class=\"settings-menu__item\" href=\"/store\"")
                     .unwrap()
         );
+        // Signed out, the menu offers the way in instead of a page that would refuse.
         assert!(
             page.find("class=\"settings-menu__item\" href=\"/store\"")
                 .unwrap()
                 < page
-                    .find("class=\"settings-menu__item\" href=\"/settings\"")
+                    .find("class=\"settings-menu__item\" href=\"/login\"")
                     .unwrap()
         );
     }

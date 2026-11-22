@@ -28,7 +28,7 @@ use crate::render::civil_date;
 use crate::routes::device::{current_session, fresh_enough, locale};
 use crate::templates::{
     SettingsDevice, SettingsStorage, SettingsView, account_page, security_page, settings_page,
-    storage_page,
+    signout_page, storage_page,
 };
 
 /// A form carrying only the CSRF token.
@@ -124,6 +124,24 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     if let Ok(cookie) = state.csrf.cookie(&view.csrf) {
         headers.insert(header::SET_COOKIE, cookie);
+    }
+    response
+}
+
+/// The sign-out confirmation: a link the shell can offer, and a POST that does the work.
+pub async fn signout_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let locale = locale(&state, &headers);
+    let now = state.now();
+    let Some((token, _session)) = current_session(&state, &headers).await else {
+        return redirect("/login");
+    };
+    let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), now) else {
+        return AppError::Unavailable.into_response();
+    };
+    let markup = signout_page(locale, &state.i18n, &state.asset_urls, &csrf).into_string();
+    let mut response = styled(locale, markup);
+    if let Ok(cookie) = state.csrf.cookie(&csrf) {
+        response.headers_mut().append(header::SET_COOKIE, cookie);
     }
     response
 }

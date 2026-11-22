@@ -178,6 +178,23 @@ name = "used_at"
 purpose = "A used code is never accepted twice."
 
 [[table]]
+name = "account_identity"
+retention = "Life of the account"
+deletion = "Deleted with the account; a revoked provider link leaves no row behind."
+[[table.column]]
+name = "provider"
+purpose = "Which external provider vouched, for example google."
+[[table.column]]
+name = "subject"
+purpose = "The provider's own opaque subject; never an email, so this table names nobody."
+[[table.column]]
+name = "account_id"
+purpose = "The account this link signs in."
+[[table.column]]
+name = "created_at"
+purpose = "When the link was made."
+
+[[table]]
 name = "budget_meter"
 retention = "Two windows per metric are kept; older rows are dropped by the window job"
 deletion = "Delete rows whose window ended more than one period ago."

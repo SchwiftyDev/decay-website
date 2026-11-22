@@ -1,0 +1,226 @@
+//! Google sign-in (D51).
+//!
+//! Two routes and one rule: an account created here has no password, so losing the provider means losing that account
+//! until an operator helps. That is why passwords stay - this is a second door, not a replacement.
+
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Redirect, Response};
+use serde::Deserialize;
+
+use crate::app::AppState;
+use crate::auth::google::{GOOGLE_PROVIDER, OAUTH_COOKIE, Pending, clear_cookie};
+use crate::auth::session::{AuthLevel, AuthMethod, session_cookie, viewer_hint_cookie};
+use crate::data::accounts::Accounts;
+use crate::error::AppError;
+use crate::ids::Pseudonym;
+use crate::routes::accounts::mint_pseudonym;
+use crate::templates::notice_page;
+
+/// What Google sends back.
+#[derive(Debug, Deserialize)]
+pub struct CallbackQuery {
+    /// The authorization code.
+    #[serde(default)]
+    pub code: Option<String>,
+    /// The state we sent.
+    #[serde(default)]
+    pub state: Option<String>,
+    /// A refusal from the provider.
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Start a sign-in: mint the pending pair, set it, and send the browser to Google.
+pub async fn start_endpoint(State(state): State<AppState>) -> Response {
+    let Some(google) = state.google.as_ref() else {
+        return notice(
+            &state,
+            "auth.google.unavailable",
+            StatusCode::SERVICE_UNAVAILABLE,
+        );
+    };
+    let pending = match google.pending() {
+        Ok(pending) => pending,
+        Err(error) => {
+            tracing::error!(error = %error, "oauth pending could not be minted");
+            return AppError::Internal.into_response();
+        }
+    };
+    let cookie = match pending.cookie(google.key()) {
+        Ok(cookie) => cookie,
+        Err(error) => {
+            tracing::error!(error = %error, "oauth cookie could not be built");
+            return AppError::Internal.into_response();
+        }
+    };
+    let url = match google.authorize_url(&pending) {
+        Ok(url) => url,
+        Err(error) => {
+            tracing::error!(error = %error, "authorize url could not be built");
+            return AppError::Internal.into_response();
+        }
+    };
+    let mut response = Redirect::to(&url).into_response();
+    response.headers_mut().insert(header::SET_COOKIE, cookie);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// Finish a sign-in: check the state, exchange the code, then find or create the account.
+#[allow(clippy::too_many_lines)]
+pub async fn callback_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<CallbackQuery>,
+) -> Response {
+    let Some(google) = state.google.as_ref() else {
+        return notice(
+            &state,
+            "auth.google.unavailable",
+            StatusCode::SERVICE_UNAVAILABLE,
+        );
+    };
+    if query.error.is_some() {
+        return notice(&state, "auth.google.failed", StatusCode::FORBIDDEN);
+    }
+    let Some(db) = state.db.as_ref() else {
+        return notice(
+            &state,
+            "auth.google.no_database",
+            StatusCode::SERVICE_UNAVAILABLE,
+        );
+    };
+    let Some(pending) = pending_from(&headers, google.key()) else {
+        return notice(&state, "auth.google.state", StatusCode::BAD_REQUEST);
+    };
+    let (Some(code), Some(returned)) = (query.code.as_deref(), query.state.as_deref()) else {
+        return notice(&state, "auth.google.state", StatusCode::BAD_REQUEST);
+    };
+    if !crate::crypto::constant_eq_str(&pending.state, returned) {
+        return notice(&state, "auth.google.state", StatusCode::BAD_REQUEST);
+    }
+
+    let access = match google.exchange(code, &pending.verifier).await {
+        Ok(access) => access,
+        Err(error) => {
+            tracing::warn!(error = %error, "google code exchange failed");
+            return notice(&state, "auth.google.failed", StatusCode::BAD_GATEWAY);
+        }
+    };
+    let subject = match google.subject(&access).await {
+        Ok(subject) => subject,
+        Err(error) => {
+            tracing::warn!(error = %error, "google subject lookup failed");
+            return notice(&state, "auth.google.failed", StatusCode::BAD_GATEWAY);
+        }
+    };
+
+    let accounts = Accounts::new(db.pool().clone());
+    let account = match accounts.find_by_identity(GOOGLE_PROVIDER, &subject).await {
+        Ok(Some(account)) => account,
+        Ok(None) => {
+            let pseudonym = match mint_pseudonym() {
+                Ok(pseudonym) => pseudonym,
+                Err(error) => {
+                    tracing::error!(error = %error, "pseudonym could not be minted");
+                    return AppError::Internal.into_response();
+                }
+            };
+            match accounts
+                .create_identity_account(&pseudonym, GOOGLE_PROVIDER, &subject, state.now())
+                .await
+            {
+                Ok(id) => match accounts.find_by_id(id).await {
+                    Ok(Some(account)) => account,
+                    _ => return AppError::Internal.into_response(),
+                },
+                Err(error) => {
+                    tracing::error!(error = %error, "google account could not be created");
+                    return AppError::Internal.into_response();
+                }
+            }
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "identity lookup failed");
+            return AppError::Internal.into_response();
+        }
+    };
+
+    let who = match Pseudonym::parse(&account.pseudonym) {
+        Ok(pseudonym) => pseudonym,
+        Err(error) => {
+            tracing::error!(error = %error, "stored pseudonym is not one");
+            return AppError::Internal.into_response();
+        }
+    };
+    let ttl = state.settings.security.session_ttl_secs;
+    let issued = match state
+        .sessions
+        .create(who, AuthLevel::Authenticated, vec![AuthMethod::Oidc], ttl)
+        .await
+    {
+        Ok(issued) => issued,
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be issued after google sign-in");
+            return AppError::Internal.into_response();
+        }
+    };
+
+    let mut response = Redirect::to("/home").into_response();
+    if let Ok(cookie) = session_cookie(&issued.token, ttl) {
+        response.headers_mut().insert(header::SET_COOKIE, cookie);
+    }
+    if let Ok(hint) = viewer_hint_cookie() {
+        response.headers_mut().append(header::SET_COOKIE, hint);
+    }
+    if let Ok(cleared) = clear_cookie() {
+        response.headers_mut().append(header::SET_COOKIE, cleared);
+    }
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+fn pending_from(headers: &HeaderMap, key: &crate::crypto::LocalKey) -> Option<Pending> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    raw.split(';').find_map(|pair| {
+        let (name, value) = pair.trim().split_once('=')?;
+        if name == OAUTH_COOKIE {
+            Pending::parse(value, key)
+        } else {
+            None
+        }
+    })
+}
+
+fn notice(state: &AppState, key: &str, status: StatusCode) -> Response {
+    let locale = state.i18n.default_locale();
+    let markup = notice_page(
+        locale,
+        &state.i18n,
+        &state.asset_urls,
+        "auth.signin.title",
+        key,
+    )
+    .into_string();
+    let mut response = (status, axum::response::Html(markup)).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn f04_a_missing_cookie_is_not_a_pending_sign_in() {
+        let key = crate::crypto::LocalKey::generate().expect("key");
+        assert!(pending_from(&HeaderMap::new(), &key).is_none());
+    }
+}

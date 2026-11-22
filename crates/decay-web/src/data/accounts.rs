@@ -298,6 +298,57 @@ impl Accounts {
         Ok(CreateOutcome::Created(id))
     }
 
+    /// Find the live account an external identity belongs to.
+    pub async fn find_by_identity(
+        &self,
+        provider: &str,
+        subject: &str,
+    ) -> Result<Option<AccountRow>> {
+        let row = sqlx::query(
+            "SELECT a.id, a.pseudonym, a.handle, a.role, a.state \
+             FROM account a JOIN account_identity i ON i.account_id = a.id \
+             WHERE i.provider = $1 AND i.subject = $2 AND a.state <> 'deleted'",
+        )
+        .bind(provider)
+        .bind(subject)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| row_to_account(&row)).transpose()
+    }
+
+    /// Create an account with no password, bound to one external identity.
+    pub async fn create_identity_account(
+        &self,
+        pseudonym: &str,
+        provider: &str,
+        subject: &str,
+        now_unix: i64,
+    ) -> Result<Uuid> {
+        let id = Uuid::new_v4();
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query(
+            "INSERT INTO account (id, pseudonym, handle, role, state, created_at) \
+             VALUES ($1, $2, NULL, 'player', 'active', $3)",
+        )
+        .bind(id)
+        .bind(pseudonym)
+        .bind(now_unix)
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "INSERT INTO account_identity (provider, subject, account_id, created_at) \
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(provider)
+        .bind(subject)
+        .bind(id)
+        .bind(now_unix)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(id)
+    }
+
     /// Find a live account by handle. A deleted account's handle is released.
     pub async fn find_by_handle(&self, handle: &str) -> Result<Option<AccountRow>> {
         let row = sqlx::query(

@@ -6,6 +6,7 @@ pub mod authz;
 pub mod csrf;
 pub mod device;
 pub mod device_pg;
+pub mod google;
 pub mod password;
 pub mod recovery;
 pub mod registration;
@@ -23,6 +24,7 @@ pub use device::{
     RequestView, Started, USER_CODE_CHARS, UserCode,
 };
 pub use device_pg::PgDeviceStore;
+pub use google::{GoogleOidc, Pending};
 pub use recovery::{Recovery, RecoveryContext, RecoveryEvent, RecoveryOutcome, RecoveryState};
 pub use registration::{
     SignInOutcome, SignupOutcome, SignupRequest, hash_recovery_codes, prepare, sign_in, signup,

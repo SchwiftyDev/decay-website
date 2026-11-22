@@ -98,6 +98,51 @@ pub struct Settings {
     pub features: FeaturesConfig,
     /// Cloudflare allowance table, when the origin is expected to meter.
     pub budget: Option<BudgetConfig>,
+    /// Sign-in providers other than a password.
+    #[serde(default)]
+    pub auth: Option<AuthConfig>,
+}
+
+/// External sign-in providers.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuthConfig {
+    /// Google `OpenID` Connect. Absent means the button is not offered.
+    #[serde(default)]
+    pub google: Option<GoogleConfig>,
+}
+
+/// A Google `OpenID` Connect client.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleConfig {
+    /// OAuth client id.
+    pub client_id: String,
+    /// OAuth client secret.
+    pub client_secret: SecretString,
+    /// The redirect URI registered with Google.
+    pub redirect_uri: String,
+    /// Authorization endpoint.
+    #[serde(default = "default_google_authorize")]
+    pub authorize_url: String,
+    /// Token endpoint.
+    #[serde(default = "default_google_token")]
+    pub token_url: String,
+    /// Userinfo endpoint.
+    #[serde(default = "default_google_userinfo")]
+    pub userinfo_url: String,
+}
+
+fn default_google_authorize() -> String {
+    "https://accounts.google.com/o/oauth2/v2/auth".to_owned()
+}
+
+fn default_google_token() -> String {
+    "https://oauth2.googleapis.com/token".to_owned()
+}
+
+fn default_google_userinfo() -> String {
+    "https://openidconnect.googleapis.com/v1/userinfo".to_owned()
 }
 
 /// Listener and public URL configuration.

@@ -73,6 +73,8 @@ pub enum AuthMethod {
     Parent,
     /// Device-bound attestation.
     Device,
+    /// An external `OpenID` Connect provider.
+    Oidc,
 }
 
 impl AuthMethod {
@@ -85,6 +87,7 @@ impl AuthMethod {
             Self::Recovery => "recovery",
             Self::Parent => "parent",
             Self::Device => "device",
+            Self::Oidc => "oidc",
         }
     }
 
@@ -97,6 +100,7 @@ impl AuthMethod {
             "recovery" => Some(Self::Recovery),
             "parent" => Some(Self::Parent),
             "device" => Some(Self::Device),
+            "oidc" => Some(Self::Oidc),
             _ => None,
         }
     }
@@ -428,6 +432,16 @@ pub fn clear_session_cookie() -> Result<HeaderValue> {
         .map_err(|error| Error::Config(format!("invalid session cookie: {error}")))
 }
 
+/// Whether the cookie header carries the viewer hint. The hint is a hint: what it says is "a session may exist",
+/// never who the session belongs to.
+#[must_use]
+pub fn has_viewer_hint(header: &str) -> bool {
+    header.split(';').any(|pair| {
+        matches!(pair.trim().split_once('='), Some((name, value))
+            if name.trim() == VIEWER_HINT_COOKIE && value.trim() == "1")
+    })
+}
+
 /// Extract the session token from a raw `Cookie` header without trusting it.
 #[must_use]
 pub fn token_from_cookie_header(header: &str) -> Option<SessionToken> {
@@ -514,6 +528,8 @@ mod tests {
         let hint = viewer_hint_cookie().unwrap();
         let hint = hint.to_str().unwrap();
         assert!(hint.starts_with("decay_viewer=1"));
+        assert!(has_viewer_hint(hint));
+        assert!(!has_viewer_hint("__Host-decay_session=x"));
         assert!(!hint.contains("Domain="));
         assert!(
             clear_viewer_hint_cookie()

@@ -14,6 +14,7 @@ use std::sync::Arc;
 use ipnet::IpNet;
 
 use crate::assets::{AssetStore, AssetUrls};
+use crate::auth::google::GoogleOidc;
 use crate::auth::{
     CsrfService, DeviceFlow, DeviceStore, MemoryDeviceStore, MemorySessionStore, PgDeviceStore,
     PgSessionStore, SessionCache, SessionManager, SessionStore,
@@ -87,10 +88,13 @@ pub struct AppState {
     pub shard: Option<Arc<ShardSigner>>,
     /// Publish ticket signer. Absent disables publish starts.
     pub tickets: Option<Arc<TicketSigner>>,
+    /// Google sign-in. Absent means the button is not offered and the routes refuse by name.
+    pub google: Option<Arc<GoogleOidc>>,
 }
 
 impl AppState {
     /// Build state from validated settings.
+    #[allow(clippy::too_many_lines)]
     pub async fn build(
         settings: Settings,
         metrics: Option<Metrics>,
@@ -130,6 +134,7 @@ impl AppState {
             None => Arc::new(MemoryDeviceStore::new()),
         };
         let device_flow = Arc::new(DeviceFlow::new(device_store, csrf_key.clone()));
+        let oauth_key = csrf_key.clone();
         let csrf = Arc::new(CsrfService::new(csrf_key, settings.security.csrf_ttl_secs));
         let audit = audit_store(db.as_ref());
         let outbox = db
@@ -164,6 +169,11 @@ impl AppState {
             .security
             .publish_key()?
             .map(|key| Arc::new(TicketSigner::new(key)));
+        let google = settings
+            .auth
+            .as_ref()
+            .and_then(|auth| auth.google.clone())
+            .map(|config| Arc::new(GoogleOidc::new(config, oauth_key.clone())));
         let launch_store: Arc<dyn LaunchCodeStore> = match db.as_ref() {
             Some(database) => Arc::new(PgLaunchCodeStore::new(database.pool().clone())),
             None => Arc::new(MemoryLaunchCodeStore::new()),
@@ -193,6 +203,7 @@ impl AppState {
             presence: presence_store,
             shard,
             tickets,
+            google,
         })
     }
 
