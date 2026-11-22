@@ -178,20 +178,12 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             get(settings::settings_endpoint),
         )
         .route(
-            PublicSurface::SettingsAccountPage.path(),
-            get(settings::account_page_endpoint),
-        )
-        .route(
-            PublicSurface::SettingsStoragePage.path(),
-            get(settings::storage_page_endpoint),
-        )
-        .route(
             PublicSurface::SettingsDelete.path(),
             get(settings::delete_page_endpoint).post(settings::delete_account_endpoint),
         )
         .route(
             PublicSurface::Signout.path(),
-            get(settings::signout_page_endpoint).post(settings::signout_endpoint),
+            get(settings::signout_now_endpoint).post(settings::signout_endpoint),
         )
         .route(
             PublicSurface::Welcome.path(),

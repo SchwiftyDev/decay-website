@@ -2138,28 +2138,25 @@ pub fn security_page(
     )
 }
 
-/// The account's own facts, on a page that only reads.
+/// The account's own facts. Rendered inside the settings page's Account tab; the facts are rows, not a page.
 fn account_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
     html! {
-        section class="settings-section" aria-labelledby="settings-account" {
-            h2 id="settings-account" { (i18n.t(locale, "settings.account")) }
-            dl class="game-facts" {
-                @if let Some(handle) = &view.handle {
-                    div class="game-fact" {
-                        dt { (i18n.t(locale, "settings.handle")) }
-                        dd { (handle) }
-                    }
-                }
+        dl class="game-facts" {
+            @if let Some(handle) = &view.handle {
                 div class="game-fact" {
-                    dt { (i18n.t(locale, "settings.pseudonym")) }
-                    dd { (view.pseudonym) }
+                    dt { (i18n.t(locale, "settings.handle")) }
+                    dd { (handle) }
                 }
+            }
+            div class="game-fact" {
+                dt { (i18n.t(locale, "settings.pseudonym")) }
+                dd { (view.pseudonym) }
             }
         }
     }
 }
 
-/// What the ledger holds for this account, on its own page.
+/// What the ledger holds for this account, inside the Storage tab.
 fn storage_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
     let mib = |bytes: i64| bytes.div_euclid(1_048_576).to_string();
     let committed = mib(view.storage.map_or(0, |storage| storage.committed));
@@ -2176,94 +2173,30 @@ fn storage_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
         &[("count", &experiences)],
     );
     html! {
-        section class="settings-section" aria-labelledby="settings-storage" {
-            h2 id="settings-storage" { (i18n.t(locale, "settings.storage")) }
-            @if view.storage.is_some() {
-                dl class="game-facts" {
-                    div class="game-fact" {
-                        dt { (i18n.t(locale, "settings.storage_bytes")) }
-                        dd { (used) }
-                    }
-                    div class="game-fact" {
-                        dt { (i18n.t(locale, "settings.storage_pending")) }
-                        dd { (pending) }
-                    }
-                    div class="game-fact" {
-                        dt { (i18n.t(locale, "settings.storage_experiences")) }
-                        dd { (count) }
-                    }
+        @if view.storage.is_some() {
+            dl class="game-facts" {
+                div class="game-fact" {
+                    dt { (i18n.t(locale, "settings.storage_bytes")) }
+                    dd { (used) }
                 }
-            } @else {
-                p { (i18n.t(locale, "settings.storage_unavailable")) }
+                div class="game-fact" {
+                    dt { (i18n.t(locale, "settings.storage_pending")) }
+                    dd { (pending) }
+                }
+                div class="game-fact" {
+                    dt { (i18n.t(locale, "settings.storage_experiences")) }
+                    dd { (count) }
+                }
             }
+        } @else {
+            p { (i18n.t(locale, "settings.storage_unavailable")) }
         }
     }
 }
 
-/// The links `/settings` keeps to the pages that only read.
-fn settings_links(locale: Locale, i18n: &I18n) -> Markup {
-    html! {
-        section class="settings-section" aria-labelledby="settings-read-only" {
-            h2 id="settings-read-only" { (i18n.t(locale, "settings.read_only")) }
-            ul class="settings-links" {
-                li { a href="/settings/account" { (i18n.t(locale, "settings.account_link")) } }
-                li { a href="/settings/storage" { (i18n.t(locale, "settings.storage_link")) } }
-            }
-        }
-    }
-}
-
-/// The account page (`/settings/account`).
-#[must_use]
-pub fn account_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    view: &SettingsView,
-) -> Markup {
-    let content = html! {
-        header class="page-head" {
-            div { h1 class="page-title" { (i18n.t(locale, "settings.account_title")) } }
-        }
-        p class="lede" { (i18n.t(locale, "settings.account_lede")) }
-        (account_section(locale, i18n, view))
-    };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "settings.account_title",
-        Some("/settings/account"),
-        content,
-    )
-}
-
-/// The storage page (`/settings/storage`).
-#[must_use]
-pub fn storage_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    view: &SettingsView,
-) -> Markup {
-    let content = html! {
-        header class="page-head" {
-            div { h1 class="page-title" { (i18n.t(locale, "settings.storage_title")) } }
-        }
-        p class="lede" { (i18n.t(locale, "settings.storage_lede")) }
-        (storage_section(locale, i18n, view))
-    };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "settings.storage_title",
-        Some("/settings/storage"),
-        content,
-    )
-}
-
-/// The settings page. Every number is read from a store; nothing is inferred from a filename.
+/// The settings page. One page with the sections as tabs, because every tab describes the same account: a second page
+/// that repeated any of them would be a second place to keep the same fact true. Every number is read from a store;
+/// nothing is inferred from a filename.
 #[must_use]
 pub fn settings_page(
     locale: Locale,
@@ -2275,50 +2208,86 @@ pub fn settings_page(
         header class="page-head" {
             div { h1 class="page-title" { (i18n.t(locale, "settings.heading")) } }
         }
-        (settings_links(locale, i18n))
-        section class="settings-section" aria-labelledby="settings-devices" {
-            h2 id="settings-devices" { (i18n.t(locale, "settings.devices")) }
-            @if view.devices.is_empty() {
-                p { (i18n.t(locale, "settings.devices_empty")) }
-            } @else {
-                table class="settings-devices" {
-                    thead {
-                        tr {
-                            th scope="col" { (i18n.t(locale, "settings.device_created")) }
-                            th scope="col" { (i18n.t(locale, "settings.device_action")) }
-                        }
-                    }
-                    tbody {
-                        @for device in &view.devices {
-                            tr {
-                                td { (device.created) }
-                                td {
-                                    form method="post" action="/settings/devices/revoke" {
-                                        (csrf_field(&view.csrf))
-                                        input type="hidden" name="chain" value=(device.id);
-                                        button type="submit" class="button" {
-                                            (i18n.t(locale, "settings.device_revoke"))
+        fieldset class="settings-switch" {
+            legend class="settings-legend" { (i18n.t(locale, "settings.sections")) }
+            nav class="settings-nav" aria-label=(i18n.t(locale, "settings.sections")) {
+                label class="settings-option" {
+                    input class="settings-radio" type="radio" name="settings-section" id="settings-account" checked="";
+                    span { (i18n.t(locale, "settings.account")) }
+                }
+                label class="settings-option" {
+                    input class="settings-radio" type="radio" name="settings-section" id="settings-security";
+                    span { (i18n.t(locale, "settings.security")) }
+                }
+                label class="settings-option" {
+                    input class="settings-radio" type="radio" name="settings-section" id="settings-sessions";
+                    span { (i18n.t(locale, "settings.devices")) }
+                }
+                label class="settings-option" {
+                    input class="settings-radio" type="radio" name="settings-section" id="settings-storage";
+                    span { (i18n.t(locale, "settings.storage")) }
+                }
+                label class="settings-option" {
+                    input class="settings-radio" type="radio" name="settings-section" id="settings-danger";
+                    span { (i18n.t(locale, "settings.danger")) }
+                }
+            }
+            div class="settings-panels" {
+                section class="settings-section" id="settings-panel-account" {
+                    h2 { (i18n.t(locale, "settings.account")) }
+                    (account_section(locale, i18n, view))
+                }
+                section class="settings-section" id="settings-panel-security" {
+                    h2 { (i18n.t(locale, "settings.security")) }
+                    p { (i18n.t(locale, "settings.security_hint")) }
+                    p { a class="button" href="/settings/security" { (i18n.t(locale, "settings.security_link")) } }
+                }
+                section class="settings-section" id="settings-panel-sessions" {
+                    h2 { (i18n.t(locale, "settings.devices")) }
+                    @if view.devices.is_empty() {
+                        p { (i18n.t(locale, "settings.devices_empty")) }
+                    } @else {
+                        table class="settings-devices" {
+                            thead {
+                                tr {
+                                    th scope="col" { (i18n.t(locale, "settings.device_created")) }
+                                    th scope="col" { (i18n.t(locale, "settings.device_action")) }
+                                }
+                            }
+                            tbody {
+                                @for device in &view.devices {
+                                    tr {
+                                        td { (device.created) }
+                                        td {
+                                            form method="post" action="/settings/devices/revoke" {
+                                                (csrf_field(&view.csrf))
+                                                input type="hidden" name="chain" value=(device.id);
+                                                button type="submit" class="button" {
+                                                    (i18n.t(locale, "settings.device_revoke"))
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                    p class="settings-note" { (i18n.t(locale, "settings.signout_hint")) }
+                    form method="post" action="/settings/signout-all" {
+                        (csrf_field(&view.csrf))
+                        button type="submit" class="button" { (i18n.t(locale, "settings.signout_all")) }
+                    }
+                }
+                section class="settings-section" id="settings-panel-storage" {
+                    h2 { (i18n.t(locale, "settings.storage")) }
+                    (storage_section(locale, i18n, view))
+                }
+                section class="settings-section" id="settings-panel-danger" {
+                    h2 { (i18n.t(locale, "settings.danger")) }
+                    p { (i18n.t(locale, "settings.danger_hint")) }
+                    p { a class="button" href="/settings/delete" { (i18n.t(locale, "settings.delete_link")) } }
                 }
             }
-        }
-        section class="settings-section" aria-labelledby="settings-signout" {
-            h2 id="settings-signout" { (i18n.t(locale, "settings.signout")) }
-            p { (i18n.t(locale, "settings.signout_hint")) }
-            form method="post" action="/settings/signout-all" {
-                (csrf_field(&view.csrf))
-                button type="submit" class="button" { (i18n.t(locale, "settings.signout_all")) }
-            }
-        }
-        section class="settings-section" aria-labelledby="settings-danger" {
-            h2 id="settings-danger" { (i18n.t(locale, "settings.danger")) }
-            p { (i18n.t(locale, "settings.danger_hint")) }
-            p { a class="button" href="/settings/delete" { (i18n.t(locale, "settings.delete_link")) } }
         }
     };
     layout(
@@ -2499,17 +2468,57 @@ pub const fn direction_attribute(direction: Direction) -> &'static str {
     direction.as_str()
 }
 
+/// The gear, drawn once. The menu it opens is in the account chip below.
+const GEAR_MARK: &str = "M18.34 10.18L20.47 10.51L20.47 13.49L18.34 13.82L16.75 16.58L17.53 18.59L14.94 20.08L13.60 18.40L10.40 18.40L9.06 20.08L6.47 18.59L7.25 16.58L5.66 13.82L3.53 13.49L3.53 10.51L5.66 10.18L7.25 7.42L6.47 5.41L9.06 3.92L10.40 5.60L13.60 5.60L14.94 3.92L17.53 5.41L16.75 7.42z";
+
 /// The shell's account state: who is signed in, or the two ways in.
+///
+/// Signed in, the bar carries navigation and a gear - never the person's name. A name is not a destination, and the
+/// one place it belongs is the menu, beside the account links it labels. The menu is a native popover, so it opens
+/// and dismisses with no script; signing out is the last row and is one click, because a page asking "are you sure"
+/// would make the cheapest action on the site the slowest.
 fn account_chip(locale: Locale, i18n: &I18n) -> Markup {
     let viewer = current();
     html! {
         div class="topbar__account" {
             @if viewer.signed_in() {
-                @if let Some(label) = viewer.label() {
-                    span class="topbar__viewer" { (label) }
+                a class="topbar__link" href="/exchange" { (i18n.t(locale, "nav.exchange")) }
+                div class="settings-menu" {
+                    button
+                        class="icon-button"
+                        type="button"
+                        popovertarget="settings-menu"
+                        aria-label=(i18n.t(locale, "nav.settings"))
+                    {
+                        svg
+                            class="icon-button__icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                            focusable="false"
+                        {
+                            path d=(GEAR_MARK) {}
+                            circle cx="12" cy="12" r="2.8" {}
+                        }
+                    }
+                    div id="settings-menu" class="settings-menu__panel" popover="" {
+                        @if let Some(label) = viewer.label() {
+                            p class="settings-menu__name" { (label) }
+                        }
+                        a class="settings-menu__item" href="/transactions" {
+                            span class="settings-menu__amount" { (i18n.t(locale, "nav.debucks")) }
+                        }
+                        a class="settings-menu__item" href="/store" { (i18n.t(locale, "nav.buy_debucks")) }
+                        a class="settings-menu__item" href="/settings" { (i18n.t(locale, "nav.settings")) }
+                        a class="settings-menu__item settings-menu__item--signout" href="/signout" {
+                            (i18n.t(locale, "nav.signout"))
+                        }
+                    }
                 }
-                a class="topbar__link" href="/settings" { (i18n.t(locale, "nav.settings")) }
-                a class="topbar__link" href="/signout" { (i18n.t(locale, "nav.signout")) }
             } @else {
                 a class="topbar__link" href="/login" { (i18n.t(locale, "nav.signin")) }
                 a class="button button--primary" href="/signup" { (i18n.t(locale, "nav.signup")) }
@@ -2815,31 +2824,6 @@ pub fn codes_page(
         p class="settings-note" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
     };
     layout(locale, i18n, assets, "auth.codes.title", None, content)
-}
-
-/// The sign-out confirmation: a GET the shell can link to, and a POST that does the work.
-#[must_use]
-pub fn signout_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, csrf: &str) -> Markup {
-    let content = html! {
-        header class="page-head" {
-            div { h1 class="page-title" { (i18n.t(locale, "auth.signout.heading")) } }
-        }
-        p class="lede" { (i18n.t(locale, "auth.signout.lede")) }
-        form method="post" action="/signout" class="settings-form" {
-            (csrf_field(csrf))
-            button type="submit" class="button button--primary" {
-                (i18n.t(locale, "auth.signout.submit"))
-            }
-        }
-    };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "auth.signout.title",
-        Some("/signout"),
-        content,
-    )
 }
 
 /// A page that says one thing and offers the way back.
@@ -3502,11 +3486,12 @@ mod tests {
             csrf: "token".to_owned(),
         };
         let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
-        assert!(page.contains("/settings/account"));
-        assert!(page.contains("/settings/storage"));
+        assert!(page.contains("id=\"settings-panel-account\""));
+        assert!(page.contains("id=\"settings-panel-storage\""));
+        assert!(page.contains("type=\"radio\" name=\"settings-section\""));
         assert!(
-            !page.contains("MiB stored"),
-            "the numbers have their own page"
+            page.contains("MiB stored"),
+            "the ledger numbers are on the settings page itself"
         );
         assert!(page.contains("name=\"csrf_token\" value=\"token\""));
         assert!(page.contains("/settings/devices/revoke"));
@@ -3529,14 +3514,8 @@ mod tests {
         };
         let page = settings_page(Locale::En, &i18n, &assets, &empty).into_string();
         assert!(page.contains("No editors are signed in."));
+        assert!(page.contains("Storage is not recorded on this host."));
         assert!(!page.contains("MiB stored"), "no number without a ledger");
-
-        let storage = storage_page(Locale::En, &i18n, &assets, &empty).into_string();
-        assert!(storage.contains("Storage is not recorded on this host."));
-        assert!(
-            !storage.contains("MiB stored"),
-            "no number without a ledger"
-        );
     }
 
     #[test]
@@ -3583,46 +3562,6 @@ mod tests {
         assert!(done.contains("Editor connected"));
         assert!(!done.contains("name=\"user_code\""));
         assert!(!done.contains("name=\"csrf_token\""));
-    }
-
-    #[test]
-    fn settings_account_and_storage_are_pages_of_their_own() {
-        let (_directory, store) = fixture();
-        let assets = AssetUrls::from_store(&store).unwrap();
-        let i18n = I18n::builtin("en", false).unwrap();
-        let view = SettingsView {
-            pseudonym: "acct_000000000000000000000000".to_owned(),
-            handle: Some("<script>".to_owned()),
-            storage: Some(SettingsStorage {
-                committed: 2 * 1_048_576,
-                reserved: 1_048_576,
-                experiences: 3,
-            }),
-            devices: Vec::new(),
-            csrf: String::new(),
-        };
-        let account = account_page(Locale::En, &i18n, &assets, &view).into_string();
-        assert!(account.contains("acct_000000000000000000000000"));
-        assert!(account.contains("&lt;script&gt;"));
-        assert!(!account.contains("<script>"));
-        assert!(
-            !account.contains("MiB stored"),
-            "the account page holds no ledger number"
-        );
-        assert!(account.contains("class=\"page-title\">Account<"));
-
-        let storage = storage_page(Locale::En, &i18n, &assets, &view).into_string();
-        assert!(storage.contains("2 MiB stored"));
-        let experiences = i18n.format(
-            Locale::En,
-            "settings.storage_experiences_value",
-            &[("count", "3")],
-        );
-        assert!(
-            storage.contains(&experiences),
-            "the ledger count comes from the store"
-        );
-        assert!(!storage.contains("acct_000000000000000000000000"));
     }
 
     #[test]

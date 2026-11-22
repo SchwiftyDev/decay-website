@@ -28,8 +28,8 @@ use crate::render::civil_date;
 use crate::routes::device::{current_session, fresh_enough, locale};
 use crate::telemetry::AuditInput;
 use crate::templates::{
-    SettingsDevice, SettingsStorage, SettingsView, account_page, delete_page, notice_page,
-    security_page, settings_page, signout_page, storage_page,
+    SettingsDevice, SettingsStorage, SettingsView, delete_page, notice_page, security_page,
+    settings_page,
 };
 
 /// A form carrying only the CSRF token.
@@ -148,77 +148,20 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
     response
 }
 
-/// The sign-out confirmation: a link the shell can offer, and a POST that does the work.
-pub async fn signout_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let locale = locale(&state, &headers);
-    let now = state.now();
+/// Sign this browser out now, with no confirmation step.
+///
+/// The menu row is the whole interaction: an action a person can undo by signing in again does not need a page asking
+/// whether they meant it. This is the one state change the server answers on a GET, and that is a deliberate trade:
+/// the alternative is minting a CSRF token for the chrome of every page, and losing that token would silently lose
+/// the menu. The exposure is that another site can sign somebody out; it cannot read or change anything by doing so.
+pub async fn signout_now_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some((token, _session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+        return cleared(redirect("/login"));
     };
-    let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), now) else {
-        return AppError::Unavailable.into_response();
-    };
-    let markup = signout_page(locale, &state.i18n, &state.asset_urls, &csrf).into_string();
-    let mut response = styled(locale, markup);
-    if let Ok(cookie) = state.csrf.cookie(&csrf) {
-        response.headers_mut().append(header::SET_COOKIE, cookie);
+    if state.sessions.revoke(&token).await.is_err() {
+        return AppError::Internal.into_response();
     }
-    response
-}
-
-/// Render the account page (`/settings/account`). Read-only, so no token of its own.
-pub async fn account_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let locale = locale(&state, &headers);
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
-    };
-    let mut view = SettingsView {
-        pseudonym: session.subject.as_str().to_owned(),
-        handle: None,
-        storage: None,
-        devices: Vec::new(),
-        csrf: String::new(),
-    };
-    if let Some(db) = state.db.as_ref()
-        && let Ok(Some(account)) = Accounts::new(db.pool().clone())
-            .find_by_pseudonym(session.subject.as_str())
-            .await
-    {
-        view.handle = account.handle;
-    }
-    let markup = account_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
-    styled(locale, markup)
-}
-
-/// Render the storage page (`/settings/storage`). The numbers are the ledger's; without one the page says so.
-pub async fn storage_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let locale = locale(&state, &headers);
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
-    };
-    let mut view = SettingsView {
-        pseudonym: session.subject.as_str().to_owned(),
-        handle: None,
-        storage: None,
-        devices: Vec::new(),
-        csrf: String::new(),
-    };
-    if let Some(db) = state.db.as_ref()
-        && let Ok(Some(account)) = Accounts::new(db.pool().clone())
-            .find_by_pseudonym(session.subject.as_str())
-            .await
-        && let Ok(usage) = Storage::new(db.pool().clone())
-            .account_usage(account.id)
-            .await
-    {
-        view.storage = Some(SettingsStorage {
-            committed: usage.account_committed,
-            reserved: usage.account_reserved,
-            experiences: usage.account_experiences,
-        });
-    }
-    let markup = storage_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
-    styled(locale, markup)
+    cleared(redirect("/"))
 }
 
 /// The erase confirmation page (`/settings/delete`). It needs a recent sign-in for the same reason the password form

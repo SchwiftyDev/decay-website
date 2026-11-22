@@ -64,12 +64,8 @@ pub enum PublicSurface {
     DeviceToken,
     /// Approve an editor from a signed-in browser (A2).
     DeviceApprove,
-    /// Account, storage and editor settings (A3).
+    /// Account, storage, sessions and erasure, as one page with tabs (A3).
     Settings,
-    /// The account's own facts, read-only (A3).
-    SettingsAccountPage,
-    /// The storage ledger for one account, read-only (A3).
-    SettingsStoragePage,
     /// The erase confirmation and the erase itself (A3).
     SettingsDelete,
     /// The signed-in account's own row (A5).
@@ -102,7 +98,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 42] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -131,8 +127,6 @@ impl PublicSurface {
         Self::DeviceToken,
         Self::DeviceApprove,
         Self::Settings,
-        Self::SettingsAccountPage,
-        Self::SettingsStoragePage,
         Self::SettingsDelete,
         Self::Me,
         Self::DiscordStart,
@@ -181,8 +175,6 @@ impl PublicSurface {
             Self::DeviceToken => "/v1/editor/device/token",
             Self::DeviceApprove => "/auth/device",
             Self::Settings => "/settings",
-            Self::SettingsAccountPage => "/settings/account",
-            Self::SettingsStoragePage => "/settings/storage",
             Self::SettingsDelete => "/settings/delete",
             Self::Me => "/v1/me",
             Self::DiscordStart => "/auth/discord/start",
@@ -236,7 +228,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 44);
+        assert_eq!(PublicSurface::ALL.len(), 42);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

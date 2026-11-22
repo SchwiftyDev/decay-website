@@ -1166,4 +1166,9 @@ for page_file in sorted(EDGE.rglob("*.html")):
     fixed = set_account_state(text)
     if fixed != text:
         page_file.write_text(fixed, encoding="utf-8")
+# One viewer.js for the edge tree. The source is static/viewer.js; this is the copy that ships, so the two cannot
+# drift into different signed-in chromes.
+(EDGE / "viewer.js").write_text(
+    (ROOT / "static" / "viewer.js").read_text(encoding="utf-8"), encoding="utf-8"
+)
 print("account state set once on every page")
