@@ -72,7 +72,23 @@ pub async fn security(State(state): State<AppState>, request: Request, next: Nex
 /// Reject a foreign Host and a cross-origin write.
 pub async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
     if let Err(error) = state.hosts.check(request.method(), request.headers()) {
-        tracing::warn!(error = %error, "request refused by host/origin policy");
+        // Log what was refused, not only that something was: "cross-origin write refused" cannot tell a proxy or an
+        // extension rewriting Origin apart from a page that really was served from somewhere else.
+        let refused = |name: &str| {
+            request
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+        };
+        tracing::warn!(
+            error = %error,
+            method = %request.method(),
+            host = refused("host"),
+            origin = refused("origin"),
+            site = refused("sec-fetch-site"),
+            "request refused by host/origin policy"
+        );
         return AppError::BadRequest.into_response();
     }
     next.run(request).await
