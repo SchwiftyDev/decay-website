@@ -103,7 +103,7 @@ The manifest contract is `render::Manifest` / `D47`: `version` 1, `fallback` (pa
 `{path, object, status, cache}`. Objects are content-addressed, so re-rendering unchanged pages writes nothing, and
 the manifest is written last.
 
-Dynamic paths (`/login`, `/signup`, `/signout`, `/v1/`, `/admin/`) are proxied to the origin with `x-decay-edge`
+Dynamic paths (`/login`, `/signup`, `/signout`, `/auth/`, `/v1/`, `/admin/`) are proxied to the origin with `x-decay-edge`
 and `x-decay-edge-ts`; the signature covers the method, the path, the SHA-256 of the body and the timestamp, inside
 a 60 s window (D4). The origin refuses an unsigned dynamic request with 404 when `security.edge_hmac_key` (or
 `DECAY_EDGE_HMAC_KEY`) is set, and production refuses to start without it.
@@ -117,6 +117,22 @@ npx wrangler secret put ORIGIN_SECRET
 
 Routing is deliberately not flipped yet: `d8.ie` and `www.d8.ie` are still the Pages custom domains (D45), and the
 `[[routes]]` block in `wrangler.toml` stays commented until the origin answers.
+
+## Google sign-in
+
+The button on `/login` and `/signup` is the origin's `/auth/google/start`, so it only works once the origin answers and
+the Worker proxies `/auth/` to it. Four things have to exist:
+
+1. A Google OAuth client (Web application) with the redirect URI `https://d8.ie/auth/google/callback`, plus
+   `http://127.0.0.1:8080/auth/google/callback` while testing locally.
+2. `[auth.google]` with `client_id`, `client_secret` and that exact `redirect_uri` in the origin's config. Absent, the
+   origin answers `/auth/google/start` with 503 "not configured" and only the password form is offered.
+3. `DECAY_CSRF_KEY`, which signs the ten-minute pending-sign-in cookie (PKCE state and verifier live in it).
+4. The Worker routed on `d8.ie` with `ORIGIN` and `ORIGIN_SECRET` set, so `/auth/` reaches the origin instead of the
+   static stub under `edge/auth/google/start/`.
+
+Until all four are true, the static stub is what the button opens. Nothing else in the flow needs writing: the routes,
+the code exchange, the `sub` lookup and the session are in `routes/google.rs` and `auth/google.rs`.
 
 ## Future origin
 
