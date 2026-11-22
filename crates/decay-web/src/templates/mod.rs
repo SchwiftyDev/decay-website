@@ -1978,6 +1978,9 @@ pub struct SettingsView {
     pub storage: Option<SettingsStorage>,
     /// Signed-in editors.
     pub devices: Vec<SettingsDevice>,
+    /// Whether this account has a password credential. A Discord-only account has none, and a password form it
+    /// cannot use is worse than saying so once.
+    pub has_password: bool,
     /// Session-bound CSRF token for every form on the page.
     pub csrf: String,
 }
@@ -2238,8 +2241,12 @@ pub fn settings_page(
                 }
                 section class="settings-section" id="settings-panel-security" {
                     h2 { (i18n.t(locale, "settings.security")) }
-                    p { (i18n.t(locale, "settings.security_hint")) }
-                    p { a class="button" href="/settings/security" { (i18n.t(locale, "settings.security_link")) } }
+                    @if view.has_password {
+                        p { (i18n.t(locale, "settings.security_hint")) }
+                        p { a class="button" href="/settings/security" { (i18n.t(locale, "settings.security_link")) } }
+                    } @else {
+                        p { (i18n.t(locale, "settings.security_discord")) }
+                    }
                 }
                 section class="settings-section" id="settings-panel-sessions" {
                     h2 { (i18n.t(locale, "settings.devices")) }
@@ -3483,6 +3490,7 @@ mod tests {
                 id: "00000000-0000-0000-0000-000000000000".to_owned(),
                 created: "2026-11-21".to_owned(),
             }],
+            has_password: true,
             csrf: "token".to_owned(),
         };
         let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
@@ -3502,6 +3510,10 @@ mod tests {
         assert!(page.contains("/settings/devices/revoke"));
         assert!(page.contains("/settings/signout-all"));
         assert!(
+            page.contains("href=\"/settings/security\""),
+            "an account that has a password keeps the form that changes it"
+        );
+        assert!(
             page.contains("href=\"/settings/delete\""),
             "the erase page is reachable from settings, and only from there"
         );
@@ -3515,11 +3527,20 @@ mod tests {
             handle: None,
             storage: None,
             devices: Vec::new(),
+            has_password: false,
             csrf: "token".to_owned(),
         };
         let page = settings_page(Locale::En, &i18n, &assets, &empty).into_string();
         assert!(page.contains("No editors are signed in."));
         assert!(page.contains("Storage is not recorded on this host."));
+        assert!(
+            page.contains("You sign in with Discord"),
+            "a Discord-only account is told why there is no password form"
+        );
+        assert!(
+            !page.contains("href=\"/settings/security\""),
+            "a form that cannot succeed is not offered"
+        );
         assert!(!page.contains("MiB stored"), "no number without a ledger");
     }
 

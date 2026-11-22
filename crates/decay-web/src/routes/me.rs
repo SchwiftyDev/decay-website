@@ -48,12 +48,7 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, chain)| {
-            !chain.revoked
-                && now < chain
-                    .created_at
-                    .saturating_add(crate::auth::device::CHAIN_TTL_SECS)
-        })
+        .filter(|(_, chain)| chain.is_live(now))
         .count();
     let mut view = MeView {
         pseudonym: session.subject.as_str().to_owned(),

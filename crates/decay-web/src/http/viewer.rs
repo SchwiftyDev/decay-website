@@ -98,12 +98,12 @@ pub async fn attach(State(state): State<AppState>, request: Request, next: Next)
 /// Paths an unfinished account may still reach: the profile step itself, the way out, and the plumbing that draws
 /// them. Everything else - the rail, the store, settings, the device approval - waits until the account exists.
 fn profile_path(path: &str) -> bool {
-    const EXACT: [&str; 7] = [
+    // The stylesheets used to sit here as bare paths; they are content-addressed under `/static/` now, which the
+    // prefix list below already allows.
+    const EXACT: [&str; 5] = [
         "/welcome",
         "/signout",
         "/robots.txt",
-        "/focused.css",
-        "/product-theme.css",
         "/healthz",
         "/readyz",
     ];

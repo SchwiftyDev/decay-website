@@ -93,9 +93,16 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
 
     let mut handle = None;
     let mut storage = None;
+    let mut has_password = false;
     if let Some(db) = state.db.as_ref() {
         let accounts = Accounts::new(db.pool().clone());
         if let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await {
+            has_password = accounts
+                .credential(account.id)
+                .await
+                .ok()
+                .flatten()
+                .is_some();
             handle = account.handle;
             if let Ok(usage) = Storage::new(db.pool().clone())
                 .account_usage(account.id)
@@ -116,12 +123,7 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, chain)| {
-            !chain.revoked
-                && now < chain
-                    .created_at
-                    .saturating_add(crate::auth::device::CHAIN_TTL_SECS)
-        })
+        .filter(|(_, chain)| chain.is_live(now))
         .map(|(id, chain)| SettingsDevice {
             id: id.to_string(),
             created: civil_date(
@@ -137,6 +139,7 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
         handle,
         storage,
         devices,
+        has_password,
         csrf,
     };
     let markup = settings_page(locale, &state.i18n, &state.asset_urls, &view).into_string();

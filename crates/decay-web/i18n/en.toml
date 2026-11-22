@@ -211,6 +211,7 @@
 "settings.security" = "Security"
 "settings.security_hint" = "Sign-in is Discord's. Changing a password here ends every session and every editor."
 "settings.security_link" = "Password"
+"settings.security_discord" = "You sign in with Discord, so there is no password to change. The Sessions tab can end every browser session and every editor."
 "nav.signin" = "Sign in"
 "nav.signup" = "Sign up"
 "nav.signout" = "Sign out"

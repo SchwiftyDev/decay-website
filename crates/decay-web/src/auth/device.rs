@@ -332,6 +332,14 @@ pub struct ChainRecord {
     pub revoked: bool,
 }
 
+impl ChainRecord {
+    /// Whether this chain can still authenticate anything: not revoked, and inside its ninety-day cap.
+    #[must_use]
+    pub fn is_live(&self, now: i64) -> bool {
+        !self.revoked && now < self.created_at.saturating_add(CHAIN_TTL_SECS)
+    }
+}
+
 /// The outcome of a refresh.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Refresh {
