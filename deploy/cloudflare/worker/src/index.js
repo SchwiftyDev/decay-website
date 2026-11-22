@@ -129,6 +129,15 @@ export function createRouter(options) {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    // One host, one page. `www` is a CNAME to the Pages project, so without this the same page answers on two
+    // hostnames: two caches, two sets of links, and a session cookie that does not match the apex.
+    if (url.hostname.startsWith("www.")) {
+      const target = new URL(request.url);
+      target.protocol = "https:";
+      target.hostname = url.hostname.slice("www.".length);
+      return Response.redirect(target.toString(), 308);
+    }
+
     if (isDynamic(path)) {
       if (!origin) {
         return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });

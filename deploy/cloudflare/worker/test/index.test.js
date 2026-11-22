@@ -172,6 +172,24 @@ test("a dynamic path without a configured origin is refused rather than served b
   assert.equal(response.status, 404);
 });
 
+test("the www host redirects to the apex, path and query intact", async () => {
+  const worker = router(bucketOf({}));
+  const response = await worker.fetch(
+    new Request("http://www.d8.ie/home/?tab=friends", { redirect: "manual" }),
+  );
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), "https://d8.ie/home/?tab=friends");
+});
+
+test("the apex host is never redirected", async () => {
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify(manifest),
+    "site/home/hash.html": "<html>home</html>",
+  });
+  const response = await router(bucket).fetch(new Request("https://d8.ie/home/"));
+  assert.equal(response.status, 200);
+});
+
 test("a manifest from a future version is refused by its version", async () => {
   const bucket = bucketOf({
     "site/manifest.json": JSON.stringify({ ...manifest, version: 2 }),
