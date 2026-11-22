@@ -77,8 +77,16 @@ def fail(message: str) -> None:
     raise GuardError(message)
 
 
+# The two outbound help destinations are anchors, never things the page loads. Following one is a choice a person
+# makes on another site; it is not a request this page makes, so the no-third-party-resource rule still holds.
+EXTERNAL_LINKS = {
+    "https://discord.gg/UF79bfXVN",
+    "https://www.paypal.com/donate/?hosted_button_id=QK29CCSAUN82A",
+}
+
+
 def check_links(page: Path, text: str) -> None:
-    for raw in re.findall(r'\s(?:href|src)="([^"]+)"', text):
+    for attribute, raw in re.findall(r'\s(href|src)="([^"]+)"', text):
         if raw.startswith(("#", "mailto:", "tel:")):
             if raw.startswith("#") and raw != "#":
                 if f'id="{raw[1:]}"' not in text:
@@ -86,6 +94,8 @@ def check_links(page: Path, text: str) -> None:
             continue
         parsed = urllib.parse.urlsplit(raw)
         if parsed.scheme or parsed.netloc:
+            if attribute == "href" and raw in EXTERNAL_LINKS:
+                continue
             fail(f"{page}: external reference {raw}")
         target_path = urllib.parse.unquote(parsed.path)
         # The origin owns these paths (see http::edge::DYNAMIC_PREFIXES); the static tree never holds them, so a

@@ -895,6 +895,109 @@ fn home_carousel(prefix: &str, slug: &str, href: &str, locale: Locale, i18n: &I1
     }
 }
 
+/// The welcome band above the home rails.
+///
+/// It is a normal section inside the Home column, so the friends carousel and the listing rails keep their own scroll
+/// and their own space. The two ways to help reuse the sign-in button's artwork; the hearts are decoration, hidden from
+/// assistive technology and still when the reader asks for less motion.
+fn welcome_section(locale: Locale, i18n: &I18n) -> Markup {
+    let new_tab = i18n.t(locale, "home.welcome.new_tab");
+    html! {
+        section class="welcome" aria-labelledby="welcome-heading" {
+            div class="welcome__intro" {
+                h2 class="welcome__title" id="welcome-heading" { (i18n.t(locale, "home.welcome.heading")) }
+                p class="welcome__lede" { (i18n.t(locale, "home.welcome.body")) }
+                p class="welcome__lede" { (i18n.t(locale, "home.welcome.support")) }
+            }
+            div class="welcome__actions" {
+                a
+                    class="dc-btn welcome__cta"
+                    href=(DISCORD_INVITE)
+                    target="_blank"
+                    rel="noopener noreferrer"
+                {
+                    svg class="dc-btn__ghost" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                        path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
+                    }
+                    svg class="dc-btn__logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                        path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
+                    }
+                    span class="dc-btn__label" {
+                        b { (i18n.t(locale, "home.welcome.discord")) }
+                        span { (i18n.t(locale, "home.welcome.discord_body")) }
+                    }
+                    span class="visually-hidden" { (new_tab) }
+                }
+                a
+                    class="dc-btn welcome__cta welcome__cta--donate"
+                    href=(PAYPAL_DONATE)
+                    target="_blank"
+                    rel="noopener noreferrer"
+                {
+                    svg class="dc-btn__ghost" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                        path fill="currentColor" fill-rule="evenodd" d=(PAYPAL_MARK) {}
+                    }
+                    svg class="dc-btn__logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                        path fill="#ffffff" fill-opacity="0.6" d=(PAYPAL_MARK_BACK) {}
+                        path fill="#ffffff" d=(PAYPAL_MARK) {}
+                    }
+                    span class="dc-btn__label" {
+                        b { (i18n.t(locale, "home.welcome.donate")) }
+                        span { (i18n.t(locale, "home.welcome.donate_body")) }
+                    }
+                    span class="visually-hidden" { (new_tab) }
+                    span class="welcome__hearts" aria-hidden="true" {
+                        svg class="welcome__heart welcome__heart--a" viewBox="0 0 24 24" focusable="false" {
+                            path d=(HEART_MARK) {}
+                        }
+                        svg class="welcome__heart welcome__heart--b" viewBox="0 0 24 24" focusable="false" {
+                            path d=(HEART_MARK) {}
+                        }
+                        svg class="welcome__heart welcome__heart--c" viewBox="0 0 24 24" focusable="false" {
+                            path d=(HEART_MARK) {}
+                        }
+                    }
+                }
+            }
+            div class="welcome__why" {
+                h3 class="welcome__why-heading" { (i18n.t(locale, "home.welcome.why_heading")) }
+                ul class="welcome__why-list" {
+                    li class="welcome__why-item" {
+                        svg class="welcome__why-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                            rect x="3.5" y="4" width="17" height="6.5" rx="2" {}
+                            rect x="3.5" y="13.5" width="17" height="6.5" rx="2" {}
+                            path d="M7.5 7.25h.01M7.5 16.75h.01" {}
+                        }
+                        div class="welcome__why-copy" {
+                            b { (i18n.t(locale, "home.welcome.why_hosting")) }
+                            span { (i18n.t(locale, "home.welcome.why_hosting_body")) }
+                        }
+                    }
+                    li class="welcome__why-item" {
+                        svg class="welcome__why-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                            ellipse cx="12" cy="6" rx="7.5" ry="3" {}
+                            path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3" {}
+                        }
+                        div class="welcome__why-copy" {
+                            b { (i18n.t(locale, "home.welcome.why_storage")) }
+                            span { (i18n.t(locale, "home.welcome.why_storage_body")) }
+                        }
+                    }
+                    li class="welcome__why-item" {
+                        svg class="welcome__why-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                            path d="M4 17l6-6 4 4 6-7M15 8h5v5" {}
+                        }
+                        div class="welcome__why-copy" {
+                            b { (i18n.t(locale, "home.welcome.why_growth")) }
+                            span { (i18n.t(locale, "home.welcome.why_growth_body")) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Shell home.
 #[must_use]
 pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
@@ -902,6 +1005,7 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
     let content = html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
+            (welcome_section(locale, i18n))
             (home_carousel(
                 "home.favourites",
                 "favourites",
@@ -2614,6 +2718,17 @@ pub fn auth_layout(
     }
 }
 
+/// Where the two ways to help point. Both leave the site, so every link carries `rel="noopener noreferrer"`.
+const DISCORD_INVITE: &str = "https://discord.gg/UF79bfXVN";
+const PAYPAL_DONATE: &str = "https://www.paypal.com/donate/?hosted_button_id=QK29CCSAUN82A";
+
+/// PayPal's mark, in its two tones.
+const PAYPAL_MARK: &str = "M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.983 5.05-4.349 6.797-8.647 6.797h-2.19c-.524 0-.968.382-1.05.9l-1.12 7.106z";
+const PAYPAL_MARK_BACK: &str = "M21.222 6.917a3.35 3.35 0 0 0-.607-.541c-.013.076-.026.175-.041.254-.93 4.778-4.005 7.201-9.138 7.201h-2.19a.563.563 0 0 0-.556.479l-1.187 7.527h-.506l-.24 1.516a.56.56 0 0 0 .554.647h3.882c.46 0 .85-.334.922-.788.06-.26.76-4.852.816-5.09a.932.932 0 0 1 .923-.788h.58c3.76 0 6.705-1.528 7.565-5.946.36-1.847.174-3.388-.777-4.471z";
+
+/// The heart above the donation button.
+const HEART_MARK: &str = "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z";
+
 /// The provider button. Its look is the reference's: the mark on the provider's own gradient, with a ghost of the mark
 /// bleeding off the top-right. The drawing lives in CSS so the mark and the colour have one definition.
 fn discord_button(locale: Locale, i18n: &I18n, label_key: &str, href: &str) -> Markup {
@@ -2911,6 +3026,15 @@ mod tests {
         assert!(page.contains("class=\"rail__link\" href=\"/home\" aria-current=\"page\""));
         assert_account_links(&page);
         assert_placeholder_destinations(&page);
+        assert!(page.contains("id=\"welcome-heading\""));
+        assert!(
+            page.find("id=\"welcome-heading\"").unwrap()
+                < page.find("id=\"favourites-heading\"").unwrap()
+        );
+        assert_eq!(page.matches("class=\"welcome__heart ").count(), 3);
+        assert!(page.contains("https://discord.gg/UF79bfXVN\" target=\"_blank\" rel=\"noopener noreferrer\""));
+        assert!(page.contains("hosted_button_id=QK29CCSAUN82A"));
+        assert!(page.contains("Where donations go"));
         assert!(page.contains("href=\"/discover/trending\""));
         assert!(page.contains("\u{00a9} 2026 Decay. All rights reserved."));
         assert!(!page.contains("href=\"#\""));
@@ -2979,7 +3103,9 @@ mod tests {
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
         assert!(!page.contains("http://"));
-        assert!(!page.contains("https://"));
+        // Home links out only to the two support destinations; every other URL stays on this origin.
+        let internal = page.replace(DISCORD_INVITE, "").replace(PAYPAL_DONATE, "");
+        assert!(!internal.contains("https://"));
         assert!(!page.contains("[nav."));
         assert!(!page.contains("[rail."));
         assert!(!page.contains("[footer."));
