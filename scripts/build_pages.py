@@ -1163,8 +1163,14 @@ print("all pages built from one chrome definition")
 
 
 # ---------- Sign in and sign up ----------
-# The static face of the two forms the origin owns. Same shape on both pages, and the Google button is the origin's
-# start route, never a client-side fake.
+# The static face of the two forms the origin owns. Both pages are the same panel with the same field shape, and
+# the Google button is the origin's start route, never a client-side fake.
+
+AUTH_PANEL = (
+    '<div class="auth-panel">'
+    '<a class="button" href="/auth/google/start">Continue with Google</a>'
+    '<p class="auth-divider">or</p>'
+)
 
 write(
     "login/index.html",
@@ -1172,18 +1178,20 @@ write(
         "Sign in",
         page_head("Sign in")
         + '<p class="lede">Welcome back. Sign in with Google, or with the name and password you chose.</p>'
-        + '<a class="button button--primary" href="/auth/google/start">Continue with Google</a>'
-        + '<p class="settings-note">or</p>'
+        + AUTH_PANEL
         + '<form class="auth-form" method="post" action="/login">'
-        + '<label for="signin-handle">Name</label>'
-        + '<input id="signin-handle" name="handle" autocomplete="username" required>'
-        + '<label for="signin-password">Password</label>'
-        + '<input id="signin-password" name="password" type="password" autocomplete="current-password" required>'
-        + '<button class="button button--primary" type="submit">Sign in</button>'
-        + "</form>"
-        + '<p class="settings-note">Accounts are served by the game origin. These forms and the Google button open'
-        " there, on the same paths.</p>"
-        + '<p class="settings-note"><a href="/signup">No account yet? Create one.</a></p>',
+        '<label class="auth-field" for="signin-handle">'
+        '<span class="field-label">Name</span>'
+        '<input id="signin-handle" name="handle" autocomplete="username" required></label>'
+        '<label class="auth-field" for="signin-password">'
+        '<span class="field-label">Password</span>'
+        '<input id="signin-password" name="password" type="password"'
+        ' autocomplete="current-password" required></label>'
+        '<button class="button button--primary" type="submit">Sign in</button>'
+        "</form></div>"
+        + '<p class="auth-foot">Accounts are served by the game origin. These forms and the Google button'
+        " open there, on the same paths. No account yet?"
+        ' <a href="/signup">Create one</a>.</p>',
     ),
 )
 
@@ -1194,19 +1202,21 @@ write(
         page_head("Create an account")
         + '<p class="lede">Choose a name and a password, or create an account with Google. '
         "You will get ten recovery codes, shown once.</p>"
-        + '<a class="button button--primary" href="/auth/google/start">Continue with Google</a>'
-        + '<p class="settings-note">or</p>'
+        + AUTH_PANEL
         + '<form class="auth-form" method="post" action="/signup">'
-        + '<label for="signup-handle">Name</label>'
-        + '<input id="signup-handle" name="handle" autocomplete="username" minlength="3" maxlength="32" required>'
-        + '<label for="signup-password">Password</label>'
-        + '<input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="12"'
-        + ' required>'
-        + '<button class="button button--primary" type="submit">Create account</button>'
-        + "</form>"
-        + '<p class="settings-note">Accounts are served by the game origin. These forms and the Google button open'
-        " there, on the same paths.</p>"
-        + '<p class="settings-note"><a href="/login">Already have an account? Sign in.</a></p>',
+        '<label class="auth-field" for="signup-handle">'
+        '<span class="field-label">Name</span>'
+        '<input id="signup-handle" name="handle" autocomplete="username" minlength="3"'
+        ' maxlength="32" required></label>'
+        '<label class="auth-field" for="signup-password">'
+        '<span class="field-label">Password</span>'
+        '<input id="signup-password" name="password" type="password" autocomplete="new-password"'
+        ' minlength="12" required></label>'
+        '<button class="button button--primary" type="submit">Create account</button>'
+        "</form></div>"
+        + '<p class="auth-foot">Accounts are served by the game origin. These forms and the Google button'
+        " open there, on the same paths. Already have an account?"
+        ' <a href="/login">Sign in</a>.</p>',
     ),
 )
 
@@ -1217,7 +1227,7 @@ write(
         page_head("Google sign-in")
         + '<p class="lede">Google sign-in is served by the game origin. Until that host answers, '
         "use the name and password form.</p>"
-        + '<a class="button" href="/login">Back to sign in</a>',
+        + '<div class="page-actions"><a class="button" href="/login">Back to sign in</a></div>',
     ),
 )
 
