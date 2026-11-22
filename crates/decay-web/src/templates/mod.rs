@@ -80,15 +80,6 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
     let search_label = i18n.t(locale, "nav.search_label");
     let search_placeholder = i18n.t(locale, "nav.search_placeholder");
     let clear_search = i18n.t(locale, "nav.search_clear");
-    let exchange = i18n.t(locale, "nav.exchange");
-    let balance_value = i18n.t(locale, "nav.balance_value");
-    let balance_amount = i18n.format(
-        locale,
-        "nav.balance_amount",
-        &[("balance", balance_value.as_ref())],
-    );
-    let buy_debucks = i18n.t(locale, "nav.buy_debucks");
-    let settings_label = i18n.t(locale, "nav.settings");
     html! {
         header class="topbar" {
             div class="topbar__inner" {
@@ -120,31 +111,10 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                         (icon(IconName::X, "search__clear-icon"))
                     }
                 }
+                // The static site ends its topbar with the account links. The Exchange chip and the Debucks
+                // balance belonged to a version of the product the site no longer shows.
                 div class="topbar__actions" {
-                    a class="topbar__link" href="/exchange" { (exchange) }
                     (account_chip(locale, i18n))
-                    div class="settings-menu" {
-                        button
-                            class="icon-button"
-                            type="button"
-                            popovertarget="settings-menu"
-                            aria-label=(settings_label) {
-                            (icon(IconName::Gear, "icon-button__icon"))
-                        }
-                        div id="settings-menu" class="settings-menu__panel" popover="" {
-                            a class="settings-menu__item" href="/transactions" {
-                                span class="settings-menu__amount" { (balance_amount) }
-                            }
-                            a class="settings-menu__item" href="/store" { (buy_debucks) }
-                            @if current().signed_in() {
-                                a class="settings-menu__item" href="/settings" { (settings_label) }
-                            } @else {
-                                a class="settings-menu__item" href="/login" {
-                                    (i18n.t(locale, "nav.signin"))
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -242,16 +212,17 @@ fn rail_yours(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup
                     current_path == Some("/fandoms"),
                 ))
                 (rail_link(
-                    &i18n.t(locale, "rail.connections"),
-                    "/connections",
-                    IconName::Users,
-                    current_path == Some("/connections"),
-                ))
-                (rail_link(
                     &i18n.t(locale, "rail.your_games"),
                     "/games",
                     IconName::Code,
                     current_path == Some("/games"),
+                ))
+                // Friends replaced the old Connections page; the static rail lists it last under You.
+                (rail_link(
+                    &i18n.t(locale, "rail.friends"),
+                    "/friends/",
+                    IconName::Users,
+                    current_path == Some("/friends/"),
                 ))
             }
         }
@@ -1897,7 +1868,7 @@ pub fn error_page(
     body_key: &str,
 ) -> Markup {
     let content = html! {
-        p class="eyebrow" { (status) " " (i18n.t(locale, "error.generic.title")) }
+        p class="eyebrow" { (status) }
         h1 { (i18n.t(locale, title_key)) }
         p class="lede" { (i18n.t(locale, body_key)) }
         p class="error-code" { "HTTP " (status) }
@@ -2684,30 +2655,15 @@ mod tests {
         );
     }
 
-    fn assert_settings_menu(page: &str) {
-        assert!(page.contains("<div class=\"settings-menu\""));
-        assert!(page.contains("popovertarget=\"settings-menu\""));
-        assert!(page.contains("id=\"settings-menu\""));
-        assert!(page.contains("popover"));
-        assert!(!page.contains("class=\"balance\""));
-        assert!(page.contains("0 Debucks"));
-        assert!(page.contains("Buy Debucks"));
-        assert!(page.contains("href=\"/transactions\""));
-        assert!(
-            page.find("class=\"settings-menu__item\" href=\"/transactions\"")
-                .unwrap()
-                < page
-                    .find("class=\"settings-menu__item\" href=\"/store\"")
-                    .unwrap()
-        );
-        // Signed out, the menu offers the way in instead of a page that would refuse.
-        assert!(
-            page.find("class=\"settings-menu__item\" href=\"/store\"")
-                .unwrap()
-                < page
-                    .find("class=\"settings-menu__item\" href=\"/login\"")
-                    .unwrap()
-        );
+    fn assert_account_links(page: &str) {
+        // The account links are the whole action area, matching the static site's topbar.
+        assert!(page.contains("<div class=\"topbar__account\""));
+        assert!(!page.contains("settings-menu"));
+        assert!(!page.contains("Debucks"));
+        assert!(!page.contains("href=\"/exchange\""));
+        // Signed out, the topbar offers the way in.
+        assert!(page.contains("class=\"topbar__link\" href=\"/login\""));
+        assert!(page.contains("href=\"/signup\""));
     }
 
     #[test]
@@ -2728,7 +2684,7 @@ mod tests {
         assert!(page.contains("href=\"/listings\""));
         assert!(page.contains("class=\"brand\" href=\"/home\""));
         assert!(page.contains("class=\"rail__link\" href=\"/home\" aria-current=\"page\""));
-        assert_settings_menu(&page);
+        assert_account_links(&page);
         assert_placeholder_destinations(&page);
         assert!(page.contains("href=\"/discover/trending\""));
         assert!(page.contains("\u{00a9} 2026 Decay. All rights reserved."));

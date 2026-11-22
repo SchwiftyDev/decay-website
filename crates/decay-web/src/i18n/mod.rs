@@ -320,8 +320,8 @@ mod tests {
     #[test]
     fn formatting_replaces_named_values() {
         let i18n = I18n::builtin("en", false).unwrap();
-        let message = i18n.format(Locale::En, "nav.balance_amount", &[("balance", "0")]);
-        assert_eq!(message, "0 Debucks");
+        let message = i18n.format(Locale::En, "home.recent.playing", &[("count", "3")]);
+        assert_eq!(message, "3 playing");
         assert_eq!(i18n.format(Locale::En, "site.name", &[("x", "y")]), "Decay");
     }
 }
