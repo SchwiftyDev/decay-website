@@ -41,13 +41,19 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
     let Some((_token, session)) = current_session(&state, &headers).await else {
         return AppError::Unauthorized.into_response();
     };
+    let now = state.now();
     let editors = state
         .device_flow
         .chains_for(&session.subject)
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, chain)| !chain.revoked)
+        .filter(|(_, chain)| {
+            !chain.revoked
+                && now < chain
+                    .created_at
+                    .saturating_add(crate::auth::device::CHAIN_TTL_SECS)
+        })
         .count();
     let mut view = MeView {
         pseudonym: session.subject.as_str().to_owned(),

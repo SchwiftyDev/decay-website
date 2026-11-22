@@ -240,19 +240,39 @@ async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chai
     let rows = flow.chains_for(&pseudonym).await.expect("chains");
     assert_eq!(rows.len(), 1, "the chain row outlives the revocation");
     assert!(rows[0].1.revoked);
+    let pending = flow
+        .start(
+            DeviceRequest::parse("pending-pc", "linux").expect("request"),
+            now + 400,
+        )
+        .await
+        .expect("start");
+    flow.approve(&pending.user_code, &pseudonym, now + 401)
+        .await
+        .expect("approve");
     assert_eq!(
-        flow.revoke_all(&pseudonym, now + 300)
+        flow.revoke_all(&pseudonym, now + 402)
             .await
             .expect("revoke"),
-        0
+        0,
+        "the only chain was already revoked by token reuse"
+    );
+    assert_eq!(
+        flow.poll(&pending.device_code, now + 408)
+            .await
+            .expect("poll"),
+        Poll::Unknown,
+        "sign-out everywhere spends an approved code that was never collected"
     );
 
-    // Clean up this run's spent code so repeated runs do not accumulate rows.
-    sqlx::query("DELETE FROM device_code WHERE user_code = $1")
-        .bind(started.user_code.as_str())
-        .execute(&pool)
-        .await
-        .expect("cleanup");
+    // Clean up this run's spent codes so repeated runs do not accumulate rows.
+    for code in [started.user_code.as_str(), pending.user_code.as_str()] {
+        sqlx::query("DELETE FROM device_code WHERE user_code = $1")
+            .bind(code)
+            .execute(&pool)
+            .await
+            .expect("cleanup");
+    }
 }
 
 async fn consume_ticket(

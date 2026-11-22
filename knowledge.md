@@ -543,3 +543,10 @@ then looks half-applied: the old stylesheet hides a settings tab, the old `viewe
 the signed-out bar. `build_pages.py` appends `?v=<sha8>` to those URLs in every edge document, and the origin serves
 `focused.css` and `product-theme.css` from the content-addressed asset store, so a deploy changes the URL. Add a new
 shared stylesheet or script to `VERSIONED` and to the `static/` copies, never to a page as a bare path.
+
+**A refresh chain only says "signed out" when something presents it.** `POST /v1/editor/device/refresh` is that
+place: it rotates the chain and answers 401 once the chain is revoked, reused or past its 90 days. Without it the
+editor had no path to learn that "sign out everywhere" or erasure had happened. `DeviceFlow::revoke_all` also spends
+every code the account approved but never collected - otherwise the editor's next poll would have minted a fresh
+chain for an approval that was supposed to die with the sign-out. The settings list and `/v1/me` count only live
+chains, so an expired one is not reported as a signed-in editor.

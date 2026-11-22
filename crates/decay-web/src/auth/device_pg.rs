@@ -246,6 +246,18 @@ impl DeviceStore for PgDeviceStore {
             .collect()
     }
 
+    async fn revoke_pending(&self, account: &Pseudonym, now: i64) -> Result<u64> {
+        let result = sqlx::query(
+            "UPDATE device_code SET consumed_at = $2 \
+             WHERE approved_account = $1 AND consumed_at IS NULL",
+        )
+        .bind(account.as_str())
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     async fn revoke_all(&self, account: &Pseudonym, now: i64) -> Result<u64> {
         let result = sqlx::query(
             "UPDATE device_chain SET revoked_at = COALESCE(revoked_at, $2) \

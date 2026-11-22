@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
 use crate::auth::Approval;
-use crate::auth::device::{DeviceCode, DeviceRequest, Poll, UserCode};
+use crate::auth::device::{DeviceCode, DeviceRequest, Poll, Refresh, UserCode};
 use crate::auth::session::{AuthLevel, Session, SessionToken, token_from_cookie_header};
 use crate::error::AppError;
 use crate::http::ApiJson;
@@ -57,6 +57,22 @@ pub struct StartResponse {
 pub struct TokenRequest {
     /// The secret half from [`StartResponse`].
     pub device_code: String,
+}
+
+/// What the editor posts to rotate its chain.
+#[derive(Debug, Deserialize)]
+pub struct RefreshRequest {
+    /// The token the editor holds now.
+    pub refresh_token: String,
+}
+
+/// The successor token, or a refusal the editor can tell from a network error.
+#[derive(Debug, Serialize)]
+pub struct RefreshResponse {
+    /// The token to use next; the presented one is spent.
+    pub refresh_token: String,
+    /// Seconds until the chain needs a new approval.
+    pub chain_expires_in: i64,
 }
 
 /// What the token endpoint answers on success.
@@ -168,6 +184,50 @@ pub async fn token_endpoint(
         }
         Err(error) => {
             tracing::error!(error = %error, "device poll failed");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// Rotate a refresh chain (D11).
+///
+/// The chain is the editor's only credential, and this is the only place it is presented again. A revoked or reused
+/// chain answers 401 here, which is how "sign out everywhere", a password change and erasure reach an editor that was
+/// already running when they happened.
+pub async fn refresh_endpoint(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<RefreshRequest>,
+) -> Response {
+    match state
+        .device_flow
+        .refresh(body.refresh_token.trim(), state.now())
+        .await
+    {
+        Ok(Refresh::Rotated(token)) | Ok(Refresh::Idempotent(token)) => {
+            let body = Json(RefreshResponse {
+                refresh_token: token.expose().to_owned(),
+                chain_expires_in: crate::auth::device::CHAIN_TTL_SECS,
+            });
+            no_store(body.into_response())
+        }
+        Ok(Refresh::Reuse) => no_store(
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(StatusBody { status: "reuse" }),
+            )
+                .into_response(),
+        ),
+        Ok(Refresh::Expired) => no_store(
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(StatusBody {
+                    status: "expired",
+                }),
+            )
+                .into_response(),
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "refresh chain could not be rotated");
             AppError::Unavailable.into_response()
         }
     }

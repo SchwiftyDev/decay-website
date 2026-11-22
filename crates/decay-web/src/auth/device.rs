@@ -381,6 +381,10 @@ pub trait DeviceStore: Send + Sync + fmt::Debug {
 
     /// Revoke every live chain an account has, and report how many ended.
     async fn revoke_all(&self, account: &Pseudonym, now: i64) -> Result<u64>;
+
+    /// Spend every code this account approved but never collected. Without this, a poll after
+    /// "sign out everywhere" would mint a fresh chain for an approval that should have died.
+    async fn revoke_pending(&self, account: &Pseudonym, now: i64) -> Result<u64>;
 }
 
 #[derive(Clone, Debug)]
@@ -560,6 +564,13 @@ impl DeviceStore for MemoryDeviceStore {
         }
         Ok(ended)
     }
+
+    async fn revoke_pending(&self, account: &Pseudonym, _now: i64) -> Result<u64> {
+        let mut codes = Self::lock(&self.codes)?;
+        let before = codes.len();
+        codes.retain(|_, code| code.approved.as_ref() != Some(account));
+        Ok(u64::try_from(before.saturating_sub(codes.len())).unwrap_or(0))
+    }
 }
 
 /// The flow, bound to one key and one store.
@@ -715,8 +726,10 @@ impl DeviceFlow {
         self.store.chains_for(account).await
     }
 
-    /// Revoke every editor an account has signed in. Used by sign-out-everywhere.
+    /// Revoke every editor an account has signed in, including one it approved but never collected. Used by
+    /// sign-out-everywhere, a password change and erasure.
     pub async fn revoke_all(&self, account: &Pseudonym, now: i64) -> Result<u64> {
+        self.store.revoke_pending(account, now).await?;
         self.store.revoke_all(account, now).await
     }
 
@@ -1018,6 +1031,21 @@ mod tests {
         assert_eq!(flow.revoke_all(&account(), 1_100).await.expect("revoke"), 1);
         assert_eq!(flow.revoke_all(&account(), 1_200).await.expect("revoke"), 0);
         assert_eq!(flow.chain_account(chain).await, None);
+    }
+
+    #[tokio::test]
+    async fn f10_sign_out_everywhere_spends_an_approved_code_that_was_never_collected() {
+        let flow = flow();
+        let started = flow.start(request(), 1_000).await.expect("start");
+        flow.approve(&started.user_code, &account(), 1_001)
+            .await
+            .expect("approve");
+        assert_eq!(flow.revoke_all(&account(), 1_002).await.expect("revoke"), 0);
+        assert_eq!(
+            flow.poll(&started.device_code, 1_008).await.expect("poll"),
+            Poll::Unknown,
+            "an approval that was never collected dies with sign-out-everywhere"
+        );
     }
 
     #[tokio::test]

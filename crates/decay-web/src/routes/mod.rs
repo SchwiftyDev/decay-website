@@ -170,6 +170,10 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             post(device::token_endpoint),
         )
         .route(
+            PublicSurface::DeviceRefresh.path(),
+            post(device::refresh_endpoint),
+        )
+        .route(
             PublicSurface::DeviceApprove.path(),
             get(device::approval_page).post(device::approve_endpoint),
         )

@@ -116,7 +116,12 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, chain)| !chain.revoked)
+        .filter(|(_, chain)| {
+            !chain.revoked
+                && now < chain
+                    .created_at
+                    .saturating_add(crate::auth::device::CHAIN_TTL_SECS)
+        })
         .map(|(id, chain)| SettingsDevice {
             id: id.to_string(),
             created: civil_date(

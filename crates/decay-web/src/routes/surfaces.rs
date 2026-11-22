@@ -62,6 +62,8 @@ pub enum PublicSurface {
     DeviceStart,
     /// Collect an approved editor device authorization (A2).
     DeviceToken,
+    /// Rotate an editor's refresh chain (A2).
+    DeviceRefresh,
     /// Approve an editor from a signed-in browser (A2).
     DeviceApprove,
     /// Account, storage, sessions and erasure, as one page with tabs (A3).
@@ -98,7 +100,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -125,6 +127,7 @@ impl PublicSurface {
         Self::PlayExchange,
         Self::DeviceStart,
         Self::DeviceToken,
+        Self::DeviceRefresh,
         Self::DeviceApprove,
         Self::Settings,
         Self::SettingsDelete,
@@ -173,6 +176,7 @@ impl PublicSurface {
             Self::PlayExchange => "/v1/play/exchange",
             Self::DeviceStart => "/v1/editor/device",
             Self::DeviceToken => "/v1/editor/device/token",
+            Self::DeviceRefresh => "/v1/editor/device/refresh",
             Self::DeviceApprove => "/auth/device",
             Self::Settings => "/settings",
             Self::SettingsDelete => "/settings/delete",
@@ -228,7 +232,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 42);
+        assert_eq!(PublicSurface::ALL.len(), 43);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());
