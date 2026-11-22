@@ -43,6 +43,8 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
     "/login",
     "/signup",
     "/signout",
+    // Settings are session-scoped account state; the static site has no copy of them.
+    "/settings",
     "/auth/",
     "/v1/",
     "/admin/",

@@ -164,7 +164,14 @@ test("the discord sign-in routes are proxied, not served from the map", async ()
   });
   await worker.fetch(new Request("https://d8.ie/auth/discord/start"));
   await worker.fetch(new Request("https://d8.ie/auth/discord/callback?code=x&state=y"));
-  assert.deepEqual(seen, ["/auth/discord/start", "/auth/discord/callback"]);
+  await worker.fetch(new Request("https://d8.ie/settings"));
+  await worker.fetch(new Request("https://d8.ie/settings/account"));
+  assert.deepEqual(seen, [
+    "/auth/discord/start",
+    "/auth/discord/callback",
+    "/settings",
+    "/settings/account",
+  ]);
 });
 
 test("a dynamic path without a configured origin is refused rather than served by the map", async () => {

@@ -19,6 +19,8 @@ const DYNAMIC_PREFIXES = [
   "/login",
   "/signup",
   "/signout",
+  // Settings read and write account state, so the signed-in origin owns them, not a static shell.
+  "/settings",
   "/auth/",
   "/v1/",
   "/admin/",
