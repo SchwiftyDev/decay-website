@@ -7,11 +7,19 @@
 // What it draws is what the origin renders: The Exchange, then the gear menu. The name is not in the bar, because the
 // bar is navigation and a name is not a destination; it belongs in the menu, beside the account links it labels.
 (() => {
+  // `viewer-hint.js` hid the signed-out chip before paint when a session exists. Reveal again as soon as the answer
+  // is in - or after three seconds, so a broken origin leaves the honest signed-out chip rather than an empty slot.
+  const reveal = () => {
+    delete document.documentElement.dataset.viewer;
+  };
+  window.setTimeout(reveal, 3000);
+
   const hinted = document.cookie
     .split(";")
     .some((pair) => pair.trim().split("=")[0] === "decay_viewer");
   const slot = document.querySelector(".topbar__account");
   if (!hinted || !slot) {
+    reveal();
     return;
   }
 
@@ -33,6 +41,7 @@
     .then((response) => (response.ok ? response.json() : null))
     .then((me) => {
       if (!me) {
+        reveal();
         return;
       }
 
@@ -69,6 +78,9 @@
 
       menu.append(button, panel);
       slot.replaceChildren(link("/exchange", "The Exchange"), menu);
+      reveal();
     })
-    .catch(() => {});
+    .catch(() => {
+      reveal();
+    });
 })();

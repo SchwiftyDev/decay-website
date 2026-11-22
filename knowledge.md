@@ -550,3 +550,10 @@ editor had no path to learn that "sign out everywhere" or erasure had happened. 
 every code the account approved but never collected - otherwise the editor's next poll would have minted a fresh
 chain for an approval that was supposed to die with the sign-out. The settings list and `/v1/me` count only live
 chains, so an expired one is not reported as a signed-in editor.
+
+**A static page must not paint the account chip it cannot know.** Pages documents ship the signed-out chip, so a
+signed-in visitor used to see "Sign in" on every navigation and watch it swap. `viewer-hint.js` reads the readable
+`decay_viewer` hint before the body paints and sets `data-viewer="pending"`, which hides the chip; `viewer.js` reveals
+it when `/v1/me` answers, or after three seconds so a dead origin leaves the honest signed-out chip instead of an empty
+slot. The hint script is inserted before the chip by `build_pages.py` and must stay versioned; a signed-out visitor has
+no hint, so nothing is hidden and no request is made.

@@ -213,6 +213,10 @@ def main() -> int:
             fail(f"{name}: expected exactly one Sign in link in the top bar")
         if markup.count("topbar__link--cta") != 1:
             fail(f"{name}: expected exactly one Sign up link in the top bar")
+        if 'src="/viewer-hint.js?v=' not in markup:
+            fail(f"{name}: the account chip has no versioned hint script")
+        if markup.find('src="/viewer-hint.js') > markup.find('class="topbar__account"'):
+            fail(f"{name}: the hint script runs after the chip has painted")
         for retired in ('href="/exchange"', 'class="settings-menu"'):
             if retired in markup:
                 fail(f"{name}: retired chrome still present: {retired}")

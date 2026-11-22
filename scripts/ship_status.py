@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EDGE = ROOT / "deploy" / "cloudflare" / "edge"
 SITE = "https://d8.ie"
 LOCAL = "http://127.0.0.1:8080"
-STATIC = ("home/index.html", "viewer.js", "site.css")
+STATIC = ("home/index.html", "viewer.js", "viewer-hint.js", "site.css")
 
 failures: list[str] = []
 

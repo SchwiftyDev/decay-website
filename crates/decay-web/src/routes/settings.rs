@@ -418,7 +418,23 @@ pub async fn security_page_endpoint(State(state): State<AppState>, headers: Head
     if !fresh_enough(&session, now) {
         return redirect("/login");
     }
-    render_security(&state, locale, &token, None, StatusCode::OK)
+    // A Discord sign-in has no password credential. The stable URL still exists for accounts that do, but reaching it
+    // without one is a dead end, not a form: send the person back to the tab that told them so.
+    let Some(db) = state.db.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let accounts = Accounts::new(db.pool().clone());
+    let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
+        return redirect("/login");
+    };
+    match accounts.credential(account.id).await {
+        Ok(Some(_)) => render_security(&state, locale, &token, None, StatusCode::OK),
+        Ok(None) => redirect("/settings"),
+        Err(error) => {
+            tracing::error!(error = %error, "credential could not be read");
+            AppError::Internal.into_response()
+        }
+    }
 }
 
 /// Change the password, then end every session and every editor. This is A3's falsifier: a password change signs out
@@ -449,8 +465,14 @@ pub async fn change_password_endpoint(
     let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
         return redirect("/login");
     };
-    let Ok(Some(encoded)) = accounts.credential(account.id).await else {
-        return AppError::Internal.into_response();
+    let encoded = match accounts.credential(account.id).await {
+        Ok(Some(encoded)) => encoded,
+        // The same dead end as the GET: no credential is not a server error.
+        Ok(None) => return redirect("/settings"),
+        Err(error) => {
+            tracing::error!(error = %error, "credential could not be read");
+            return AppError::Internal.into_response();
+        }
     };
 
     let policy = PasswordPolicy::default();

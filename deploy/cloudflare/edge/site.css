@@ -3151,3 +3151,8 @@ h1 {
   font-size: var(--text-sm);
   font-weight: 700;
 }
+
+/* Until /v1/me answers, a hinted static page hides the signed-out chip instead of painting it and swapping it. */
+html[data-viewer="pending"] .topbar__account {
+  visibility: hidden;
+}

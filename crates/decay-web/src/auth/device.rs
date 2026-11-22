@@ -735,7 +735,7 @@ impl DeviceFlow {
     }
 
     /// Revoke every editor an account has signed in, including one it approved but never collected. Used by
-    /// sign-out-everywhere, a password change and erasure.
+    /// sign-out-everywhere and a password change; erasure removes the rows by cascade instead.
     pub async fn revoke_all(&self, account: &Pseudonym, now: i64) -> Result<u64> {
         self.store.revoke_pending(account, now).await?;
         self.store.revoke_all(account, now).await

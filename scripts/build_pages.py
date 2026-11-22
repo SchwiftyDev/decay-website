@@ -1146,6 +1146,8 @@ ACCOUNT_CHIP_RE = re.compile(r'<div class="topbar__account">.*?</div>', re.S)
 # The chip above is the signed-out face of the shell. This script is what turns it into the signed-in one, using the
 # `decay_viewer` hint and one `/v1/me`; a page without it would keep telling a signed-in visitor to sign in.
 VIEWER_TAG = '<script src="/viewer.js" defer=""></script>'
+# Runs before the body paints, so a signed-in visitor never sees the signed-out chip first. `viewer.js` reveals it.
+HINT_TAG = '<script src="/viewer-hint.js"></script>'
 
 
 def set_account_state(text: str) -> str:
@@ -1157,6 +1159,8 @@ def set_account_state(text: str) -> str:
     text = text.replace(
         '<div class="topbar__actions">', '<div class="topbar__actions">' + ACCOUNT_CHIP, 1
     )
+    if "/viewer-hint.js" not in text:
+        text = text.replace("</head>", HINT_TAG + "\n</head>")
     if "/viewer.js" not in text:
         text = text.replace("</head>", VIEWER_TAG + "\n</head>")
     return text
@@ -1171,7 +1175,14 @@ for page_file in sorted(EDGE.rglob("*.html")):
 # is the copy that ships, so a signed-in chrome or a stylesheet cannot drift
 # between the origin and Pages. The edge-only sheets (focused, design, product
 # theme) have no origin twin and stay as they are.
-for shared in ("viewer.js", "site.css", "focused.css", "product-theme.css", "drag.js"):
+for shared in (
+    "viewer.js",
+    "viewer-hint.js",
+    "site.css",
+    "focused.css",
+    "product-theme.css",
+    "drag.js",
+):
     # Bytes, not text: a text round-trip rewrites CRLF to LF, and check_pages
     # then sees a "deployed copy" that differs from its source line by line.
     (EDGE / shared).write_bytes((ROOT / "static" / shared).read_bytes())
@@ -1181,7 +1192,15 @@ print("account state set once on every page")
 # sixty seconds. An unversioned stylesheet or script therefore keeps the previous deploy's bytes for hours after the
 # new deploy is live - which is how a settings tab can render blank and a signed-in bar can stay signed out. Stamp the
 # content hash into the document, so a deploy changes the URL instead of asking a cache to notice.
-VERSIONED = ("site.css", "focused.css", "product-theme.css", "viewer.js", "drag.js", "design.css")
+VERSIONED = (
+    "site.css",
+    "focused.css",
+    "product-theme.css",
+    "viewer.js",
+    "viewer-hint.js",
+    "drag.js",
+    "design.css",
+)
 DIGESTS = {
     name: hashlib.sha256((EDGE / name).read_bytes()).hexdigest()[:8]
     for name in VERSIONED
