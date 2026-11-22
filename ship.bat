@@ -20,6 +20,11 @@ REM zero-spend gate and the page contract before uploading. Both halves are
 REM verified by scripts\ship_status.py, which compares live bytes, not status
 REM codes: a stale Pages deployment still answers 200.
 REM
+REM tmp\ship\result.txt says "running" until the batch finishes, then "ok" or
+REM "failed". Wait on that file when the caller is not a console: the origin
+REM inherits the caller's standard handles and outlives this batch, so waiting
+REM on the batch's output can block until the origin stops, not until it ships.
+REM
 REM Exit codes: 0 shipped and verified, 1 a step failed, 2 bad usage.
 REM ---------------------------------------------------------------------------
 setlocal EnableExtensions EnableDelayedExpansion
@@ -35,12 +40,14 @@ set "DATA_BAT=%SITE_ROOT%\..\data\data.bat"
 set "ORIGIN_EXE=%EXE%"
 set "WHAT=%~1"
 if not defined WHAT set "WHAT=all"
+>"%SHIP%\result.txt" echo running
 
 if /I "%WHAT%"=="all"    goto :all
 if /I "%WHAT%"=="origin" goto :origin
 if /I "%WHAT%"=="static" goto :static
 if /I "%WHAT%"=="status" goto :status
 echo   usage: ship.bat [all^|origin^|static^|status]
+>"%SHIP%\result.txt" echo failed
 exit /b 2
 
 :all
@@ -63,21 +70,31 @@ goto :report
 :status
 echo.
 python scripts\ship_status.py all
-exit /b %ERRORLEVEL%
+set "CODE=%ERRORLEVEL%"
+if "%CODE%"=="0" goto :status_ok
+>"%SHIP%\result.txt" echo failed
+exit /b %CODE%
+:status_ok
+>"%SHIP%\result.txt" echo ok
+exit /b 0
 
 :report
 echo.
 python scripts\ship_status.py %WHAT%
-if errorlevel 1 (
-  echo.
-  echo   shipped, but the live check did not pass - see the lines above.
-  exit /b 1
-)
+if errorlevel 1 goto :report_failed
+>"%SHIP%\result.txt" echo ok
 echo.
 echo   shipped.
 exit /b 0
 
+:report_failed
+>"%SHIP%\result.txt" echo failed
+echo.
+echo   shipped, but the live check did not pass - see the lines above.
+exit /b 1
+
 :failed
+>"%SHIP%\result.txt" echo failed
 echo.
 echo   ship failed; the origin was left as it was.
 exit /b 1
@@ -174,7 +191,7 @@ echo   [static] rebuilding the edge tree
 python scripts\build_pages.py > "%SHIP%\pages.log" 2>&1
 if errorlevel 1 (
   echo   [static] build failed:
-  powershell -NoProfile -Command "Get-Content -Tail 18 '%SHIP%\pages.log'"
+  type "%SHIP%\pages.log"
   exit /b 1
 )
 
