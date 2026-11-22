@@ -418,7 +418,6 @@ write("index.html", HOME_DOC)
 
 # ---------- Skeletons ----------
 
-SK_VALUE = '<span class="sk-line sk-line--value" aria-hidden="true"></span>'
 SK_LABEL = '<span class="sk-line sk-line--label" aria-hidden="true"></span>'
 
 
@@ -508,37 +507,8 @@ for tab, href in FRIEND_TABS:
 
 # ---------- Settings ----------
 
-SETTINGS = (
-    ("account", "Account", ("Display name", "Username", "Email address", "Phone number")),
-    ("security", "Security", ("Password", "Passkeys", "Two-step verification")),
-    ("privacy", "Privacy and content", ("Profile visibility", "Search visibility", "Who can send requests")),
-    ("notifications", "Notifications", ("Email notifications", "Product updates")),
-    ("billing", "Billing", ("Payment methods", "Subscriptions", "Payouts")),
-    ("sessions", "Sessions", ("Active sessions", "Current device")),
-    ("appearance", "Appearance", ("Theme", "Motion")),
-)
-
-settings = page_head("Settings")
-settings += '<fieldset class="settings-switch"><legend class="settings-legend">Settings sections</legend>'
-settings += '<nav class="settings-nav" aria-label="Settings sections">'
-for index, (slug, label, _rows) in enumerate(SETTINGS):
-    checked = " checked" if index == 0 else ""
-    settings += (
-        f'<label class="settings-option"><input class="settings-radio" type="radio" '
-        f'name="settings-section" id="settings-{slug}"{checked}><span>{label}</span></label>'
-    )
-settings += '</nav><div class="settings-panels">'
-for slug, label, rows in SETTINGS:
-    settings += f'<section class="settings-section" id="settings-panel-{slug}"><h2>{label}</h2>'
-    for row in rows:
-        settings += (
-            '<div class="field-row"><div>'
-            f'<span class="field-label">{row}</span><span class="field-value">{SK_VALUE}</span>'
-            "</div></div>\n"
-        )
-    settings += "</section>"
-settings += "</div></fieldset>\n"
-write("settings/index.html", page("Settings", settings, busy=True))
+# `/settings` is served by the origin, which knows the signed-in account. A static copy here was a fake
+# account screen and shadowed the real one whenever routing slipped, so the site builds no settings page.
 
 
 # ---------- Disputes ----------

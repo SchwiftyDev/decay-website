@@ -186,14 +186,6 @@ index = false
 cache = "public, max-age=60, must-revalidate"
 
 [[routes]]
-path = "/settings/"
-file = "settings/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
 path = "/disputes/"
 file = "disputes/index.html"
 status = 200

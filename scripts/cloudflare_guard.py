@@ -86,6 +86,12 @@ def check_links(page: Path, text: str) -> None:
         if parsed.scheme or parsed.netloc:
             fail(f"{page}: external reference {raw}")
         target_path = urllib.parse.unquote(parsed.path)
+        # The origin owns these paths (see http::edge::DYNAMIC_PREFIXES); the static tree never holds them, so a
+        # link to one is not a dead link.
+        if target_path.rstrip("/") in ("/login", "/signup", "/signout", "/settings") or target_path.startswith(
+            ("/auth/", "/v1/", "/admin/", "/static/", "/users/")
+        ):
+            continue
         if target_path.startswith("/"):
             target = EDGE / target_path.lstrip("/")
         else:

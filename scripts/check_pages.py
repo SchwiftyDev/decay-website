@@ -102,6 +102,11 @@ def main() -> int:
             path = unquote(urlsplit(ref).path)
             if not path:
                 continue
+            # Session-scoped pages come from the origin (http::edge::DYNAMIC_PREFIXES), not from this tree.
+            if path.rstrip("/") in ("/login", "/signup", "/signout", "/settings") or path.startswith(
+                ("/auth/", "/v1/", "/admin/", "/static/", "/users/")
+            ):
+                continue
             if any(path == source or path.startswith(source) for source in redirects):
                 continue
             base = EDGE if path.startswith("/") else page.parent
