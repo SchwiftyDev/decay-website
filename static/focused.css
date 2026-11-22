@@ -1439,7 +1439,7 @@ exchange__item-label.sk-line,
     box-shadow var(--duration-fast) ease;
 }
 
-.welcome__cta::before {
+.welcome__cta--donate::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -1455,7 +1455,7 @@ exchange__item-label.sk-line,
   transform: translateY(-1px);
 }
 
-.welcome__cta:hover::before {
+.welcome__cta--donate:hover::before {
   translate: 130% 0;
 }
 
@@ -1471,10 +1471,7 @@ exchange__item-label.sk-line,
 .welcome__cta--donate .dc-btn__logo {
   inline-size: 2.75rem;
   block-size: 2.75rem;
-  padding: 0.4rem;
-  border-radius: 0.7rem;
-  background: #fff;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 20%);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 25%));
 }
 
 .welcome__cta .dc-btn__label {
@@ -1658,7 +1655,7 @@ exchange__item-label.sk-line,
 
 @media (prefers-reduced-motion: reduce) {
   .welcome__cta,
-  .welcome__cta::before,
+  .welcome__cta--donate::before,
   .welcome__heart {
     transition: none;
   }
