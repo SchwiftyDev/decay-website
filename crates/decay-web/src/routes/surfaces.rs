@@ -30,9 +30,11 @@ pub enum PublicSurface {
     DiscoverRecommended,
     /// Listing-category discovery walls.
     DiscoverySection,
-    /// Numeric user placeholder redirect.
+    /// Numeric user profile redirect to the account's canonical handle URL.
     User,
-    /// A user profile shell shared by every account.
+    /// The signed-in account's own profile, at a path that never needs a number.
+    MyProfile,
+    /// A user profile rendered from the account row.
     Profile,
     /// The character customization shell.
     Character,
@@ -100,7 +102,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -112,6 +114,7 @@ impl PublicSurface {
         Self::DiscoverRecommended,
         Self::DiscoverySection,
         Self::User,
+        Self::MyProfile,
         Self::Profile,
         Self::Character,
         Self::Exchange,
@@ -161,6 +164,7 @@ impl PublicSurface {
             Self::DiscoverRecommended => "/discover/recommended",
             Self::DiscoverySection => "/discovery/{section}",
             Self::User => "/users/{id}",
+            Self::MyProfile => "/users/me",
             Self::Profile => "/users/{id}/{username}",
             Self::Character => "/character",
             Self::Exchange => "/exchange",
@@ -232,7 +236,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 43);
+        assert_eq!(PublicSurface::ALL.len(), 44);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

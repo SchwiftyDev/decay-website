@@ -640,3 +640,49 @@ async fn erasing_an_account_removes_its_rows_and_releases_the_provider_subject()
         "an unknown id removes nothing"
     );
 }
+
+#[tokio::test]
+async fn f04_profiles_are_numbered_in_creation_order() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (first_id, _) = account(&accounts, at).await;
+    let (second_id, _) = account(&accounts, at + 1).await;
+
+    let first = accounts
+        .find_by_id(first_id)
+        .await
+        .expect("first lookup")
+        .expect("first row");
+    let second = accounts
+        .find_by_id(second_id)
+        .await
+        .expect("second lookup")
+        .expect("second row");
+    assert!(first.user_number > 0, "a number is assigned at creation");
+    assert!(
+        second.user_number > first.user_number,
+        "numbers follow creation order"
+    );
+
+    let by_number = accounts
+        .find_by_number(second.user_number)
+        .await
+        .expect("lookup by number")
+        .expect("the profile route finds the account");
+    assert_eq!(by_number.id, second_id);
+    assert_eq!(by_number.handle, second.handle);
+
+    // A deleted account leaves a gap, never a re-used number.
+    assert!(accounts.erase(second_id, at + 2).await.expect("erase"));
+    assert!(
+        accounts
+            .find_by_number(second.user_number)
+            .await
+            .expect("lookup after erase")
+            .is_none(),
+        "the number no longer resolves to a live account"
+    );
+}

@@ -184,6 +184,8 @@ pub struct RecoveryCodeHash {
 pub struct AccountRow {
     /// Stable account identity.
     pub id: Uuid,
+    /// The number in the profile URL, assigned in creation order.
+    pub user_number: i64,
     /// The value a session row is bound to.
     pub pseudonym: String,
     /// The creator-visible name, and the one unique public handle.
@@ -403,7 +405,7 @@ impl Accounts {
         subject: &str,
     ) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT a.id, a.pseudonym, a.handle, a.display_name, a.date_of_birth, a.role, a.state \
+            "SELECT a.id, a.user_number, a.pseudonym, a.handle, a.display_name, a.date_of_birth, a.role, a.state \
              FROM account a JOIN account_identity i ON i.account_id = a.id \
              WHERE i.provider = $1 AND i.subject = $2 AND a.state <> 'deleted'",
         )
@@ -450,7 +452,7 @@ impl Accounts {
     /// Find a live account by handle. A deleted account's handle is released.
     pub async fn find_by_handle(&self, handle: &str) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT id, pseudonym, handle, display_name, date_of_birth, role, state \
+            "SELECT id, user_number, pseudonym, handle, display_name, date_of_birth, role, state \
              FROM account WHERE handle = $1 AND state <> 'deleted'",
         )
         .bind(handle)
@@ -462,7 +464,7 @@ impl Accounts {
     /// Find a live account by its public pseudonym, which a session carries.
     pub async fn find_by_pseudonym(&self, pseudonym: &str) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT id, pseudonym, handle, display_name, date_of_birth, role, state \
+            "SELECT id, user_number, pseudonym, handle, display_name, date_of_birth, role, state \
              FROM account WHERE pseudonym = $1 AND state <> 'deleted'",
         )
         .bind(pseudonym)
@@ -474,10 +476,22 @@ impl Accounts {
     /// Find any account by id.
     pub async fn find_by_id(&self, id: Uuid) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT id, pseudonym, handle, display_name, date_of_birth, role, state \
+            "SELECT id, user_number, pseudonym, handle, display_name, date_of_birth, role, state \
              FROM account WHERE id = $1",
         )
         .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| row_to_account(&row)).transpose()
+    }
+
+    /// Find a live account by the number in its profile URL.
+    pub async fn find_by_number(&self, number: i64) -> Result<Option<AccountRow>> {
+        let row = sqlx::query(
+            "SELECT id, user_number, pseudonym, handle, display_name, date_of_birth, role, state \
+             FROM account WHERE user_number = $1 AND state <> 'deleted'",
+        )
+        .bind(number)
         .fetch_optional(&self.pool)
         .await?;
         row.map(|row| row_to_account(&row)).transpose()
@@ -654,6 +668,7 @@ fn row_to_account(row: &sqlx::postgres::PgRow) -> Result<AccountRow> {
         .ok_or_else(|| Error::Parse(format!("stored role {role_text:?} is unknown")))?;
     Ok(AccountRow {
         id: row.try_get("id")?,
+        user_number: row.try_get("user_number")?,
         pseudonym: row.try_get("pseudonym")?,
         handle: row.try_get("handle")?,
         display_name: row.try_get("display_name")?,

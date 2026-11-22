@@ -21,8 +21,8 @@ use crate::data::catalogue::{Catalogue, Moderation};
 use crate::error::{Error, Result};
 use crate::i18n::{I18n, Locale};
 use crate::templates::{
-    CharacterTab, ExchangeCategory, GameFacts, ProfileTab, character_page, error_page,
-    exchange_page, experience_page, home_page, listings_page, profile_page, recommended_page,
+    CharacterTab, ExchangeCategory, GameFacts, character_page, error_page, exchange_page,
+    experience_page, home_page, listings_page, recommended_page,
 };
 use serde::{Deserialize, Serialize};
 
@@ -34,9 +34,6 @@ pub const MANIFEST_KEY: &str = "site/manifest.json";
 pub const PAGE_CACHE: &str = "public, max-age=60, must-revalidate";
 /// The fallback is never cached: it answers a path that may exist a minute later.
 pub const FALLBACK_CACHE: &str = "no-store";
-
-/// The pseudonym the placeholder profile renders under, which is a valid platform handle.
-const PLACEHOLDER_HANDLE: &str = "placeholder-username";
 
 /// One route in the manifest: a path, the object that holds its bytes, and how it is served.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -351,22 +348,7 @@ fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String
             exchange_page(locale, i18n, assets, category).into_string(),
         ));
     }
-    for (id, is_self) in [(1, true), (2, false)] {
-        pages.push((
-            format!("/users/{id}/{PLACEHOLDER_HANDLE}/"),
-            200,
-            profile_page(
-                locale,
-                i18n,
-                assets,
-                id,
-                PLACEHOLDER_HANDLE,
-                is_self,
-                ProfileTab::About,
-            )
-            .into_string(),
-        ));
-    }
+    // Profiles are rendered from real account rows, so there is no static copy to snapshot.
     pages
 }
 
@@ -450,6 +432,8 @@ mod tests {
             "site.css",
             "roboto.css",
             "builder-sans.css",
+            "focused.css",
+            "product-theme.css",
             "favicon.svg",
         ] {
             fs::write(dir.path().join(name), b"/* fixture */").expect("asset");

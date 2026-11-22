@@ -62,7 +62,7 @@ HEADING_ARROW = take(r'<svg class="rail__heading-icon".*?</svg>', RAIL_HTML, "he
 
 
 
-ICON_ALIASES = {"/friends": "/connections"}
+ICON_ALIASES = {"/friends": "/fandoms", "/users/me": "/users/1/moon"}
 DESIGN_ICONS = {
     "projects": '<svg class="rail__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><g class="icon__fill"><path d="M3.5 7a2 2 0 0 1 2-2h3.8a2 2 0 0 1 1.5.7l1.1 1.3h6.6a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></g><path d="M3.5 7a2 2 0 0 1 2-2h3.8a2 2 0 0 1 1.5.7l1.1 1.3h6.6a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
     "assets": '<svg class="rail__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><g class="icon__fill"><path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z"/></g><path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z"/><path d="M3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/></svg>',
@@ -99,7 +99,7 @@ def render_rail(active: str | None = None) -> str:
     primary = "".join(
         (
             rail_item("Home", "/home", "/home", active),
-            rail_item("Profile", "/users/1/moon", "/users/1/moon", active),
+            rail_item("Profile", "/users/me", "/users/me", active),
         )
     )
     you = "".join(
@@ -107,6 +107,7 @@ def render_rail(active: str | None = None) -> str:
             rail_item("Your character", "/character", "/character", active),
             rail_item("Fandoms", "/fandoms", "/fandoms", active),
             rail_item("Your games", "/games", "/games", active),
+            rail_item("Friends", "/friends/", "/friends", active),
         )
     )
     discover = "".join(
@@ -117,20 +118,6 @@ def render_rail(active: str | None = None) -> str:
             rail_item("Recommended", "/discover/recommended", "/discover/recommended", active),
         )
     )
-    friends_card = (
-        '<div class="recent"><span class="recent__art" aria-hidden="true">'
-        + rail_icon("/users/1/moon").replace('class="rail__link-icon"', 'class="recent__icon"')
-        + '</span><span class="recent__copy"><span class="recent__title">No friends</span>'
-        '<span class="recent__body">People you add will collect here.</span></span></div>'
-    )
-    friends_heading = (
-        '<h2 class="rail__heading rail__heading--action" id="rail-friends-heading">'
-        '<a class="rail__heading-link" href="/friends"><span>Friends</span>'
-        '<span class="rail-badge" aria-hidden="true">99+</span>'
-        '<span class="visually-hidden">99 or more pending friend requests</span>'
-        + HEADING_ARROW
-        + "</a></h2>"
-    )
     heading = (
         '<h2 class="rail__heading rail__heading--action" id="{id}">'
         '<a class="rail__heading-link" href="{href}"><span>{label}</span>' + HEADING_ARROW + "</a></h2>"
@@ -140,21 +127,17 @@ def render_rail(active: str | None = None) -> str:
         f'<summary class="rail__toggle"><span>Browse</span>{TOGGLE_ICON}</summary><div class="rail__body">'
         '<nav class="rail__nav" aria-label="Decay navigation">'
         f'<ul class="rail__list">{primary}</ul>'
-        '<section class="rail__section" aria-labelledby="rail-yours-heading">'
-        '<h2 class="rail__heading" id="rail-yours-heading"><span>You</span></h2>'
-        f'<ul class="rail__list">{you}</ul></section>'
-        '<section class="rail__section" aria-labelledby="rail-friends-heading">'
-        + friends_heading
-        + friends_card
-        + "</section>"
         '<section class="rail__section" aria-labelledby="rail-recent-heading">'
         + heading.format(id="rail-recent-heading", href="/recent", label="Recent")
         + RECENT_CARD
         + "</section>"
+        '<section class="rail__section" aria-labelledby="rail-yours-heading">'
+        '<h2 class="rail__heading" id="rail-yours-heading"><span>You</span></h2>'
+        f'<ul class="rail__list">{you}</ul></section>'
         '<section class="rail__section" aria-labelledby="rail-explore-heading">'
         '<h2 class="rail__heading" id="rail-explore-heading"><span>Discover</span></h2>'
-        f'<ul class="rail__list">{discover}</ul></section></nav>'
-        f'<ul class="rail__list rail__list--tail">{rail_item("Disputes", "/disputes", "/disputes", active)}</ul>'
+        f'<ul class="rail__list">{discover}</ul></section>'
+        f'<ul class="rail__list rail__list--tail">{rail_item("Disputes", "/disputes", "/disputes", active)}</ul></nav>'
         f"{RAIL_FOOTER}</div></details></aside>"
     )
 

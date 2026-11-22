@@ -557,3 +557,9 @@ signed-in visitor used to see "Sign in" on every navigation and watch it swap. `
 it when `/v1/me` answers, or after three seconds so a dead origin leaves the honest signed-out chip instead of an empty
 slot. The hint script is inserted before the chip by `build_pages.py` and must stay versioned; a signed-out visitor has
 no hint, so nothing is hidden and no request is made.
+
+**Profiles are the account, not a shell.** `/users/{number}/{handle}` is rendered from the `account` row, with the
+number assigned by `0011_user_number.sql` in creation order and never re-used; `/users/{number}` and a stale handle
+redirect to the canonical URL, and `/users/me` reads the number from the session. The origin rail and the static rail
+now describe the same thing - same sections, same order, no `open` attribute, Profile always `/users/me` - because two
+rail definitions were how Home and a profile ended up with different sidebars.

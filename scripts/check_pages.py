@@ -131,8 +131,6 @@ def main() -> int:
                 fail(f"{relative}: rail missing")
             if rail.group(0).replace('aria-current="page"', 'aria-current="false"') != canonical:
                 fail(f"{relative}: rail differs from home")
-            if 'class="rail-badge"' not in markup or "99+" not in markup:
-                fail(f"{relative}: pending-request badge missing from the friends heading")
 
         for form in re.findall(
             r'<form class="[^"]*\bsearch\b[^"]*"[^>]*>.*?</form>', markup, re.S

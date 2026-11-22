@@ -23,6 +23,7 @@ pub mod not_found;
 pub mod placeholders;
 pub mod play;
 pub mod presence;
+pub mod profile;
 pub mod publish;
 pub mod settings;
 pub mod surfaces;
@@ -63,8 +64,9 @@ pub fn router(state: AppState) -> Router {
             PublicSurface::DiscoverySection.path(),
             get(discover::section),
         )
-        .route(PublicSurface::User.path(), get(placeholders::user))
-        .route(PublicSurface::Profile.path(), get(placeholders::profile))
+        .route(PublicSurface::User.path(), get(profile::user))
+        .route(PublicSurface::MyProfile.path(), get(profile::me))
+        .route(PublicSurface::Profile.path(), get(profile::profile))
         .route(PublicSurface::Character.path(), get(character::character))
         .route(PublicSurface::Exchange.path(), get(exchange::exchange))
         .route(PublicSurface::Game.path(), get(placeholders::game))

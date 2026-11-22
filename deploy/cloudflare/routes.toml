@@ -82,22 +82,6 @@ index = false
 cache = "public, max-age=60, must-revalidate"
 
 [[routes]]
-path = "/users/1/moon/"
-file = "users/1/moon/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
-path = "/users/2/star/"
-file = "users/2/star/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
 path = "/discover/recommended/"
 file = "discover/recommended/index.html"
 status = 200

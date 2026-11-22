@@ -344,6 +344,7 @@ mod tests {
     fn account() -> AccountRow {
         AccountRow {
             id: Uuid::nil(),
+            user_number: 1,
             pseudonym: "acct_000000000000000000000000".to_owned(),
             handle: Some("moon".to_owned()),
             display_name: Some("Moon".to_owned()),

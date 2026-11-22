@@ -125,7 +125,7 @@ fn rail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
     let toggle_label = i18n.t(locale, "rail.browse_toggle");
     html! {
         aside class="rail" aria-label=(label) {
-            details class="rail__details" open="" {
+            details class="rail__details" {
                 summary class="rail__toggle" {
                     span { (toggle_label) }
                     (icon(IconName::CaretRight, "rail__toggle-icon"))
@@ -161,9 +161,9 @@ fn rail_primary(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Mark
             ))
             (rail_link(
                 &i18n.t(locale, "rail.profile"),
-                "/users/1/placeholder-username",
+                "/users/me",
                 IconName::User,
-                current_path == Some("/users/1/placeholder-username"),
+                current_path.is_some_and(|path| path.starts_with("/users/")),
             ))
         }
     }
@@ -220,7 +220,7 @@ fn rail_yours(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup
                 (rail_link(
                     &i18n.t(locale, "rail.friends"),
                     "/friends/",
-                    IconName::Users,
+                    IconName::UsersThree,
                     current_path == Some("/friends/"),
                 ))
             }
@@ -1306,8 +1306,6 @@ pub fn exchange_page(
 }
 
 /// Placeholder handle shown in profile content until accounts are wired.
-pub const PLACEHOLDER_USERNAME: &str = "placeholder-username";
-
 /// The selected profile tab.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProfileTab {
@@ -1747,24 +1745,24 @@ fn profile_field_prompt(locale: Locale, i18n: &I18n, field: &str, value: &str) -
     }
 }
 
-/// A placeholder user profile. Every user gets the same layout until account
-/// data is wired; the self profile swaps the friend actions for an edit button.
+/// A user profile rendered from the account row; the self profile swaps the friend
+/// actions for an edit button.
 #[must_use]
 pub fn profile_page(
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
-    id: u64,
-    path_username: &str,
+    id: i64,
+    display_name: &str,
+    handle: &str,
     is_self: bool,
     tab: ProfileTab,
 ) -> Markup {
-    let display_name = i18n.t(locale, "profile.display_name");
     let age = i18n.t(locale, "profile.age");
     let mutual_friends = i18n.format(locale, "profile.mutual_friends", &[("count", "0")]);
     let followers = i18n.format(locale, "profile.followers", &[("count", "0")]);
     let mutual_followers = i18n.format(locale, "profile.mutual_followers", &[("count", "0")]);
-    let current_path = format!("/users/{id}/{path_username}");
+    let current_path = format!("/users/{id}/{handle}");
     let content = html! {
         section class="profile" aria-labelledby="profile-name" {
             div class="profile__header" {
@@ -1788,7 +1786,7 @@ pub fn profile_page(
                         }
                         div class="profile__handle-row" {
                             div class="profile__field" {
-                                p class="profile__handle" { "@" (PLACEHOLDER_USERNAME) }
+                                p class="profile__handle" { "@" (handle) }
                                 @if is_self {
                                     button
                                         class="profile__edit"
@@ -1839,8 +1837,8 @@ pub fn profile_page(
             ))
             div class="profile__panel" {}
             @if is_self {
-                (profile_field_prompt(locale, i18n, "display_name", &display_name))
-                (profile_field_prompt(locale, i18n, "username", PLACEHOLDER_USERNAME))
+                (profile_field_prompt(locale, i18n, "display_name", display_name))
+                (profile_field_prompt(locale, i18n, "username", handle))
                 (profile_meta_prompt(locale, i18n))
             }
         }
@@ -2869,7 +2867,7 @@ mod tests {
     }
 
     fn assert_placeholder_destinations(page: &str) {
-        assert!(page.contains("class=\"rail__link\" href=\"/users/1/placeholder-username\""));
+        assert!(page.contains("class=\"rail__link\" href=\"/users/me\""));
         assert_eq!(
             page.matches("class=\"friend\" href=\"/users/2/placeholder-username\"")
                 .count(),
@@ -3278,7 +3276,8 @@ mod tests {
             &i18n,
             &assets,
             1,
-            "placeholder-username",
+            "Moon",
+            "moon",
             true,
             ProfileTab::About,
         )
@@ -3288,7 +3287,8 @@ mod tests {
             &i18n,
             &assets,
             2,
-            "placeholder-username",
+            "Moon",
+            "moon",
             false,
             ProfileTab::About,
         )
@@ -3302,8 +3302,8 @@ mod tests {
         for page in [&own, &other] {
             assert!(page.contains("class=\"profile\""));
             assert!(page.contains("class=\"profile__banner\""));
-            assert!(page.contains("class=\"profile__name\" id=\"profile-name\">Display Name</h1>"));
-            assert!(page.contains("class=\"profile__handle\">@placeholder-username</p>"));
+            assert!(page.contains("class=\"profile__name\" id=\"profile-name\">Moon</h1>"));
+            assert!(page.contains("class=\"profile__handle\">@moon</p>"));
             assert!(page.contains("aria-label=\"United States\""));
             assert!(page.contains("class=\"profile__flag-icon\""));
             assert!(!page.contains(">US<"));
@@ -3388,8 +3388,8 @@ mod tests {
         assert!(other.contains("data-profile-action=\"message\""));
         assert!(other.contains(">Follow<"));
         assert!(other.contains(">Message<"));
-        assert!(own.contains("href=\"/users/1/placeholder-username\" aria-current=\"page\""));
-        assert!(!other.contains("href=\"/users/2/placeholder-username\" aria-current=\"page\""));
+        assert!(own.contains("href=\"/users/me\" aria-current=\"page\""));
+        assert!(other.contains("href=\"/users/me\" aria-current=\"page\""));
     }
 
     #[test]
@@ -3407,7 +3407,8 @@ mod tests {
             &i18n,
             &assets,
             1,
-            "placeholder-username",
+            "Moon",
+            "moon",
             true,
             ProfileTab::Design,
         )
@@ -3417,7 +3418,7 @@ mod tests {
     }
 
     #[test]
-    fn profile_content_username_is_not_derived_from_the_path() {
+    fn profile_page_shows_the_accounts_chosen_names() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
@@ -3426,13 +3427,14 @@ mod tests {
             &i18n,
             &assets,
             1,
-            "different-username",
+            "Different Name",
+            "different-name",
             true,
             ProfileTab::About,
         )
         .into_string();
-        assert!(page.contains("class=\"profile__handle\">@placeholder-username</p>"));
-        assert!(!page.contains("@different-username"));
+        assert!(page.contains("class=\"profile__handle\">@different-name</p>"));
+        assert!(page.contains("class=\"profile__name\" id=\"profile-name\">Different Name</h1>"));
     }
 
     #[test]
@@ -3445,12 +3447,12 @@ mod tests {
             Locale::En,
             &i18n,
             &assets,
-            Some("/users/1/placeholder-username"),
+            Some("/users/1/moon"),
             "error.not_found.title",
             "error.not_found.body",
         )
         .into_string();
-        assert!(page.contains("href=\"/users/1/placeholder-username\" aria-current=\"page\""));
+        assert!(page.contains("href=\"/users/me\" aria-current=\"page\""));
         assert!(page.contains("HTTP 404"));
     }
 
