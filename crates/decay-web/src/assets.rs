@@ -123,9 +123,22 @@ pub struct AssetUrls {
 impl AssetUrls {
     /// Resolve required URLs, failing startup when one is absent.
     pub fn from_store(store: &AssetStore) -> Result<Self> {
+        Self::with_prefix(store, "/assets")
+    }
+
+    /// Resolve required URLs under the origin's own prefix.
+    ///
+    /// `/assets/` on the public host belongs to the static site, whose copies of these files carry different
+    /// hashes, so a page the origin renders under that prefix would 404 its stylesheets. The origin serves the
+    /// same files under `/static/`, which the edge router sends here.
+    pub fn for_origin(store: &AssetStore) -> Result<Self> {
+        Self::with_prefix(store, "/static")
+    }
+
+    fn with_prefix(store: &AssetStore, prefix: &str) -> Result<Self> {
         let resolve = |path: &str| {
             store
-                .url(path)
+                .url_with_prefix(prefix, path)
                 .ok_or_else(|| Error::Config(format!("required asset is missing: {path}")))
         };
         Ok(Self {
@@ -263,9 +276,15 @@ impl AssetStore {
     /// Public immutable URL for an asset path.
     #[must_use]
     pub fn url(&self, path: &str) -> Option<String> {
+        self.url_with_prefix("/assets", path)
+    }
+
+    /// Immutable URL for an asset path under an explicit prefix.
+    #[must_use]
+    pub fn url_with_prefix(&self, prefix: &str, path: &str) -> Option<String> {
         self.assets
             .get(path)
-            .map(|asset| format!("/assets/{}/{}", asset.hash, path))
+            .map(|asset| format!("{prefix}/{}/{}", asset.hash, path))
     }
 
     /// Look up an asset only when both path and hash match.
@@ -309,9 +328,11 @@ fn insert_font_csses(assets: &mut BTreeMap<String, Asset>) {
 }
 
 fn insert_roboto_css(assets: &mut BTreeMap<String, Asset>) {
+    // Relative: one level up into the font's own hashed directory. That keeps the same stylesheet working under
+    // `/assets/` and under the origin's `/static/`, without the CSS having to know which prefix served it.
     let font_url = assets
         .get("fonts/roboto-latin.woff2")
-        .map(|font| format!("/assets/{}/fonts/roboto-latin.woff2", font.hash));
+        .map(|font| format!("../{}/fonts/roboto-latin.woff2", font.hash));
     let font_face = font_url.map_or_else(String::new, |url| {
         format!(
             "@font-face{{font-family:\"Roboto\";font-style:normal;font-weight:400 700;font-display:swap;src:url(\"{url}\") format(\"woff2\");}}"
@@ -332,7 +353,7 @@ fn insert_roboto_css(assets: &mut BTreeMap<String, Asset>) {
 fn insert_builder_sans_css(assets: &mut BTreeMap<String, Asset>) {
     let font_url = assets
         .get("fonts/builder-sans-regular.otf")
-        .map(|font| format!("/assets/{}/fonts/builder-sans-regular.otf", font.hash));
+        .map(|font| format!("../{}/fonts/builder-sans-regular.otf", font.hash));
     let font_face = font_url.map_or_else(String::new, |url| {
         format!(
             "@font-face{{font-family:\"Builder Sans\";font-style:normal;font-weight:400;font-display:swap;src:url(\"{url}\") format(\"opentype\");}}"
@@ -356,7 +377,7 @@ fn insert_bio_fonts_css(assets: &mut BTreeMap<String, Asset>) {
         .filter_map(|(family, path, weight)| {
             let font = assets.get(*path)?;
             Some(format!(
-                "@font-face{{font-family:\"{family}\";font-style:normal;font-weight:{weight};font-display:swap;src:url(\"/assets/{}/{path}\") format(\"woff2\");}}",
+                "@font-face{{font-family:\"{family}\";font-style:normal;font-weight:{weight};font-display:swap;src:url(\"../{}/{path}\") format(\"woff2\");}}",
                 font.hash
             ))
         })
@@ -463,11 +484,12 @@ mod tests {
         fs::write(directory.path().join("fonts/roboto-latin.woff2"), b"font").unwrap();
         fs::write(directory.path().join("carousel.js"), "void 0;").unwrap();
         let store = AssetStore::load(directory.path()).unwrap();
-        let font_url = store.url("fonts/roboto-latin.woff2").unwrap();
         let css = store.assets.get("roboto.css").unwrap();
         let css = String::from_utf8(css.bytes().to_vec()).unwrap();
         assert!(css.contains("font-family:\"Roboto\""));
-        assert!(css.contains(&font_url));
+        // Relative, one level up into the font's own hash: it resolves under `/assets/` and under `/static/`.
+        let hash = store.lookup_hash_for_test("fonts/roboto-latin.woff2");
+        assert!(css.contains(&format!("../{hash}/fonts/roboto-latin.woff2")));
     }
 
     #[test]
@@ -484,12 +506,12 @@ mod tests {
         .unwrap();
         fs::write(directory.path().join("carousel.js"), "void 0;").unwrap();
         let store = AssetStore::load(directory.path()).unwrap();
-        let font_url = store.url("fonts/builder-sans-regular.otf").unwrap();
         let css = store.assets.get("builder-sans.css").unwrap();
         let css = String::from_utf8(css.bytes().to_vec()).unwrap();
         assert!(css.contains("font-family:\"Builder Sans\""));
         assert!(css.contains("font-weight:400"));
-        assert!(css.contains(&font_url));
+        let hash = store.lookup_hash_for_test("fonts/builder-sans-regular.otf");
+        assert!(css.contains(&format!("../{hash}/fonts/builder-sans-regular.otf")));
     }
 
     #[test]
@@ -511,14 +533,16 @@ mod tests {
         .unwrap();
         fs::write(directory.path().join("carousel.js"), "void 0;").unwrap();
         let store = AssetStore::load(directory.path()).unwrap();
-        let inter_url = store.url("fonts/inter-latin-wght.woff2").unwrap();
-        let lora_url = store.url("fonts/lora-latin-wght.woff2").unwrap();
+        let inter_path = "fonts/inter-latin-wght.woff2";
+        let lora_path = "fonts/lora-latin-wght.woff2";
+        let inter_hash = store.lookup_hash_for_test(inter_path);
+        let lora_hash = store.lookup_hash_for_test(lora_path);
         let css = store.assets.get("bio-fonts.css").unwrap();
         let css = String::from_utf8(css.bytes().to_vec()).unwrap();
         assert!(css.contains("font-family:\"Inter\""));
         assert!(css.contains("font-family:\"Lora\""));
-        assert!(css.contains(&inter_url));
-        assert!(css.contains(&lora_url));
+        assert!(css.contains(&format!("../{inter_hash}/{inter_path}")));
+        assert!(css.contains(&format!("../{lora_hash}/{lora_path}")));
     }
 
     #[test]

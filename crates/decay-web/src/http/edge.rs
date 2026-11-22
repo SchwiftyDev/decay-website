@@ -40,7 +40,7 @@ pub const MAX_SKEW_SECS: i64 = 60;
 /// Health probes are deliberately absent: the platform checks the origin directly, so they are D4's named
 /// exception rather than a path the Worker has to sign.
 pub const DYNAMIC_PREFIXES: &[&str] =
-    &["/login", "/signup", "/signout", "/auth/", "/v1/", "/admin/"];
+    &["/login", "/signup", "/signout", "/auth/", "/v1/", "/admin/", "/static/"];
 
 /// Whether a path must come through the edge.
 #[must_use]
@@ -273,6 +273,8 @@ mod tests {
         assert!(!is_dynamic("/home"));
         assert!(!is_dynamic("/loginfo"));
         assert!(is_dynamic("/signup/confirm"));
+        // The origin's own stylesheets live here, so the edge signs and forwards them too.
+        assert!(is_dynamic("/static/abc/site.css"));
         // The platform's own health checks reach the origin directly (D4's exception).
         assert!(!is_dynamic("/healthz"));
         assert!(!is_dynamic("/readyz"));

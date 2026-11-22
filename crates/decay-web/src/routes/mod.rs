@@ -74,6 +74,8 @@ pub fn router(state: AppState) -> Router {
         .route(PublicSurface::Live.path(), get(http::health::live))
         .route(PublicSurface::Ready.path(), get(http::health::ready))
         .route(PublicSurface::Assets.path(), get(assets::asset))
+        // The origin's own pages link this prefix: `/assets/` is the static site's, with its own hashes.
+        .route("/static/{hash}/{*path}", get(assets::asset))
         .route(PublicSurface::Robots.path(), get(home::robots));
     account_routes(router)
         .fallback(not_found::not_found)

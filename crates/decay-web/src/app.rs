@@ -102,7 +102,7 @@ impl AppState {
     ) -> Result<Self> {
         let clock = system_clock();
         let assets = Arc::new(AssetStore::load(Path::new(&settings.assets.static_dir))?);
-        let asset_urls = Arc::new(AssetUrls::from_store(&assets)?);
+        let asset_urls = Arc::new(AssetUrls::for_origin(&assets)?);
         let i18n = Arc::new(I18n::builtin(
             &settings.i18n.default_locale,
             settings.i18n.pseudo_locale,

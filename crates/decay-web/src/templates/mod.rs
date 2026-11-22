@@ -48,6 +48,9 @@ pub fn layout(
                 link rel="stylesheet" href=(assets.bio_fonts_css);
                 link rel="stylesheet" href=(assets.tokens_css);
                 link rel="stylesheet" href=(assets.site_css);
+                // Served by the static site at stable paths; the origin's asset hashes are not the site's.
+                link rel="stylesheet" href="/focused.css";
+                link rel="stylesheet" href="/product-theme.css";
                 script src=(assets.carousel_js) defer="" {}
             }
             body {
