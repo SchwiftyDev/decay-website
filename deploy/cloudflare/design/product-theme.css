@@ -1,0 +1,114 @@
+/* The unloaded product surface stays neutral; the glint is the only motion. */
+.game-card__art,
+.friend__avatar,
+.profile__banner,
+.profile__avatar,
+.character__stage,
+.exchange__item-art,
+.character__item-art,
+.character__slot-art {
+  background-color: var(--color-surface);
+  background-image: none;
+}
+
+.game-card__tier,
+.game-card__players,
+.friend__badge {
+  display: none;
+}
+
+.game-card__title,
+.game-card__creator,
+.friends__item:not([data-friends-request]) .friend__name {
+  color: transparent;
+  font-size: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-hover);
+}
+
+.game-card__title {
+  inline-size: 68%;
+  block-size: 0.7rem;
+}
+
+.game-card__creator {
+  inline-size: 42%;
+  block-size: 0.55rem;
+}
+
+.friends__item:not([data-friends-request]) .friend__name {
+  inline-size: 70%;
+  block-size: 0.5rem;
+}
+
+.home-title,
+.page-title {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: var(--leading-tight);
+}
+
+.home-sections > .friends {
+  order: -1;
+}
+
+.surface-title {
+  margin: 0 0 var(--space-6);
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  line-height: var(--leading-tight);
+}
+
+.surface-empty {
+  max-inline-size: 42rem;
+  padding-block: var(--space-6);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.surface-copy {
+  margin: 0 0 var(--space-4);
+  color: var(--color-muted);
+}
+
+.surface-action {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--size-tap);
+  padding-inline: var(--space-4);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.surface-action:hover {
+  background: var(--color-button-hover);
+}
+
+/* Brand geometry is inline so currentColor follows the top bar. */
+.brand {
+  gap: var(--space-2);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.brand__mark {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
+
+.brand__wordmark {
+  inline-size: 5.35rem;
+  block-size: auto;
+}
+
+@media (max-width: 40rem) {
+  .brand__wordmark {
+    inline-size: 4.65rem;
+  }
+}

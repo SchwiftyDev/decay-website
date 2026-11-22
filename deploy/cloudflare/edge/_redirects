@@ -5,3 +5,8 @@
 /friends /friends/ 308
 /games/1/untitled-experience/ /games/1/untitled/ 301
 /games/1/untitled-experience/* /games/1/untitled/ 301
+
+# Design is its own host now.
+/design https://design.d8.ie/ 301
+/design/ https://design.d8.ie/ 301
+/design/* https://design.d8.ie/:splat 301
