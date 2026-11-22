@@ -934,12 +934,9 @@ fn welcome_section(locale: Locale, i18n: &I18n) -> Markup {
                     target="_blank"
                     rel="noopener noreferrer"
                 {
-                    svg class="dc-btn__ghost" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                        path fill="currentColor" fill-rule="evenodd" d=(PAYPAL_MARK) {}
-                    }
                     svg class="dc-btn__logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                        path fill="#ffffff" fill-opacity="0.6" d=(PAYPAL_MARK_BACK) {}
-                        path fill="#ffffff" d=(PAYPAL_MARK) {}
+                        path fill="#009cde" d=(PAYPAL_MARK_BACK) {}
+                        path fill="#003087" d=(PAYPAL_MARK) {}
                     }
                     span class="dc-btn__label" {
                         b { (i18n.t(locale, "home.welcome.donate")) }
