@@ -7,9 +7,10 @@
 //!
 //! @requirements F-15, F-19
 
+mod brand;
 mod icons;
 
-use maud::{DOCTYPE, Markup, html};
+use maud::{DOCTYPE, Markup, PreEscaped, html};
 
 use crate::assets::AssetUrls;
 use crate::http::viewer::current;
@@ -72,7 +73,6 @@ pub fn layout(
 
 fn topbar(locale: Locale, i18n: &I18n) -> Markup {
     let brand_label = i18n.t(locale, "nav.home");
-    let site_name = i18n.t(locale, "site.name");
     let primary_label = i18n.t(locale, "nav.primary_label");
     let listings = i18n.t(locale, "nav.listings");
     let store = i18n.t(locale, "nav.store");
@@ -94,7 +94,8 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
             div class="topbar__inner" {
                 div class="topbar__lead" {
                     a class="brand" href="/home" aria-label=(brand_label) {
-                        span class="brand__name" { (site_name) }
+                        (PreEscaped(brand::MARK))
+                        (PreEscaped(brand::WORDMARK))
                     }
                     nav class="primary" aria-label=(primary_label) {
                         a class="primary__link" href="/listings" { (listings) }
@@ -2501,21 +2502,32 @@ pub fn signin_page(
     discord: bool,
 ) -> Markup {
     let content = html! {
-        header class="page-head" {
-            div { h1 class="page-title" { (i18n.t(locale, "auth.signin.heading")) } }
-        }
-        p class="lede" { (i18n.t(locale, "auth.signin.lede")) }
-        @if let Some(text) = message {
-            p class="settings-message" role="alert" { (text) }
-        }
-        @if discord {
-            a class="button button--primary" href="/auth/discord/start" {
-                (i18n.t(locale, "auth.discord"))
+        div class="subpage" {
+            header class="page-head" {
+                div { h1 class="page-title" { (i18n.t(locale, "auth.signin.heading")) } }
             }
-        } @else {
-            p class="settings-note" { (i18n.t(locale, "auth.discord.unavailable")) }
+            p class="lede" { (i18n.t(locale, "auth.signin.lede")) }
+            @if let Some(text) = message {
+                p class="settings-message" role="alert" { (text) }
+            }
+            // The same hairline section and pill the settings pages use, so signing in looks like the product.
+            section class="settings-section" {
+                h2 { (i18n.t(locale, "auth.discord")) }
+                div class="field-row" {
+                    div {
+                        span class="field-label" { (i18n.t(locale, "auth.discord")) }
+                        span class="field-value" {
+                            @if discord { (i18n.t(locale, "auth.signin.lede")) }
+                            @else { (i18n.t(locale, "auth.discord.unavailable")) }
+                        }
+                    }
+                    @if discord {
+                        a class="button" href="/auth/discord/start" { (i18n.t(locale, "auth.discord")) }
+                    }
+                }
+            }
+            p class="auth-foot" { a href="/signup" { (i18n.t(locale, "auth.to_signup")) } }
         }
-        p class="settings-note" { a href="/signup" { (i18n.t(locale, "auth.to_signup")) } }
     };
     layout(
         locale,
@@ -2537,21 +2549,31 @@ pub fn signup_page(
     discord: bool,
 ) -> Markup {
     let content = html! {
-        header class="page-head" {
-            div { h1 class="page-title" { (i18n.t(locale, "auth.signup.heading")) } }
-        }
-        p class="lede" { (i18n.t(locale, "auth.signup.lede")) }
-        @if let Some(text) = message {
-            p class="settings-message" role="alert" { (text) }
-        }
-        @if discord {
-            a class="button button--primary" href="/auth/discord/start" {
-                (i18n.t(locale, "auth.discord"))
+        div class="subpage" {
+            header class="page-head" {
+                div { h1 class="page-title" { (i18n.t(locale, "auth.signup.heading")) } }
             }
-        } @else {
-            p class="settings-note" { (i18n.t(locale, "auth.discord.unavailable")) }
+            p class="lede" { (i18n.t(locale, "auth.signup.lede")) }
+            @if let Some(text) = message {
+                p class="settings-message" role="alert" { (text) }
+            }
+            section class="settings-section" {
+                h2 { (i18n.t(locale, "auth.discord")) }
+                div class="field-row" {
+                    div {
+                        span class="field-label" { (i18n.t(locale, "auth.discord")) }
+                        span class="field-value" {
+                            @if discord { (i18n.t(locale, "auth.signup.lede")) }
+                            @else { (i18n.t(locale, "auth.discord.unavailable")) }
+                        }
+                    }
+                    @if discord {
+                        a class="button" href="/auth/discord/start" { (i18n.t(locale, "auth.discord")) }
+                    }
+                }
+            }
+            p class="auth-foot" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
         }
-        p class="settings-note" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
     };
     layout(
         locale,
@@ -2709,7 +2731,7 @@ mod tests {
         assert_settings_menu(&page);
         assert_placeholder_destinations(&page);
         assert!(page.contains("href=\"/discover/trending\""));
-        assert!(page.contains("\u{00a9} 2026 Decay Corporation. All rights reserved."));
+        assert!(page.contains("\u{00a9} 2026 Decay. All rights reserved."));
         assert!(!page.contains("href=\"#\""));
         assert!(page.contains("<script src=\"/assets/"));
         assert!(page.contains("/carousel.js\""));

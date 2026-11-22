@@ -24,6 +24,7 @@ const DYNAMIC_PREFIXES = [
   "/admin/",
   // Pages owns `/assets/`; the origin's own pages link its copies under this prefix.
   "/static/",
+  "/users/",
 ];
 
 function isDynamic(path) {
