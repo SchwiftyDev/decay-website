@@ -118,6 +118,9 @@ def build() -> None:
         return f'{attribute}="{MAIN}{url}"'
 
     text = re.sub(r'\b(href|action)="([^"]*)"', rewrite, text)
+    # The shared chrome also emits a legacy .ico link for the apex. Design ships the SVG favicon above; the cross-host
+    # .ico would only be blocked by img-src 'self'.
+    text = re.sub(r'<link rel="icon" href="https://d8\.ie/favicon\.ico"[^>]*>', "", text)
     if 'class="design-site"' not in text:
         text = text.replace("<body", '<body class="design-site"', 1)
 
