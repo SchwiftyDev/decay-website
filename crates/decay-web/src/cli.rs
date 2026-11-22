@@ -36,6 +36,12 @@ pub enum Command {
     Check,
     /// Apply embedded database migrations.
     Migrate,
+    /// Show the account rows this database holds, and where the database lives.
+    Account {
+        /// One handle to look up. Without it, the twenty newest accounts.
+        #[arg(long)]
+        handle: Option<String>,
+    },
     /// Render a capture of the public shell into a directory (P2).
     Render {
         /// Which capture: `empty` is the fallback shell. The product capture needs P3's catalogue reader.
@@ -68,6 +74,7 @@ pub async fn run() -> Result<()> {
             Ok(())
         }
         Command::Migrate => migrate(&settings).await,
+        Command::Account { handle } => account(&settings, handle.as_deref()).await,
         Command::Render {
             catalogue,
             out,
@@ -120,6 +127,78 @@ fn init_logging(settings: &Settings) -> Result<()> {
             .try_init(),
     };
     result.map_err(|error| Error::Config(format!("cannot initialize logging: {error}")))
+}
+
+/// Print where the account table lives and the rows in it.
+///
+/// Accounts are not in a bucket and not in D1: they are rows in PostgreSQL. The command exists because "where is my
+/// account" deserves an answer with the row in it, and because the database's own data directory is the thing an
+/// operator actually needs when a backup or a restore is the question.
+async fn account(settings: &Settings, handle: Option<&str>) -> Result<()> {
+    let url = settings
+        .database
+        .url()
+        .ok_or(Error::NotConfigured("database.url"))?;
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(url)
+        .await?;
+    let database: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await?;
+    let data_directory: String = sqlx::query_scalar("SHOW data_directory")
+        .fetch_one(&pool)
+        .await?;
+    let rows = sqlx::query(
+        "SELECT a.handle, a.display_name, a.date_of_birth, a.state, \
+                to_char(to_timestamp(a.created_at), 'YYYY-MM-DD HH24:MI') AS created, \
+                coalesce(i.provider, '-') AS provider, \
+                coalesce(left(i.subject, 8) || '…', '-') AS subject \
+         FROM account a LEFT JOIN account_identity i ON i.account_id = a.id \
+         WHERE $1::text IS NULL OR a.handle = $1 \
+         ORDER BY a.created_at DESC LIMIT 20",
+    )
+    .bind(handle)
+    .fetch_all(&pool)
+    .await?;
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM account), (SELECT count(*) FROM account_identity), \
+                (SELECT count(*) FROM web_session WHERE revoked_at IS NULL)",
+    )
+    .fetch_one(&pool)
+    .await?;
+    pool.close().await;
+
+    println!("database {database}, data directory {data_directory}");
+    if rows.is_empty() {
+        println!("no account row matches");
+        return Ok(());
+    }
+    for row in &rows {
+        use sqlx::Row as _;
+        let handle: Option<String> = row.try_get("handle")?;
+        let display_name: Option<String> = row.try_get("display_name")?;
+        let birth: Option<String> = row.try_get("date_of_birth")?;
+        let state: String = row.try_get("state")?;
+        let created: String = row.try_get("created")?;
+        let provider: String = row.try_get("provider")?;
+        let subject: String = row.try_get("subject")?;
+        println!(
+            "{} | {} | born {} | {} | {} {} | created {}",
+            handle.as_deref().unwrap_or("(no handle yet)"),
+            display_name.as_deref().unwrap_or("(no display name)"),
+            birth.as_deref().unwrap_or("(none)"),
+            state,
+            provider,
+            subject,
+            created
+        );
+    }
+    println!(
+        "{} account rows, {} identity links, {} live sessions",
+        counts.0, counts.1, counts.2
+    );
+    Ok(())
 }
 
 async fn migrate(settings: &Settings) -> Result<()> {
