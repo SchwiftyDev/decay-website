@@ -315,7 +315,7 @@ def cut_settings_menu(text: str) -> str:
         else:
             depth -= 1
             i = close_at + 6
-    return text[:at] + ACCOUNT_CHIP + text[i:]
+    return text[:at] + text[i:]
 
 
 # ---------- Home ----------
@@ -1163,13 +1163,17 @@ print("all pages built from one chrome definition")
 
 
 # ---------- Sign in and sign up ----------
-# The static face of the two forms the origin owns. Both pages are the same panel with the same field shape, and
-# the Google button is the origin's start route, never a client-side fake.
+# The static face of the two forms the origin owns. Both pages are Settings rows - a labelled field on the
+# right of a hairline row - so the column and the type come from the same rules as every other page.
 
-AUTH_PANEL = (
-    '<div class="auth-panel">'
+GOOGLE_ROW = (
+    '<section class="settings-section">'
+    "<h2>Google</h2>"
+    '<div class="field-row">'
+    '<div><span class="field-label">Continue with Google</span>'
+    '<span class="field-value">No password to remember. Your Google account is the way in.</span></div>'
     '<a class="button" href="/auth/google/start">Continue with Google</a>'
-    '<p class="auth-divider">or</p>'
+    "</div></section>"
 )
 
 write(
@@ -1178,17 +1182,18 @@ write(
         "Sign in",
         page_head("Sign in")
         + '<p class="lede">Welcome back. Sign in with Google, or with the name and password you chose.</p>'
-        + AUTH_PANEL
+        + GOOGLE_ROW
+        + '<section class="settings-section">'
+        "<h2>Name and password</h2>"
         + '<form class="auth-form" method="post" action="/login">'
-        '<label class="auth-field" for="signin-handle">'
-        '<span class="field-label">Name</span>'
-        '<input id="signin-handle" name="handle" autocomplete="username" required></label>'
-        '<label class="auth-field" for="signin-password">'
-        '<span class="field-label">Password</span>'
-        '<input id="signin-password" name="password" type="password"'
-        ' autocomplete="current-password" required></label>'
-        '<button class="button button--primary" type="submit">Sign in</button>'
-        "</form></div>"
+        '<div class="field-row"><label class="field-label" for="signin-handle">Name</label>'
+        '<input class="auth-input" id="signin-handle" name="handle" autocomplete="username" required></div>'
+        '<div class="field-row"><label class="field-label" for="signin-password">Password</label>'
+        '<input class="auth-input" id="signin-password" name="password" type="password"'
+        ' autocomplete="current-password" required></div>'
+        '<div class="page-actions auth-actions">'
+        '<button class="button button--primary" type="submit">Sign in</button></div>'
+        "</form></section>"
         + '<p class="auth-foot">Accounts are served by the game origin. These forms and the Google button'
         " open there, on the same paths. No account yet?"
         ' <a href="/signup">Create one</a>.</p>',
@@ -1202,18 +1207,19 @@ write(
         page_head("Create an account")
         + '<p class="lede">Choose a name and a password, or create an account with Google. '
         "You will get ten recovery codes, shown once.</p>"
-        + AUTH_PANEL
+        + GOOGLE_ROW
+        + '<section class="settings-section">'
+        "<h2>Name and password</h2>"
         + '<form class="auth-form" method="post" action="/signup">'
-        '<label class="auth-field" for="signup-handle">'
-        '<span class="field-label">Name</span>'
-        '<input id="signup-handle" name="handle" autocomplete="username" minlength="3"'
-        ' maxlength="32" required></label>'
-        '<label class="auth-field" for="signup-password">'
-        '<span class="field-label">Password</span>'
-        '<input id="signup-password" name="password" type="password" autocomplete="new-password"'
-        ' minlength="12" required></label>'
-        '<button class="button button--primary" type="submit">Create account</button>'
-        "</form></div>"
+        '<div class="field-row"><label class="field-label" for="signup-handle">Name</label>'
+        '<input class="auth-input" id="signup-handle" name="handle" autocomplete="username"'
+        ' minlength="3" maxlength="32" required></div>'
+        '<div class="field-row"><label class="field-label" for="signup-password">Password</label>'
+        '<input class="auth-input" id="signup-password" name="password" type="password"'
+        ' autocomplete="new-password" minlength="12" required></div>'
+        '<div class="page-actions auth-actions">'
+        '<button class="button button--primary" type="submit">Create account</button></div>'
+        "</form></section>"
         + '<p class="auth-foot">Accounts are served by the game origin. These forms and the Google button'
         " open there, on the same paths. Already have an account?"
         ' <a href="/login">Sign in</a>.</p>',
@@ -1232,15 +1238,26 @@ write(
 )
 
 # ---------- One chrome, swept ----------
+# The top bar has exactly one account state. This removes every retired control and every copy of the chip, then puts
+# one chip back, so a page that was swept twice cannot end up with two Sign in links.
+
+ACCOUNT_CHIP_RE = re.compile(r'<div class="topbar__account">.*?</div>', re.S)
+
+
+def set_account_state(text: str) -> str:
+    text = text.replace(EXCHANGE_LINK, "")
+    while '<div class="settings-menu">' in text:
+        text = cut_settings_menu(text)
+    text = ACCOUNT_CHIP_RE.sub("", text)
+    assert '<div class="topbar__actions">' in text, "topbar actions missing"
+    return text.replace(
+        '<div class="topbar__actions">', '<div class="topbar__actions">' + ACCOUNT_CHIP, 1
+    )
+
+
 for page_file in sorted(EDGE.rglob("*.html")):
     text = page_file.read_text(encoding="utf-8")
-    if text.count(EXCHANGE_LINK) == 1:
-        text = text.replace(EXCHANGE_LINK, "")
-    if '<div class="settings-menu">' in text:
-        text = cut_settings_menu(text)
-    elif "topbar__account" not in text and "topbar__actions" in text:
-        text = text.replace(
-            '<div class="topbar__actions">', '<div class="topbar__actions">' + ACCOUNT_CHIP, 1
-        )
-    page_file.write_text(text, encoding="utf-8")
-print("account state swept over the edge tree")
+    fixed = set_account_state(text)
+    if fixed != text:
+        page_file.write_text(fixed, encoding="utf-8")
+print("account state set once on every page")

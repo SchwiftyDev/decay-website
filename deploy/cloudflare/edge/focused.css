@@ -1337,67 +1337,35 @@ exchange__item-label.sk-line,
   padding: 0 0 0.625rem 0.625rem;
   background-clip: content-box;
 }
-
-/* Sign in and sign up: one panel, one field shape, so the two forms cannot drift. */
-.auth-panel {
-  display: grid;
-  gap: var(--space-4);
-  max-inline-size: 26rem;
-  margin-block-start: var(--space-4);
-  padding: var(--space-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-}
-
-.auth-panel .button {
-  inline-size: 100%;
-}
-
+/* Sign in and sign up use Settings' rows: hairline sections, a label on the left, a pill input on the
+   right. They own no width - the column is .main__inner's, exactly as on every other page. */
 .auth-form {
-  display: grid;
-  gap: var(--space-3);
   margin: 0;
 }
 
-.auth-field {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.auth-field input {
+.auth-input {
+  inline-size: min(24rem, 100%);
   min-block-size: var(--size-tap);
   padding-inline: var(--space-3);
   border: var(--border-width) solid var(--color-control-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-round);
   background: var(--color-canvas);
   color: var(--color-text);
   font: inherit;
+  font-size: var(--text-md);
 }
 
-.auth-field input:focus-visible {
-  outline: var(--border-width-strong) solid var(--color-focus);
-  outline-offset: 2px;
+.auth-input:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
 }
 
-.auth-divider {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-.auth-divider::before,
-.auth-divider::after {
-  content: "";
-  flex: 1;
-  border-block-start: var(--border-width) solid var(--color-border);
+.auth-actions {
+  margin-block-start: var(--space-4);
 }
 
 .auth-foot {
-  margin-block-start: var(--space-4);
+  margin-block-start: var(--space-5);
   color: var(--color-muted);
   font-size: var(--text-sm);
 }

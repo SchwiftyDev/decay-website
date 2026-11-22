@@ -199,6 +199,19 @@ def main() -> int:
     subpage = re.search(r"\.subpage\s*\{([^}]*)\}", focused)
     if not subpage or "display: contents" not in subpage.group(1):
         fail("the page wrapper still owns a width instead of Home's .main__inner")
+    for page in sorted(EDGE.rglob("*.html")):
+        name = page.relative_to(EDGE).as_posix()
+        markup = page.read_text(encoding="utf-8")
+        if markup.count('class="topbar__account"') != 1:
+            fail(f"{name}: expected exactly one account chip in the top bar")
+        if markup.count('class="topbar__link" href="/login"') != 1:
+            fail(f"{name}: expected exactly one Sign in link in the top bar")
+        if markup.count("topbar__link--cta") != 1:
+            fail(f"{name}: expected exactly one Sign up link in the top bar")
+        for retired in ('href="/exchange"', 'class="settings-menu"'):
+            if retired in markup:
+                fail(f"{name}: retired chrome still present: {retired}")
+
     if not re.search(
         r"\.exchange-filter__menu\[popover\]\s*\{[^}]*position-anchor:\s*auto",
         focused,
@@ -213,11 +226,15 @@ def main() -> int:
             fail(f"{label}: static source and deployed copy differ")
 
     assert_copy(STATIC / "drag.js", EDGE / "drag.js", "drag.js")
-    for asset in ("carousel.js", "site.css"):
-        copies = sorted((EDGE / "assets").glob(f"*/{asset}"))
-        if len(copies) != 1:
-            fail(f"{asset}: expected one hashed copy, found {len(copies)}")
-        assert_copy(STATIC / asset, copies[0], asset)
+    copies = sorted((EDGE / "assets").glob("*/carousel.js"))
+    if len(copies) != 1:
+        fail(f"carousel.js: expected one hashed copy, found {len(copies)}")
+    assert_copy(STATIC / "carousel.js", copies[0], "carousel.js")
+    # The stylesheet is deliberately not content-addressed: a page cached for even
+    # a minute must never point at a file the next deploy has deleted.
+    assert_copy(STATIC / "site.css", EDGE / "site.css", "site.css")
+    if list((EDGE / "assets").glob("*/site.css")):
+        fail("site.css must be served at /site.css, not under a hashed path")
 
     if not (EDGE / "shop/index.html").is_file():
         fail("shop page missing")
