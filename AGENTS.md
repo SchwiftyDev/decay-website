@@ -133,11 +133,13 @@ cargo test -p decay-web
 bash scripts/local_postgres.sh --stop
 ```
 
-The script downloads the official portable Windows build into `tmp/edb/`, creates `tmp/pgdata/`, and
-registers a loopback-only local service (`decaypgtest`) because PostgreSQL refuses to run from an
-elevated shell. `--stop` unregisters it. The directory and the service are disposable; never point
-them at production data. The test variable must not start with `DECAY_`: the server rejects any
-`DECAY_` variable that is not in its allowlist.
+The script downloads the official portable Windows build into `tmp/edb/`, creates `tmp/pgtestdata/`,
+and registers a loopback-only local service (`decaypglocal`, port 55435) because PostgreSQL refuses
+to run from an elevated shell. `--stop` unregisters it. The directory and the service are
+disposable. The machine's real cluster is `E:\Projects\idk\data\pgdata` (service `decaypgtest`,
+port 55434), driven by `data/data.bat`; this script must never register over it. The test variable
+must not start with `DECAY_`: the server rejects any `DECAY_` variable that is not in its
+allowlist.
 
 ## Change discipline
 

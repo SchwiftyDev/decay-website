@@ -94,10 +94,17 @@ can silently target the stale process.
 from an administrator token (`Execution of PostgreSQL by a user with administrative permissions is
 not permitted`), and a `pg_ctl`-started server dies with its children when the tool that started it
 is cleaned up. `bash scripts/local_postgres.sh` downloads the official portable Windows build into
-`tmp/edb/`, initialises `tmp/pgdata/`, and registers a loopback-only service (`decaypgtest`, port
-55434, user `decay`, database `decay_test`); `--stop` unregisters it. The integration tests skip
+`tmp/edb/`, initialises `tmp/pgtestdata/`, and registers a loopback-only service (`decaypglocal`,
+port 55435, user `decay`, database `decay_test`); `--stop` unregisters it. The integration tests skip
 unless `TEST_POSTGRES_URL` is set, and that name deliberately has no `DECAY_` prefix because the
 configuration layer rejects any unknown `DECAY_` variable.
+
+**The machine's real cluster lives in `E:\Projects\idk\data`, not in the checkout.** `pgdata/`,
+the portable `pgsql/` binaries, the origin's `config/production.toml` and `env/decay.env`, the tunnel
+token, `backups/` and `logs/` all sit there, and `data/data.bat` starts and stops the service, the
+tunnel and `decay-web`. Nothing under `website/tmp/` holds user data any more, so `git clean -xdf`
+cannot take the accounts with it. The cluster is the only copy: `data.bat backup` writes into
+`data/backups/`, and that still has to be copied off the machine to count as a backup.
 
 **`SUM(bigint)` returns `NUMERIC` in Postgres.** sqlx fails at decode time with `mismatched types;
 Rust type i64 ... is not compatible with SQL type NUMERIC`, not at SQL time. Ledger sums cast to

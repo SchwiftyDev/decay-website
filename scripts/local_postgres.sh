@@ -19,10 +19,13 @@ cd "$(dirname "$0")/.."
 
 version="16.4-1"
 root="tmp/edb/pgsql"
-data="tmp/pgdata"
+data="tmp/pgtestdata"
 zip="tmp/edb.zip"
-port="${DECAY_TEST_PG_PORT:-55434}"
-service="${DECAY_TEST_PG_SERVICE:-decaypgtest}"
+# Deliberately not 55434/decaypgtest: that is the machine's real cluster, which
+# lives in E:/Projects/idk/data and is driven by data/data.bat. This script must
+# never register or drop the service holding live accounts.
+port="${DECAY_TEST_PG_PORT:-55435}"
+service="${DECAY_TEST_PG_SERVICE:-decaypglocal}"
 
 win() { cygpath -w "$PWD/$1"; }
 
