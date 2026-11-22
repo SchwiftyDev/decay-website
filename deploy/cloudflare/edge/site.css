@@ -2885,6 +2885,12 @@ h1 {
   line-height: 1.2;
 }
 
+.auth-title,
+.auth-sub,
+.auth-step {
+  text-align: center;
+}
+
 .auth-sub {
   margin: 0 0 var(--space-5);
   color: var(--color-muted);
@@ -3115,6 +3121,87 @@ h1 {
 .textfield::placeholder {
   color: var(--color-muted);
   opacity: 1;
+}
+
+/* A typed date is three fields in one well: month, day and year, with no calendar to open. */
+.datefield {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  block-size: 2.625rem;
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius);
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--color-text) 7%, var(--color-canvas)),
+        color-mix(in srgb, var(--color-text) 4%, var(--color-canvas))
+      )
+      padding-box,
+    linear-gradient(#4b4d53, #2d2e33) border-box;
+  font-family: var(--font-jetbrains);
+  font-variant-numeric: tabular-nums;
+}
+
+.datefield:hover {
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--color-text) 8%, var(--color-canvas)),
+        color-mix(in srgb, var(--color-text) 5%, var(--color-canvas))
+      )
+      padding-box,
+    linear-gradient(#55575e, #55575e) border-box;
+}
+
+.datefield:focus-within {
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--color-text) 9%, var(--color-canvas)),
+        color-mix(in srgb, var(--color-text) 5%, var(--color-canvas))
+      )
+      padding-box,
+    linear-gradient(#7a7c85, #7a7c85) border-box;
+}
+
+.datefield__part {
+  inline-size: 2.2ch;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.datefield__part--year {
+  inline-size: 4.4ch;
+}
+
+.datefield__part::placeholder {
+  color: var(--color-subtle);
+  opacity: 1;
+}
+
+.datefield__part:focus {
+  outline: none;
+  background: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+
+.datefield__sep {
+  color: var(--color-subtle);
+  user-select: none;
+}
+
+.field--invalid .datefield {
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--color-red) 9%, var(--color-canvas)),
+        color-mix(in srgb, var(--color-red) 4%, var(--color-canvas))
+      )
+      padding-box,
+    linear-gradient(#c9605f, #c9605f) border-box;
 }
 
 .textfield--date {

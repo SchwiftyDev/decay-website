@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::auth::session::{Session, SessionToken, token_from_cookie_header};
-use crate::data::accounts::{Accounts, ProfileField, ProfileOutcome};
+use crate::data::accounts::{Accounts, ProfileField, ProfileOutcome, check_date_of_birth};
 use crate::error::AppError;
 use crate::templates::{WelcomePage, welcome_page};
 
@@ -27,8 +27,22 @@ pub struct WelcomeForm {
     pub handle: String,
     /// The name shown on the profile.
     pub display_name: String,
-    /// `YYYY-MM-DD`.
-    pub date_of_birth: String,
+    /// The typed month, 1-12.
+    pub birth_month: String,
+    /// The typed day of the month.
+    pub birth_day: String,
+    /// The typed four-digit year.
+    pub birth_year: String,
+}
+
+/// Compose the three typed parts into the stored `YYYY-MM-DD` shape. A day that does not exist in that month is refused,
+/// so a typed 02/30 never becomes a stored impossibility.
+fn birth_date(month: &str, day: &str, year: &str) -> Option<String> {
+    let month: u32 = month.trim().parse().ok()?;
+    let day: u32 = day.trim().parse().ok()?;
+    let year: u32 = year.trim().parse().ok()?;
+    let text = format!("{year:04}-{month:02}-{day:02}");
+    check_date_of_birth(&text).then_some(text)
 }
 
 /// The profile step (`/welcome`). A finished account is sent home; a signed-out one to the sign-in page.
@@ -69,7 +83,9 @@ pub async fn welcome_page_endpoint(State(state): State<AppState>, headers: Heade
             csrf: &csrf,
             handle: &handle,
             display_name: &display_name,
-            date_of_birth: "",
+            birth_month: "",
+            birth_day: "",
+            birth_year: "",
             message: None,
             field: None,
         },
@@ -108,12 +124,33 @@ pub async fn welcome_submit_endpoint(
     if account.profile_complete() {
         return redirect("/home");
     }
+    let Some(date_of_birth) = birth_date(&form.birth_month, &form.birth_day, &form.birth_year) else {
+        let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), state.now()) else {
+            return AppError::Unavailable.into_response();
+        };
+        let message = state.i18n.t(locale, "welcome.dob_invalid").into_owned();
+        return card(
+            &state,
+            locale,
+            WelcomePage {
+                csrf: &csrf,
+                handle: &form.handle,
+                display_name: &form.display_name,
+                birth_month: &form.birth_month,
+                birth_day: &form.birth_day,
+                birth_year: &form.birth_year,
+                message: Some(&message),
+                field: Some(ProfileField::DateOfBirth.input_name()),
+            },
+            Some(&csrf),
+        );
+    };
     let outcome = accounts
         .set_profile(
             &account.pseudonym,
             &form.handle,
             &form.display_name,
-            &form.date_of_birth,
+            &date_of_birth,
         )
         .await;
     let (message, field) = match outcome {
@@ -143,7 +180,9 @@ pub async fn welcome_submit_endpoint(
             csrf: &csrf,
             handle: &form.handle,
             display_name: &form.display_name,
-            date_of_birth: &form.date_of_birth,
+            birth_month: &form.birth_month,
+            birth_day: &form.birth_day,
+            birth_year: &form.birth_year,
             message: message.as_deref(),
             field: field.map(ProfileField::input_name),
         },

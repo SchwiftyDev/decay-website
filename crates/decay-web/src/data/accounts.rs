@@ -70,6 +70,10 @@ pub enum HandleProblem {
     BadCharacter,
     /// The first character is not a lower-case letter or a digit.
     BadStart,
+    /// The last character is an underscore.
+    UnderscoreAtEnd,
+    /// More than one underscore.
+    TooManyUnderscores,
 }
 
 impl fmt::Display for HandleProblem {
@@ -77,8 +81,10 @@ impl fmt::Display for HandleProblem {
         let text = match self {
             Self::TooShort => "a handle needs at least 3 characters",
             Self::TooLong => "a handle is at most 32 characters",
-            Self::BadCharacter => "a handle uses lower-case letters, digits, - and _",
-            Self::BadStart => "a handle starts with a lower-case letter or a digit",
+            Self::BadCharacter => "a handle uses lower-case letters, numbers and one underscore",
+            Self::BadStart => "a handle starts with a lower-case letter or a number",
+            Self::UnderscoreAtEnd => "a handle cannot end with an underscore",
+            Self::TooManyUnderscores => "a handle can use one underscore",
         };
         formatter.write_str(text)
     }
@@ -97,14 +103,19 @@ pub fn check_handle(handle: &str) -> std::result::Result<(), HandleProblem> {
     if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
         return Err(HandleProblem::BadStart);
     }
+    let mut underscores = 0;
     for character in handle.chars() {
-        let allowed = character.is_ascii_lowercase()
-            || character.is_ascii_digit()
-            || character == '-'
-            || character == '_';
-        if !allowed {
-            return Err(HandleProblem::BadCharacter);
+        match character {
+            'a'..='z' | '0'..='9' => {}
+            '_' => underscores += 1,
+            _ => return Err(HandleProblem::BadCharacter),
         }
+    }
+    if underscores > 1 {
+        return Err(HandleProblem::TooManyUnderscores);
+    }
+    if handle.ends_with('_') {
+        return Err(HandleProblem::UnderscoreAtEnd);
     }
     Ok(())
 }
@@ -573,10 +584,16 @@ impl Accounts {
                     HandleProblem::TooShort => "a username needs at least 3 characters",
                     HandleProblem::TooLong => "a username is at most 32 characters",
                     HandleProblem::BadCharacter => {
-                        "a username uses lower-case letters, digits, hyphens and underscores"
+                        "a username uses lower-case letters, numbers and one underscore"
                     }
                     HandleProblem::BadStart => {
-                        "a username starts with a lower-case letter or a digit"
+                        "a username starts with a lower-case letter or a number"
+                    }
+                    HandleProblem::UnderscoreAtEnd => {
+                        "a username cannot end with an underscore"
+                    }
+                    HandleProblem::TooManyUnderscores => {
+                        "a username can use one underscore"
                     }
                 },
             ));
@@ -691,10 +708,14 @@ mod tests {
     #[test]
     fn f04_handles_follow_the_column_rule() {
         assert!(check_handle("moon").is_ok());
-        assert!(check_handle("a-b_c9").is_ok());
+        assert!(check_handle("a_b9").is_ok());
         assert_eq!(check_handle("ab"), Err(HandleProblem::TooShort));
         assert_eq!(check_handle(&"a".repeat(33)), Err(HandleProblem::TooLong));
-        assert_eq!(check_handle("-moon"), Err(HandleProblem::BadStart));
+        assert_eq!(check_handle("moon-"), Err(HandleProblem::BadCharacter));
+        assert_eq!(check_handle("a-b_c9"), Err(HandleProblem::BadCharacter));
+        assert_eq!(check_handle("_moon"), Err(HandleProblem::BadStart));
+        assert_eq!(check_handle("moon_"), Err(HandleProblem::UnderscoreAtEnd));
+        assert_eq!(check_handle("m__n"), Err(HandleProblem::TooManyUnderscores));
         assert_eq!(check_handle("moon boy"), Err(HandleProblem::BadCharacter));
         assert_eq!(check_handle("Moon"), Err(HandleProblem::BadStart));
     }

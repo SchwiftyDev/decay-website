@@ -2242,7 +2242,7 @@ pub fn security_page(
 /// The account's own facts. Rendered inside the settings page's Account tab; the facts are rows, not a page.
 fn account_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
     html! {
-        dl class="game-facts" {
+        dl class="game-facts settings-facts" {
             @if let Some(handle) = &view.handle {
                 div class="game-fact" {
                     dt { (i18n.t(locale, "settings.handle")) }
@@ -2275,7 +2275,7 @@ fn storage_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
     );
     html! {
         @if view.storage.is_some() {
-            dl class="game-facts" {
+            dl class="game-facts settings-facts" {
                 div class="game-fact" {
                     dt { (i18n.t(locale, "settings.storage_bytes")) }
                     dd { (used) }
@@ -2305,13 +2305,23 @@ pub fn settings_page(
     assets: &AssetUrls,
     view: &SettingsView,
 ) -> Markup {
+    let initial = view
+        .handle
+        .as_deref()
+        .and_then(|handle| handle.chars().next())
+        .map(|first| first.to_ascii_uppercase().to_string());
+    let signed_in = view.handle.as_deref().map(|handle| {
+        i18n.format(locale, "settings.signed_in_as", &[("handle", handle)])
+    });
     let content = html! {
-        header class="page-head" {
+        header class="page-head settings-head" {
             div { h1 class="page-title" { (i18n.t(locale, "settings.heading")) } }
         }
+        p class="lede settings-lede" { (i18n.t(locale, "settings.lede")) }
         fieldset class="settings-switch" {
             legend class="settings-legend" { (i18n.t(locale, "settings.sections")) }
             nav class="settings-nav" aria-label=(i18n.t(locale, "settings.sections")) {
+                p class="settings-nav__label" { (i18n.t(locale, "settings.sections")) }
                 label class="settings-option" {
                     input class="settings-radio" type="radio" name="settings-section" id="settings-account" checked="";
                     span { (i18n.t(locale, "settings.account")) }
@@ -2336,6 +2346,19 @@ pub fn settings_page(
             div class="settings-panels" {
                 section class="settings-section" id="settings-panel-account" {
                     h2 { (i18n.t(locale, "settings.account")) }
+                    @if let Some(handle) = &view.handle {
+                        div class="settings-identity" {
+                            span class="settings-identity__avatar" aria-hidden="true" {
+                                (initial.as_deref().unwrap_or("?"))
+                            }
+                            div class="settings-identity__copy" {
+                                span class="settings-identity__label" {
+                                    (signed_in.as_deref().unwrap_or_default())
+                                }
+                                b { "@" (handle) }
+                            }
+                        }
+                    }
                     (account_section(locale, i18n, view))
                 }
                 section class="settings-section" id="settings-panel-security" {
@@ -2390,7 +2413,7 @@ pub fn settings_page(
                 section class="settings-section" id="settings-panel-danger" {
                     h2 { (i18n.t(locale, "settings.danger")) }
                     p { (i18n.t(locale, "settings.danger_hint")) }
-                    p { a class="button" href="/settings/delete" { (i18n.t(locale, "settings.delete_link")) } }
+                    p { a class="button button--danger" href="/settings/delete" { (i18n.t(locale, "settings.delete_link")) } }
                 }
             }
         }
@@ -2804,8 +2827,12 @@ pub struct WelcomePage<'a> {
     pub handle: &'a str,
     /// What the person has typed so far.
     pub display_name: &'a str,
-    /// `YYYY-MM-DD`, or empty on a first visit.
-    pub date_of_birth: &'a str,
+    /// The typed month, 1-12.
+    pub birth_month: &'a str,
+    /// The typed day of the month.
+    pub birth_day: &'a str,
+    /// The typed four-digit year.
+    pub birth_year: &'a str,
     /// A sentence for the card: which field to change.
     pub message: Option<&'a str>,
     /// The `name` of the input the message is about, so only that field is marked wrong.
@@ -2890,17 +2917,51 @@ pub fn welcome_page(
                 }
             }
             div class=(dob_class) {
-                label class="field__label" for="welcome-dob" { (i18n.t(locale, "welcome.dob")) }
+                label class="field__label" id="welcome-dob-label" { (i18n.t(locale, "welcome.dob")) }
                 div class="field__control" {
-                    input
-                        class="textfield textfield--date"
-                        id="welcome-dob"
-                        name="date_of_birth"
-                        type="date"
-                        value=(parts.date_of_birth)
-                        autocomplete="bday"
-                        min="1900-01-01"
-                        required="";
+                    div class="datefield" role="group" aria-labelledby="welcome-dob-label" {
+                        input
+                            class="datefield__part"
+                            id="welcome-dob-month"
+                            name="birth_month"
+                            type="text"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            maxlength="2"
+                            value=(parts.birth_month)
+                            placeholder="MM"
+                            aria-label=(i18n.t(locale, "welcome.dob_month"))
+                            autocomplete="bday-month"
+                            required="";
+                        span class="datefield__sep" aria-hidden="true" { "/" }
+                        input
+                            class="datefield__part"
+                            id="welcome-dob-day"
+                            name="birth_day"
+                            type="text"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            maxlength="2"
+                            value=(parts.birth_day)
+                            placeholder="DD"
+                            aria-label=(i18n.t(locale, "welcome.dob_day"))
+                            autocomplete="bday-day"
+                            required="";
+                        span class="datefield__sep" aria-hidden="true" { "/" }
+                        input
+                            class="datefield__part datefield__part--year"
+                            id="welcome-dob-year"
+                            name="birth_year"
+                            type="text"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            maxlength="4"
+                            value=(parts.birth_year)
+                            placeholder="YYYY"
+                            aria-label=(i18n.t(locale, "welcome.dob_year"))
+                            autocomplete="bday-year"
+                            required="";
+                    }
                 }
                 div class="field__meta" {
                     span class="field__msg" { (i18n.t(locale, "welcome.dob_help")) }
@@ -3659,8 +3720,8 @@ mod tests {
         assert!(page.contains("No editors are signed in."));
         assert!(page.contains("Storage is not recorded on this host."));
         assert!(
-            page.contains("You sign in with Discord"),
-            "a Discord-only account is told why there is no password form"
+            page.contains("This account signs in through a connected provider"),
+            "an account without a password is told why there is no password form"
         );
         assert!(
             !page.contains("href=\"/settings/security\""),
