@@ -19,6 +19,18 @@ pub fn not_found_response(
     headers: &HeaderMap,
     current_path: Option<&str>,
 ) -> Response {
+    // `/v1` is the editor's API: a machine client gets JSON, never a page of HTML it cannot parse.
+    if current_path.is_some_and(|path| path == "/v1" || path.starts_with("/v1/")) {
+        let body = "{\"error\":\"not_found\",\"message\":\"This resource does not exist.\"}";
+        let mut response = (StatusCode::NOT_FOUND, body).into_response();
+        let response_headers = response.headers_mut();
+        response_headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return response;
+    }
     let locale = state.i18n.negotiate(
         headers
             .get(header::ACCEPT_LANGUAGE)

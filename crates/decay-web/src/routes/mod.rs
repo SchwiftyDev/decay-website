@@ -119,13 +119,15 @@ pub fn router(state: AppState) -> Router {
 /// from [`PublicSurface`].
 fn account_routes(router: Router<AppState>) -> Router<AppState> {
     router
+        // Discord is the only way in, so these pages answer GET only: a posted handle and password is
+        // refused with 405 instead of reaching the retired password flow.
         .route(
             PublicSurface::Signup.path(),
-            get(accounts::signup_page_endpoint).post(accounts::signup_endpoint),
+            get(accounts::signup_page_endpoint),
         )
         .route(
             PublicSurface::Login.path(),
-            get(accounts::login_page_endpoint).post(accounts::signin_endpoint),
+            get(accounts::login_page_endpoint),
         )
         .route(PublicSurface::Play.path(), post(play::play_endpoint))
         .route(

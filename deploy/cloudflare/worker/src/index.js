@@ -40,11 +40,13 @@ async function digestOf(bytes) {
 }
 
 // D4 binds the signature to the body as well as the path: a captured header cannot carry different bytes.
-async function bodyDigest(request) {
+// The body is buffered rather than streamed, because a Request built from another Request is what threw on
+// every POST here (Cloudflare error 1101), and the origin caps bodies at a megabyte anyway.
+async function readBody(request) {
   if (request.method === "GET" || request.method === "HEAD") {
-    return digestOf(new Uint8Array(0));
+    return new Uint8Array(0);
   }
-  return digestOf(new Uint8Array(await request.clone().arrayBuffer()));
+  return new Uint8Array(await request.arrayBuffer());
 }
 
 // The secret travels base64url, the same way the origin stores it. Signing the encoded text instead of the
@@ -132,21 +134,22 @@ export function createRouter(options) {
         return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
       }
       const target = new URL(path + url.search, origin);
-      const forwarded = new Request(target, request);
+      const body = await readBody(request);
+      const headers = new Headers(request.headers);
       if (originSecret) {
         const timestamp = Math.floor(now() / 1000);
-        forwarded.headers.set(TIMESTAMP_HEADER, String(timestamp));
-        forwarded.headers.set(
+        headers.set(TIMESTAMP_HEADER, String(timestamp));
+        headers.set(
           SIGNATURE_HEADER,
-          await signature(
-            originSecret,
-            request.method,
-            path,
-            await bodyDigest(request),
-            timestamp,
-          ),
+          await signature(originSecret, request.method, path, await digestOf(body), timestamp),
         );
       }
+      const forwarded = new Request(target, {
+        method: request.method,
+        headers,
+        body: body.byteLength ? body : null,
+        redirect: "manual",
+      });
       return fetchOrigin(forwarded);
     }
 
