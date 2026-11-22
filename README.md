@@ -78,7 +78,7 @@ with Postgres; it is not deployed by the Pages project. See `AGENTS.md` and
 - `static/` - CSS, fonts, and other public assets
 - `spec/` - requirements, budgets, and design constraints
 
-Site work follows `Decay Website Directives for a Perfect Website.md`.
+Site work follows [docs/website-directives.md](docs/website-directives.md) and the constraints in `spec/`.
 
 ## Knowledge base
 
