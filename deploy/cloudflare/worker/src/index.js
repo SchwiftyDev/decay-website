@@ -15,7 +15,7 @@ const TIMESTAMP_HEADER = "x-decay-edge-ts";
 
 // Paths the origin answers itself. Kept in step with `http::edge::DYNAMIC_PREFIXES`; health probes are absent
 // on purpose, because the platform checks the origin directly (D4's exception).
-const DYNAMIC_PREFIXES = ["/login", "/signup", "/signout", "/v1/", "/admin/"];
+const DYNAMIC_PREFIXES = ["/login", "/signup", "/signout", "/auth/", "/v1/", "/admin/"];
 
 function isDynamic(path) {
   return DYNAMIC_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix));

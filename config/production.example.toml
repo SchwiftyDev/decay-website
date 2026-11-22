@@ -52,3 +52,10 @@ kill_switches = []
 # The same table the deploy guard validates (D44). The origin refuses to start
 # when a line is missing or a tier does not ascend.
 cloudflare_toml = "spec/cloudflare.toml"
+
+# Google sign-in (D51). Uncomment and fill in to offer the button; absent means the origin answers /auth/google/start
+# with "not configured" and only the password form is offered. The redirect URI must match the OAuth client exactly.
+# [auth.google]
+# client_id = "000000000000-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com"
+# client_secret = ""
+# redirect_uri = "https://d8.ie/auth/google/callback"
