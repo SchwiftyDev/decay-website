@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::error::AppError;
+use crate::http::ApiJson;
 use crate::ids::ExperienceId;
 use crate::play::{self, Consume, LaunchCode, Origin};
 use crate::routes::device::current_session;
@@ -71,7 +72,7 @@ pub struct RefusalBody {
 pub async fn play_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(body): Json<PlayRequest>,
+    ApiJson(body): ApiJson<PlayRequest>,
 ) -> Response {
     let Some((_token, session)) = current_session(&state, &headers).await else {
         return no_store(StatusCode::UNAUTHORIZED.into_response());
@@ -110,7 +111,7 @@ pub async fn play_endpoint(
 /// Redeem one launch code with a launcher's device chain.
 pub async fn exchange_endpoint(
     State(state): State<AppState>,
-    Json(body): Json<ExchangeRequest>,
+    ApiJson(body): ApiJson<ExchangeRequest>,
 ) -> Response {
     let Ok(code) = LaunchCode::parse(body.code.trim()) else {
         return AppError::BadRequest.into_response();

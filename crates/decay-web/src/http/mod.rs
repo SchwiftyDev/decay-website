@@ -6,6 +6,7 @@
 //!
 //! @requirements F-03, F-05, F-16, F-17, F-24
 
+pub mod api_json;
 pub mod client_ip;
 pub mod csrf;
 pub mod edge;
@@ -30,6 +31,7 @@ use crate::app::AppState;
 use crate::error::AppError;
 use crate::http::rate_limit::RequestClass;
 
+pub use api_json::ApiJson;
 pub use client_ip::{ClientIp, client_ip};
 pub use csrf::require as require_csrf;
 pub use health::{Readiness, live, ready};

@@ -21,6 +21,7 @@ use crate::auth::Approval;
 use crate::auth::device::{DeviceCode, DeviceRequest, Poll, UserCode};
 use crate::auth::session::{AuthLevel, Session, SessionToken, token_from_cookie_header};
 use crate::error::AppError;
+use crate::http::ApiJson;
 use crate::i18n::Locale;
 use crate::templates::{DevicePage, DeviceView, device_page};
 
@@ -97,7 +98,7 @@ pub struct ApprovalForm {
 /// Start a device authorization.
 pub async fn start_endpoint(
     State(state): State<AppState>,
-    Json(body): Json<StartRequest>,
+    ApiJson(body): ApiJson<StartRequest>,
 ) -> Response {
     let Ok(request) = DeviceRequest::parse(&body.name, &body.platform) else {
         return AppError::BadRequest.into_response();
@@ -124,7 +125,7 @@ pub async fn start_endpoint(
 /// Collect an authorized device code. Approved exactly once; pending is 202; a too-early poll is 429 with a retry hint.
 pub async fn token_endpoint(
     State(state): State<AppState>,
-    Json(body): Json<TokenRequest>,
+    ApiJson(body): ApiJson<TokenRequest>,
 ) -> Response {
     let Ok(code) = DeviceCode::parse(body.device_code.trim()) else {
         return AppError::BadRequest.into_response();
