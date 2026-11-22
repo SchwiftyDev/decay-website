@@ -186,12 +186,87 @@ pub struct AccountRow {
     pub id: Uuid,
     /// The value a session row is bound to.
     pub pseudonym: String,
-    /// The creator-visible name.
+    /// The creator-visible name, and the one unique public handle.
     pub handle: Option<String>,
+    /// The name shown on the profile, chosen by the person. May differ from the handle.
+    pub display_name: Option<String>,
+    /// `YYYY-MM-DD`. Never shown on a profile; it exists to answer an age question.
+    pub date_of_birth: Option<String>,
     /// Role.
     pub role: AccountRole,
     /// Live, suspended or deleted.
     pub state: String,
+}
+
+impl AccountRow {
+    /// Whether the person has finished the step Discord cannot do for them. A session can exist without this being
+    /// true, and the site sends such a session back to `/welcome` rather than letting it browse.
+    #[must_use]
+    pub fn profile_complete(&self) -> bool {
+        self.handle.is_some() && self.display_name.is_some() && self.date_of_birth.is_some()
+    }
+
+    /// The name to put in the chrome: the display name when chosen, otherwise the handle.
+    #[must_use]
+    pub fn preferred_name(&self) -> Option<&str> {
+        self.display_name.as_deref().or(self.handle.as_deref())
+    }
+}
+
+/// The answer a profile completion gives.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProfileOutcome {
+    /// The account now has a handle, a display name and a date of birth.
+    Completed,
+    /// Another live account holds that handle.
+    HandleTaken,
+    /// The value was refused before the database saw it, with a sentence for the form.
+    Refused(&'static str),
+}
+
+/// Whether `text` is a real calendar date written `YYYY-MM-DD`. The column checks the shape; this checks that the
+/// day exists, so 2026-02-30 is refused here rather than becoming a stored impossibility.
+#[must_use]
+pub fn check_date_of_birth(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let (Ok(year), Ok(month), Ok(day)) = (
+        text[0..4].parse::<u32>(),
+        text[5..7].parse::<u32>(),
+        text[8..10].parse::<u32>(),
+    ) else {
+        return false;
+    };
+    if !(1900..=2100).contains(&year) || !(1..=12).contains(&month) {
+        return false;
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let last = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=last).contains(&day)
+}
+
+/// Check a display name against the rule the column enforces, with a sentence for the form.
+pub fn check_display_name(text: &str) -> std::result::Result<(), &'static str> {
+    let trimmed = text.trim();
+    let length = trimmed.chars().count();
+    if length == 0 {
+        return Err("a display name needs at least one character");
+    }
+    if length > 32 {
+        return Err("a display name is at most 32 characters");
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("a display name cannot contain control characters");
+    }
+    Ok(())
 }
 
 /// What a create needs.
@@ -305,7 +380,7 @@ impl Accounts {
         subject: &str,
     ) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT a.id, a.pseudonym, a.handle, a.role, a.state \
+            "SELECT a.id, a.pseudonym, a.handle, a.display_name, a.date_of_birth, a.role, a.state \
              FROM account a JOIN account_identity i ON i.account_id = a.id \
              WHERE i.provider = $1 AND i.subject = $2 AND a.state <> 'deleted'",
         )
@@ -352,7 +427,7 @@ impl Accounts {
     /// Find a live account by handle. A deleted account's handle is released.
     pub async fn find_by_handle(&self, handle: &str) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT id, pseudonym, handle, role, state \
+            "SELECT id, pseudonym, handle, display_name, date_of_birth, role, state \
              FROM account WHERE handle = $1 AND state <> 'deleted'",
         )
         .bind(handle)
@@ -364,7 +439,7 @@ impl Accounts {
     /// Find a live account by its public pseudonym, which a session carries.
     pub async fn find_by_pseudonym(&self, pseudonym: &str) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT id, pseudonym, handle, role, state \
+            "SELECT id, pseudonym, handle, display_name, date_of_birth, role, state \
              FROM account WHERE pseudonym = $1 AND state <> 'deleted'",
         )
         .bind(pseudonym)
@@ -376,7 +451,7 @@ impl Accounts {
     /// Find any account by id.
     pub async fn find_by_id(&self, id: Uuid) -> Result<Option<AccountRow>> {
         let row = sqlx::query(
-            "SELECT id, pseudonym, handle, role, state \
+            "SELECT id, pseudonym, handle, display_name, date_of_birth, role, state \
              FROM account WHERE id = $1",
         )
         .bind(id)
@@ -438,6 +513,50 @@ impl Accounts {
         Ok(result.rows_affected() == 1)
     }
 
+    /// Finish a Discord-created account: its handle, the name people see, and the date it was born.
+    ///
+    /// The update is one statement, so an account cannot end up with a handle and no display name. A handle another
+    /// live account holds is reported as [`ProfileOutcome::HandleTaken`] rather than as a database error, because it
+    /// is an answer the form has to show.
+    pub async fn set_profile(
+        &self,
+        pseudonym: &str,
+        handle: &str,
+        display_name: &str,
+        date_of_birth: &str,
+    ) -> Result<ProfileOutcome> {
+        if let Err(problem) = check_handle(handle) {
+            return Ok(ProfileOutcome::Refused(match problem {
+                HandleProblem::TooShort => "a username needs at least 3 characters",
+                HandleProblem::TooLong => "a username is at most 32 characters",
+                HandleProblem::BadCharacter => "a username uses lower-case letters, digits, - and _",
+                HandleProblem::BadStart => "a username starts with a letter or a digit",
+            }));
+        }
+        if let Err(problem) = check_display_name(display_name) {
+            return Ok(ProfileOutcome::Refused(problem));
+        }
+        if !check_date_of_birth(date_of_birth) {
+            return Ok(ProfileOutcome::Refused("enter a real date of birth"));
+        }
+        let result = sqlx::query(
+            "UPDATE account SET handle = $2, display_name = $3, date_of_birth = $4 \
+             WHERE pseudonym = $1 AND state = 'active'",
+        )
+        .bind(pseudonym)
+        .bind(handle)
+        .bind(display_name.trim())
+        .bind(date_of_birth)
+        .execute(&self.pool)
+        .await;
+        match result {
+            Ok(done) if done.rows_affected() == 1 => Ok(ProfileOutcome::Completed),
+            Ok(_) => Ok(ProfileOutcome::Refused("that account is not active")),
+            Err(error) if is_unique_violation(&error) => Ok(ProfileOutcome::HandleTaken),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// Mark an account deleted and release its handle, keeping the id.
     pub async fn delete(&self, id: Uuid, now_unix: i64) -> Result<bool> {
         let result = sqlx::query(
@@ -460,6 +579,8 @@ fn row_to_account(row: &sqlx::postgres::PgRow) -> Result<AccountRow> {
         id: row.try_get("id")?,
         pseudonym: row.try_get("pseudonym")?,
         handle: row.try_get("handle")?,
+        display_name: row.try_get("display_name")?,
+        date_of_birth: row.try_get("date_of_birth")?,
         role,
         state: row.try_get("state")?,
     })

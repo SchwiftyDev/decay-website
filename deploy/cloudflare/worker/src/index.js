@@ -19,6 +19,9 @@ const DYNAMIC_PREFIXES = [
   "/login",
   "/signup",
   "/signout",
+  // The profile step a Discord sign-in lands on. It is dynamic for the same reason the sign-in page is: it reads a
+  // session and answers with the account's own half-typed form.
+  "/welcome",
   // Settings read and write account state, so the signed-in origin owns them, not a static shell.
   "/settings",
   "/auth/",

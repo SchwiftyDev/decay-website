@@ -78,6 +78,8 @@ pub enum PublicSurface {
     DiscordCallback,
     /// Sign this browser out (A3).
     Signout,
+    /// The one page a Discord-created account sees before it is finished.
+    Welcome,
     /// Sign out every browser session and editor (A3).
     SettingsSignoutAll,
     /// Revoke one signed-in editor (A3).
@@ -98,7 +100,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -133,6 +135,7 @@ impl PublicSurface {
         Self::DiscordStart,
         Self::DiscordCallback,
         Self::Signout,
+        Self::Welcome,
         Self::SettingsSignoutAll,
         Self::SettingsDeviceRevoke,
         Self::SettingsSecurity,
@@ -181,6 +184,7 @@ impl PublicSurface {
             Self::DiscordStart => "/auth/discord/start",
             Self::DiscordCallback => "/auth/discord/callback",
             Self::Signout => "/signout",
+            Self::Welcome => "/welcome",
             Self::SettingsSignoutAll => "/settings/signout-all",
             Self::SettingsDeviceRevoke => "/settings/devices/revoke",
             Self::SettingsSecurity => "/settings/security",
@@ -228,7 +232,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 42);
+        assert_eq!(PublicSurface::ALL.len(), 43);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

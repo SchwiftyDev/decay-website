@@ -11,7 +11,7 @@
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, header};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 
 use crate::app::AppState;
 use crate::auth::session::{has_viewer_hint, token_from_cookie_header};
@@ -25,8 +25,11 @@ pub enum Viewer {
     SignedOut,
     /// A live session: the shell offers the account and sign out.
     SignedIn {
-        /// The handle when the account has one, otherwise nothing. Never the pseudonym: it is not a display name.
+        /// The display name when chosen, otherwise the handle. Never the pseudonym: it is not a display name.
         label: Option<String>,
+        /// Whether the account has finished the profile step. False means the site will only serve `/welcome`, the
+        /// sign-out page and the assets needed to draw them.
+        complete: bool,
     },
 }
 
@@ -41,9 +44,15 @@ impl Viewer {
     #[must_use]
     pub fn label(&self) -> Option<&str> {
         match self {
-            Self::SignedIn { label } => label.as_deref(),
+            Self::SignedIn { label, .. } => label.as_deref(),
             Self::SignedOut => None,
         }
+    }
+
+    /// Whether this is a signed-in account that still has to answer the profile step.
+    #[must_use]
+    pub const fn needs_profile(&self) -> bool {
+        matches!(self, Self::SignedIn { complete: false, .. })
     }
 }
 
@@ -58,9 +67,43 @@ pub fn current() -> Viewer {
 }
 
 /// Resolve the viewer once per request and make it visible to the templates.
+///
+/// This is also where an unfinished account is stopped. A Discord sign-in creates an account before the person has
+/// chosen a name or a birthday, and until they have, there is nothing to show them: every page is replaced by
+/// `/welcome`, apart from the sign-out page and the assets and provider routes needed to reach it. The rule lives
+/// here rather than in thirty handlers because it is one question - has this session finished its account? - and one
+/// answer, applied once.
 pub async fn attach(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let viewer = resolve(&state, request.headers()).await;
+    if viewer.needs_profile() && !profile_path(request.uri().path()) {
+        let mut response = axum::response::Redirect::to("/welcome").into_response();
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
+        return response;
+    }
     VIEWER.scope(viewer, next.run(request)).await
+}
+
+/// Paths an unfinished account may still reach: the profile step itself, the way out, and the plumbing that draws
+/// them. Everything else - the rail, the store, settings, the device approval - waits until the account exists.
+fn profile_path(path: &str) -> bool {
+    const EXACT: [&str; 7] = [
+        "/welcome",
+        "/signout",
+        "/robots.txt",
+        "/focused.css",
+        "/product-theme.css",
+        "/healthz",
+        "/readyz",
+    ];
+    if EXACT.contains(&path) {
+        return true;
+    }
+    // The provider round trip only. `/auth/device` is deliberately absent: approving an editor is something an
+    // account does, and a half-made account has not finished being one yet.
+    const PREFIX: [&str; 5] = ["/auth/discord/", "/assets/", "/static/", "/favicon", "/.well-known/"];
+    PREFIX.iter().any(|prefix| path.starts_with(prefix))
 }
 
 async fn resolve(state: &AppState, headers: &HeaderMap) -> Viewer {
@@ -82,16 +125,26 @@ async fn resolve(state: &AppState, headers: &HeaderMap) -> Viewer {
     if !session.is_valid_at(state.now()) {
         return Viewer::SignedOut;
     }
-    let label = match state.db.as_ref() {
-        Some(db) => Accounts::new(db.pool().clone())
+    match state.db.as_ref() {
+        Some(db) => match Accounts::new(db.pool().clone())
             .find_by_pseudonym(session.subject.as_str())
             .await
             .ok()
             .flatten()
-            .and_then(|account| account.handle),
-        None => None,
-    };
-    Viewer::SignedIn { label }
+        {
+            Some(account) => Viewer::SignedIn {
+                label: account.preferred_name().map(str::to_owned),
+                complete: account.profile_complete(),
+            },
+            // A session whose account row is gone is not a session any more. Treating it as signed out is what stops
+            // a deleted account from holding a live-looking chrome.
+            None => Viewer::SignedOut,
+        },
+        None => Viewer::SignedIn {
+            label: None,
+            complete: false,
+        },
+    }
 }
 
 #[cfg(test)]
@@ -104,6 +157,28 @@ mod tests {
         assert!(!viewer.signed_in());
         assert!(current() == Viewer::SignedOut);
         assert!(viewer.label().is_none());
+        assert!(!viewer.needs_profile());
+    }
+
+    #[test]
+    fn f04_an_unfinished_account_reaches_only_the_profile_step() {
+        let unfinished = Viewer::SignedIn {
+            label: None,
+            complete: false,
+        };
+        assert!(unfinished.needs_profile());
+        for path in [
+            "/welcome",
+            "/signout",
+            "/auth/discord/callback",
+            "/assets/x/y.css",
+            "/robots.txt",
+        ] {
+            assert!(profile_path(path), "{path} must stay reachable");
+        }
+        for path in ["/home", "/settings", "/store", "/signup", "/auth/device"] {
+            assert!(!profile_path(path), "{path} must wait for a finished account");
+        }
     }
 
     #[tokio::test]
@@ -112,6 +187,7 @@ mod tests {
             .scope(
                 Viewer::SignedIn {
                     label: Some("moon".to_owned()),
+                    complete: true,
                 },
                 async {
                     assert!(current().signed_in());

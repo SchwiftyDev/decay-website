@@ -181,9 +181,15 @@ pub async fn callback_endpoint(
         }
     };
 
-    // Landing back on the page that asked, when it asked for one. A device approval keeps its code this way; a plain
-    // sign-in still ends on the home page.
-    let target = pending.next.as_deref().unwrap_or("/home");
+    // **A first sign-in lands on the profile step, not on the page that asked.** An account created here has no name
+    // and no date of birth yet, and every other page is gated behind them; honouring `next` would bounce the browser
+    // off /welcome and back again. A finished account keeps its return path, which is how an editor's approval keeps
+    // its code.
+    let target = if account.profile_complete() {
+        pending.next.as_deref().unwrap_or("/home")
+    } else {
+        "/welcome"
+    };
     let mut response = Redirect::to(target).into_response();
     if let Ok(cookie) = session_cookie(&issued.token, ttl) {
         response.headers_mut().insert(header::SET_COOKIE, cookie);

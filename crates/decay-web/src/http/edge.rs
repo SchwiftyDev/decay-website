@@ -43,6 +43,8 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
     "/login",
     "/signup",
     "/signout",
+    // The profile step a Discord sign-in lands on: it reads a session and answers with that account's own form.
+    "/welcome",
     // Settings are session-scoped account state; the static site has no copy of them.
     "/settings",
     "/auth/",

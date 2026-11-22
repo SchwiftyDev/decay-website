@@ -2397,6 +2397,7 @@ pub fn device_page(
                     (csrf_field(token))
                     label for="device-code" { (i18n.t(locale, "device.code_label")) }
                     input
+                        class="textfield"
                         id="device-code"
                         name="user_code"
                         type="text"
@@ -2486,6 +2487,84 @@ fn discord_start_href(next: Option<&str>) -> String {
     }
 }
 
+/// The Discord mark, from the provider's own artwork. One path, drawn at whatever size the caller asks for, so the
+/// button and the connected chip cannot drift into two different logos.
+const DISCORD_MARK: &str = "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z";
+
+/// The shell the three account pages share: the top bar, one centred card, and no rail.
+///
+/// Signing in is not a place to browse from, and every link in the rail would be a way past an account that has not
+/// been finished. The card is centred rather than stacked under a page head for the same reason a door is one door:
+/// there is exactly one thing to do on this page.
+#[must_use]
+pub fn auth_layout(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    title_key: &str,
+    content: Markup,
+) -> Markup {
+    let site_name = i18n.t(locale, "site.name");
+    let page_title = i18n.t(locale, title_key);
+    let skip_label = i18n.t(locale, "skip.link");
+    let direction = locale.direction();
+    html! {
+        (DOCTYPE)
+        html lang=(locale.tag()) dir=(direction.as_str()) {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                meta name="color-scheme" content="dark";
+                meta name="referrer" content="no-referrer";
+                meta name="robots" content="noindex, nofollow";
+                title { (page_title) " \u{00b7} " (site_name) }
+                link rel="icon" href=(assets.favicon) type="image/svg+xml";
+                link rel="stylesheet" href=(assets.roboto_css);
+                link rel="stylesheet" href=(assets.builder_sans_css);
+                link rel="stylesheet" href=(assets.bio_fonts_css);
+                link rel="stylesheet" href=(assets.tokens_css);
+                link rel="stylesheet" href=(assets.site_css);
+                // Served by the static site at stable paths; the origin's asset hashes are not the site's.
+                link rel="stylesheet" href="/focused.css";
+                link rel="stylesheet" href="/product-theme.css";
+            }
+            body class="auth-body" {
+                a class="skip-link" href="#main" { (skip_label) }
+                (topbar(locale, i18n))
+                main id="main" class="auth-stage" tabindex="-1" {
+                    div class="auth-wrap" {
+                        div class="auth-brand" aria-hidden="true" {
+                            svg class="auth-brand__mark" viewBox="0 0 439 125" focusable="false" {
+                                (PreEscaped(brand::WORDMARK))
+                            }
+                        }
+                        section class="auth-card" {
+                            (content)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The provider button. Its look is the reference's: the mark on the provider's own gradient, with a ghost of the mark
+/// bleeding off the top-right. The drawing lives in CSS so the mark and the colour have one definition.
+fn discord_button(locale: Locale, i18n: &I18n, label_key: &str, href: &str) -> Markup {
+    let label = i18n.t(locale, label_key);
+    html! {
+        a class="dc-btn" href=(href) {
+            svg class="dc-btn__ghost" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
+            }
+            svg class="dc-btn__logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
+            }
+            span class="dc-btn__label" { (label) }
+        }
+    }
+}
+
 /// The sign-in page: Discord when it is configured, and nothing to type.
 #[must_use]
 pub fn signin_page(
@@ -2497,44 +2576,22 @@ pub fn signin_page(
     discord: bool,
 ) -> Markup {
     let content = html! {
-        div class="subpage" {
-            header class="page-head" {
-                div { h1 class="page-title" { (i18n.t(locale, "auth.signin.heading")) } }
-            }
-            p class="lede" { (i18n.t(locale, "auth.signin.lede")) }
-            @if let Some(text) = message {
-                p class="settings-message" role="alert" { (text) }
-            }
-            // The same hairline section and pill the settings pages use, so signing in looks like the product.
-            section class="settings-section" {
-                h2 { (i18n.t(locale, "auth.discord.heading")) }
-                div class="field-row" {
-                    div {
-                        span class="field-label" { (i18n.t(locale, "auth.discord")) }
-                        span class="field-value" {
-                            @if discord { (i18n.t(locale, "auth.discord.row")) }
-                            @else { (i18n.t(locale, "auth.discord.unavailable")) }
-                        }
-                    }
-                    @if discord {
-                        a class="button" href=(discord_start_href(next)) { (i18n.t(locale, "auth.discord")) }
-                    }
-                }
-            }
-            p class="auth-foot" { a href="/signup" { (i18n.t(locale, "auth.to_signup")) } }
+        h1 class="auth-title" { (i18n.t(locale, "auth.signin.heading")) }
+        p class="auth-sub" { (i18n.t(locale, "auth.signin.lede")) }
+        @if let Some(text) = message {
+            p class="auth-alert" role="alert" { (text) }
         }
+        @if discord {
+            (discord_button(locale, i18n, "auth.discord", &discord_start_href(next)))
+        } @else {
+            p class="auth-alert" { (i18n.t(locale, "auth.discord.unavailable")) }
+        }
+        p class="auth-foot" { a href="/signup" { (i18n.t(locale, "auth.to_signup")) } }
     };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "auth.signin.title",
-        Some("/login"),
-        content,
-    )
+    auth_layout(locale, i18n, assets, "auth.signin.title", content)
 }
 
-/// The sign-up page. One provider, so there is nothing to choose.
+/// The sign-up page. One provider, so there is nothing to choose, and the details come after the provider has answered.
 #[must_use]
 pub fn signup_page(
     locale: Locale,
@@ -2544,40 +2601,132 @@ pub fn signup_page(
     discord: bool,
 ) -> Markup {
     let content = html! {
-        div class="subpage" {
-            header class="page-head" {
-                div { h1 class="page-title" { (i18n.t(locale, "auth.signup.heading")) } }
-            }
-            p class="lede" { (i18n.t(locale, "auth.signup.lede")) }
-            @if let Some(text) = message {
-                p class="settings-message" role="alert" { (text) }
-            }
-            section class="settings-section" {
-                h2 { (i18n.t(locale, "auth.discord.heading")) }
-                div class="field-row" {
-                    div {
-                        span class="field-label" { (i18n.t(locale, "auth.discord")) }
-                        span class="field-value" {
-                            @if discord { (i18n.t(locale, "auth.discord.row")) }
-                            @else { (i18n.t(locale, "auth.discord.unavailable")) }
-                        }
-                    }
-                    @if discord {
-                        a class="button" href="/auth/discord/start" { (i18n.t(locale, "auth.discord")) }
-                    }
+        h1 class="auth-title" { (i18n.t(locale, "auth.signup.heading")) }
+        p class="auth-sub" { (i18n.t(locale, "auth.signup.lede")) }
+        @if let Some(text) = message {
+            p class="auth-alert" role="alert" { (text) }
+        }
+        @if discord {
+            (discord_button(locale, i18n, "auth.discord.connect", "/auth/discord/start"))
+            p class="auth-note" { (i18n.t(locale, "auth.signup.note")) }
+        } @else {
+            p class="auth-alert" { (i18n.t(locale, "auth.discord.unavailable")) }
+        }
+        p class="auth-foot" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
+    };
+    auth_layout(locale, i18n, assets, "auth.signup.title", content)
+}
+
+/// What the profile step needs to render. A struct, so the page keeps one shape as it gains fields.
+#[derive(Clone, Copy, Debug)]
+pub struct WelcomePage<'a> {
+    /// Session-bound CSRF token.
+    pub csrf: &'a str,
+    /// What the person has typed so far, so a refusal does not lose it.
+    pub handle: &'a str,
+    /// What the person has typed so far.
+    pub display_name: &'a str,
+    /// `YYYY-MM-DD`, or empty on a first visit.
+    pub date_of_birth: &'a str,
+    /// A sentence for the card: which field to change.
+    pub message: Option<&'a str>,
+}
+
+/// The profile step (`/welcome`): the second half of signing up, and the only page a half-made account can reach.
+#[must_use]
+pub fn welcome_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    parts: WelcomePage<'_>,
+) -> Markup {
+    let invalid = if parts.message.is_some() {
+        "field field--invalid"
+    } else {
+        "field"
+    };
+    let content = html! {
+        p class="auth-step" { (i18n.t(locale, "welcome.step")) }
+        h1 class="auth-title" { (i18n.t(locale, "welcome.heading")) }
+        p class="auth-sub" { (i18n.t(locale, "welcome.lede")) }
+        div class="auth-connected" {
+            span class="auth-connected__avatar" aria-hidden="true" {
+                svg viewBox="0 0 24 24" focusable="false" {
+                    path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
                 }
             }
-            p class="auth-foot" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
+            span class="auth-connected__who" {
+                small { (i18n.t(locale, "welcome.connected")) }
+                b { (i18n.t(locale, "welcome.connected_detail")) }
+            }
+        }
+        @if let Some(text) = parts.message {
+            p class="auth-alert" role="alert" { (text) }
+        }
+        form method="post" action="/welcome" class="auth-form" novalidate="" {
+            (csrf_field(parts.csrf))
+            div class="field" {
+                label class="field__label" for="welcome-handle" { (i18n.t(locale, "welcome.handle")) }
+                div class="field__control" {
+                    input
+                        class="textfield"
+                        id="welcome-handle"
+                        name="handle"
+                        type="text"
+                        value=(parts.handle)
+                        placeholder=(i18n.t(locale, "welcome.handle_placeholder"))
+                        autocomplete="username"
+                        spellcheck="false"
+                        maxlength="32"
+                        required="";
+                }
+                div class="field__meta" {
+                    span class="field__msg" { (i18n.t(locale, "welcome.handle_help")) }
+                }
+            }
+            div class=(invalid) {
+                label class="field__label" for="welcome-display" { (i18n.t(locale, "welcome.display")) }
+                div class="field__control" {
+                    input
+                        class="textfield"
+                        id="welcome-display"
+                        name="display_name"
+                        type="text"
+                        value=(parts.display_name)
+                        placeholder=(i18n.t(locale, "welcome.display_placeholder"))
+                        autocomplete="nickname"
+                        maxlength="32"
+                        required="";
+                }
+                div class="field__meta" {
+                    span class="field__msg" { (i18n.t(locale, "welcome.display_help")) }
+                }
+            }
+            div class=(invalid) {
+                label class="field__label" for="welcome-dob" { (i18n.t(locale, "welcome.dob")) }
+                div class="field__control" {
+                    input
+                        class="textfield textfield--date"
+                        id="welcome-dob"
+                        name="date_of_birth"
+                        type="date"
+                        value=(parts.date_of_birth)
+                        autocomplete="bday"
+                        min="1900-01-01"
+                        required="";
+                }
+                div class="field__meta" {
+                    span class="field__msg" { (i18n.t(locale, "welcome.dob_help")) }
+                }
+            }
+            button class="auth-submit" type="submit" { (i18n.t(locale, "welcome.submit")) }
+        }
+        p class="auth-foot" {
+            span { (i18n.t(locale, "welcome.not_you")) " " }
+            a href="/signout" { (i18n.t(locale, "welcome.signout")) }
         }
     };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "auth.signup.title",
-        Some("/signup"),
-        content,
-    )
+    auth_layout(locale, i18n, assets, "welcome.title", content)
 }
 
 /// The recovery codes, shown once, as a page rather than plain text.

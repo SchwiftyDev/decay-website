@@ -26,6 +26,7 @@ pub mod presence;
 pub mod publish;
 pub mod settings;
 pub mod surfaces;
+pub mod welcome;
 
 use std::time::Duration;
 
@@ -187,6 +188,10 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         .route(
             PublicSurface::Signout.path(),
             get(settings::signout_page_endpoint).post(settings::signout_endpoint),
+        )
+        .route(
+            PublicSurface::Welcome.path(),
+            get(welcome::welcome_page_endpoint).post(welcome::welcome_submit_endpoint),
         )
         .route(
             PublicSurface::SettingsSignoutAll.path(),

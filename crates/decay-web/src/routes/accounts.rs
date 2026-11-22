@@ -346,6 +346,8 @@ mod tests {
             id: Uuid::nil(),
             pseudonym: "acct_000000000000000000000000".to_owned(),
             handle: Some("moon".to_owned()),
+            display_name: Some("Moon".to_owned()),
+            date_of_birth: Some("2000-01-01".to_owned()),
             role: AccountRole::Player,
             state: "active".to_owned(),
         }
