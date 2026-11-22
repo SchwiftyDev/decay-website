@@ -1129,57 +1129,12 @@ for page_path in sorted(EDGE.rglob("*.html")):
         page_path.write_text(refreshed, encoding="utf-8", newline="")
         print(f"refreshed {relative}")
 
-print("all pages built from one chrome definition")
+print("all pages built from one chrome definition")# ---------- Sign in and sign up ----------
+# `/login`, `/signup` and `/auth/*` belong to the origin, which holds the Discord flow. A static copy could
+# only describe it, and did: the last one still told visitors sign-in was unavailable. The site builds none.
 
 
-# ---------- Sign in and sign up ----------
-# The static face of the one way in. Discord is the only provider, so each page is a single row and there
-# is nothing to type.
 
-DISCORD_ROW = (
-    '<section class="settings-section">'
-    "<h2>Discord</h2>"
-    '<div class="field-row">'
-    '<div><span class="field-label">Continue with Discord</span>'
-    '<span class="field-value">Your Discord account is the way in. There is no password to remember.</span></div>'
-    '<a class="button" href="/auth/discord/start">Continue with Discord</a>'
-    "</div></section>"
-)
-
-write(
-    "login/index.html",
-    page(
-        "Sign in",
-        page_head("Sign in")
-        + '<p class="lede">Sign in with Discord. There is no password to remember.</p>'
-        + DISCORD_ROW
-        + '<p class="auth-foot">Sign-in is served by the game origin. No account yet?'
-        ' <a href="/signup">Create one</a>.</p>',
-    ),
-)
-
-write(
-    "signup/index.html",
-    page(
-        "Create an account",
-        page_head("Create an account")
-        + '<p class="lede">Create an account with Discord. Your Discord account is the way in.</p>'
-        + DISCORD_ROW
-        + '<p class="auth-foot">Sign-up is served by the game origin. Already have an account?'
-        ' <a href="/login">Sign in</a>.</p>',
-    ),
-)
-
-write(
-    "auth/discord/start/index.html",
-    page(
-        "Discord sign-in",
-        page_head("Discord sign-in")
-        + '<p class="lede">Discord sign-in is served by the game origin. Until that host answers, '
-        "accounts are unavailable.</p>"
-        + '<div class="page-actions"><a class="button" href="/login">Back to sign in</a></div>',
-    ),
-)
 
 # ---------- One chrome, swept ----------
 # The top bar has exactly one account state. This removes every retired control and every copy of the chip, then puts
