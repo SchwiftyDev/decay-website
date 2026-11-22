@@ -37,15 +37,24 @@ async function bodyDigest(request) {
   return digestOf(new Uint8Array(await request.clone().arrayBuffer()));
 }
 
+// The secret travels base64url, the same way the origin stores it. Signing the encoded text instead of the
+// decoded bytes would produce a signature the origin never accepts, and every dynamic request would be a 404.
+function keyBytes(secret) {
+  const base64 = secret.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+}
+
 async function signature(secret, method, path, digest, timestamp) {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(secret),
+    keyBytes(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
+  // Must match `signing_input` in crates/decay-web/src/http/edge.rs.
   const body = encoder.encode(`${method}\n${path}\n${digest}\n${timestamp}`);
   const signed = await crypto.subtle.sign("HMAC", key, body);
   return hex(signed);
@@ -154,6 +163,9 @@ export default {
       mapKey: env.MAP_KEY || "site/manifest.json",
       origin: env.ORIGIN || null,
       originSecret: env.ORIGIN_SECRET || null,
+      // A proxy hands redirects back to the browser. Following them here would send the request back
+      // through this same route and loop until the CPU limit kills it.
+      fetchOrigin: (request) => fetch(request, { redirect: "manual" }),
     }).fetch(request);
   },
 };

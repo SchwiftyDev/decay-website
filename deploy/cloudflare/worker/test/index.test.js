@@ -6,6 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash, createHmac } from "node:crypto";
 
 import { createRouter } from "../src/index.js";
 
@@ -107,6 +108,28 @@ test("a dynamic path is proxied and signed when a secret exists", async () => {
   assert.equal(new URL(seen.url).search, "?next=/home");
   assert.match(seen.headers.get("x-decay-edge"), /^[0-9a-f]{64}$/);
   assert.match(seen.headers.get("x-decay-edge-ts"), /^\d+$/);
+});
+
+test("the edge signature is HMAC-SHA256 over the decoded key and the four fields", async () => {
+  // The same 32 bytes key the Rust `EdgeSigner` from crates/decay-web/src/http/edge.rs.
+  const secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  let seen = null;
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    originSecret: secret,
+    now: () => 1_795_219_200_000,
+    fetchOrigin: async (request) => {
+      seen = request;
+      return new Response("ok");
+    },
+  });
+  await worker.fetch(new Request("https://d8.ie/login"));
+  const digest = createHash("sha256").update("").digest("hex");
+  const expected = createHmac("sha256", Buffer.from(secret, "base64url"))
+    .update(`GET\n/login\n${digest}\n1795219200`)
+    .digest("hex");
+  assert.equal(seen.headers.get("x-decay-edge-ts"), "1795219200");
+  assert.equal(seen.headers.get("x-decay-edge"), expected);
 });
 
 test("the signature covers the body, so two bodies sign differently", async () => {

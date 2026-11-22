@@ -60,6 +60,36 @@ impl LocalKey {
         }
         *hasher.finalize().as_bytes()
     }
+
+    /// HMAC-SHA256 over the concatenation of `parts`, keyed by the raw key bytes.
+    ///
+    /// The edge signature uses this rather than [`Self::keyed_hash`] because the signer is a Cloudflare
+    /// Worker, whose WebCrypto offers HMAC-SHA256 and no BLAKE3. The key travels as base64url and both sides
+    /// decode it first, so the same 32 bytes key the hash on either end.
+    #[must_use]
+    pub fn hmac_sha256(&self, parts: &[&[u8]]) -> [u8; 32] {
+        const BLOCK: usize = 64;
+        let mut padded = [0_u8; BLOCK];
+        padded[..self.bytes.len()].copy_from_slice(&self.bytes);
+
+        let mut inner = Sha256::new();
+        inner.update(padded.map(|byte| byte ^ 0x36));
+        for part in parts {
+            inner.update(part);
+        }
+        let inner = inner.finalize();
+
+        let mut outer = Sha256::new();
+        outer.update(padded.map(|byte| byte ^ 0x5c));
+        outer.update(inner);
+        outer.finalize().into()
+    }
+
+    /// The raw key bytes, for callers that must hand them to another implementation.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.bytes
+    }
 }
 
 impl std::fmt::Debug for LocalKey {

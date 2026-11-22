@@ -104,8 +104,10 @@ The manifest contract is `render::Manifest` / `D47`: `version` 1, `fallback` (pa
 the manifest is written last.
 
 Dynamic paths (`/login`, `/signup`, `/signout`, `/auth/`, `/v1/`, `/admin/`) are proxied to the origin with `x-decay-edge`
-and `x-decay-edge-ts`; the signature covers the method, the path, the SHA-256 of the body and the timestamp, inside
-a 60 s window (D4). The origin refuses an unsigned dynamic request with 404 when `security.edge_hmac_key` (or
+and `x-decay-edge-ts`; the signature is HMAC-SHA256 (not the crate's keyed BLAKE3, because WebCrypto has no BLAKE3)
+keyed by the base64url-decoded `security.edge_hmac_key`, over the method, the path, the SHA-256 of the body and the
+timestamp on separate lines, inside a 60 s window (D4). Both ends must decode the key before signing - signing the
+encoded text accepts nothing, and every dynamic request comes back as the origin's unsigned 404. The origin refuses an unsigned dynamic request with 404 when `security.edge_hmac_key` (or
 `DECAY_EDGE_HMAC_KEY`) is set, and production refuses to start without it.
 
 `ORIGIN_SECRET` is a Worker secret, never a var in `wrangler.toml`:

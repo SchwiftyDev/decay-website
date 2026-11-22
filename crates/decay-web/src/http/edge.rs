@@ -2,9 +2,10 @@
 //!
 //! The Worker is the only public door once P2 lands. A request that reaches the Fly hostname directly is either
 //! a scanner or an attempt to skip the Worker's map, so the origin answers 404 and logs the miss - it never
-//! explains that it is the origin. The signature is a keyed hash over the method, the path, the body digest and a
-//! timestamp; the timestamp bounds replay to [`MAX_SKEW_SECS`], and the body digest means a captured header
-//! cannot carry different bytes to the same path inside that window.
+//! explains that it is the origin. The signature is HMAC-SHA256 over the method, the path, the body digest and a
+//! timestamp, separated by newlines; the timestamp bounds replay to [`MAX_SKEW_SECS`], and the body digest means a
+//! captured header cannot carry different bytes to the same path inside that window. HMAC-SHA256 rather than
+//! [`LocalKey::keyed_hash`] because the signer is a Cloudflare Worker, and WebCrypto has no BLAKE3.
 //!
 //! Buffering the body to hash it is bounded by `security.max_body_bytes` and only happens on dynamic paths, which
 //! are the ones that carry a form or a `/v1` command. A rendered page never comes through here.
@@ -74,19 +75,17 @@ impl EdgeSigner {
         Self { key }
     }
 
-    /// The signature for one request: lowercase hex over method, path, body digest and timestamp.
+    /// The signature for one request: lowercase hex HMAC-SHA256 over method, path, body digest and timestamp.
     ///
     /// Hex rather than base64url because every other digest this crate compares is hex, and one encoding is one
-    /// thing to get wrong.
+    /// thing to get wrong. The input string is spelled out once so the Worker's copy cannot drift from it.
     #[must_use]
     pub fn sign(&self, method: &str, path: &str, body_digest: &str, timestamp: i64) -> String {
-        let stamp = timestamp.to_string();
-        hex_lower(&self.key.keyed_hash(&[
-            method.as_bytes(),
-            path.as_bytes(),
-            body_digest.as_bytes(),
-            stamp.as_bytes(),
-        ]))
+        hex_lower(
+            &self
+                .key
+                .hmac_sha256(&[signing_input(method, path, body_digest, timestamp).as_bytes()]),
+        )
     }
 
     /// Verify a presented signature. A stale timestamp is a refusal even when the digest matches.
@@ -109,14 +108,18 @@ impl EdgeSigner {
         let Ok(given) = decode_hex::<32>(signature) else {
             return false;
         };
-        let expected = self.key.keyed_hash(&[
-            method.as_bytes(),
-            path.as_bytes(),
-            body_digest.as_bytes(),
-            stamp.to_string().as_bytes(),
-        ]);
+        let expected = self
+            .key
+            .hmac_sha256(&[signing_input(method, path, body_digest, stamp).as_bytes()]);
         ct_eq(&given, &expected)
     }
+}
+
+/// The bytes both ends sign: `METHOD\nPATH\nBODY_DIGEST\nTIMESTAMP`.
+///
+/// `/deploy/cloudflare/worker/src/index.js` builds the identical string, so a change here is a Worker change.
+fn signing_input(method: &str, path: &str, body_digest: &str, timestamp: i64) -> String {
+    format!("{method}\n{path}\n{body_digest}\n{timestamp}")
 }
 
 /// Refuse a dynamic request that did not come through the Worker.
