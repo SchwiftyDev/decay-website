@@ -131,8 +131,26 @@ async fn migrate(settings: &Settings) -> Result<()> {
         .max_connections(1)
         .connect(url)
         .await?;
-    sqlx::migrate!("../../migrations").run(&pool).await?;
+    // Report the state, not only that the command finished. "migrations applied" was also true when the build
+    // embedded no new migration at all - a stale binary and a current database printed the same sentence - which is
+    // exactly the pair an operator needs to tell apart after a deploy goes wrong.
+    let migrator = sqlx::migrate!("../../migrations");
+    migrator.run(&pool).await?;
+    let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations")
+        .fetch_one(&pool)
+        .await?;
+    let profile_columns: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.columns \
+         WHERE table_schema = current_schema() AND table_name = 'account' \
+           AND column_name IN ('display_name', 'date_of_birth')",
+    )
+    .fetch_one(&pool)
+    .await?;
     pool.close().await;
-    println!("migrations applied");
+    println!(
+        "migrations applied: {recorded} recorded, {} embedded in this build",
+        migrator.migrations.len()
+    );
+    println!("account profile columns present: {profile_columns}/2");
     Ok(())
 }
