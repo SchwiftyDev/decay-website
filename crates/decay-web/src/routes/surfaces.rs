@@ -70,6 +70,8 @@ pub enum PublicSurface {
     SettingsAccountPage,
     /// The storage ledger for one account, read-only (A3).
     SettingsStoragePage,
+    /// The erase confirmation and the erase itself (A3).
+    SettingsDelete,
     /// The signed-in account's own row (A5).
     Me,
     /// Begin a Discord sign-in.
@@ -100,7 +102,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -131,6 +133,7 @@ impl PublicSurface {
         Self::Settings,
         Self::SettingsAccountPage,
         Self::SettingsStoragePage,
+        Self::SettingsDelete,
         Self::Me,
         Self::DiscordStart,
         Self::DiscordCallback,
@@ -180,6 +183,7 @@ impl PublicSurface {
             Self::Settings => "/settings",
             Self::SettingsAccountPage => "/settings/account",
             Self::SettingsStoragePage => "/settings/storage",
+            Self::SettingsDelete => "/settings/delete",
             Self::Me => "/v1/me",
             Self::DiscordStart => "/auth/discord/start",
             Self::DiscordCallback => "/auth/discord/callback",
@@ -232,7 +236,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 43);
+        assert_eq!(PublicSurface::ALL.len(), 44);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

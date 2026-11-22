@@ -547,3 +547,76 @@ async fn a_user_code_is_refused_before_storage_when_it_is_not_one() {
         Approval::Unknown
     );
 }
+
+#[tokio::test]
+async fn erasing_an_account_removes_its_rows_and_releases_the_provider_subject() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let now = 1_700_000_000_i64;
+    let suffix = Uuid::new_v4().simple().to_string();
+    let subject = format!("discord-subject-{}", &suffix[..12]);
+    let pseudonym = format!("acct_{}", &suffix[..24]);
+    let id = accounts
+        .create_identity_account(&pseudonym, "discord", &subject, now)
+        .await
+        .expect("create identity account");
+
+    // A session is the one row a foreign key cannot reach: its subject is text. The column wants a 32-byte
+    // digest, not the 16 bytes a UUID is.
+    let mut session_hash = [0_u8; 32];
+    session_hash[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+    session_hash[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+    sqlx::query(
+        "INSERT INTO web_session (session_hash, subject_pseudonym, auth_level, issued_at, expires_at) \
+         VALUES ($1, $2, 'authenticated', $3, $4)",
+    )
+    .bind(session_hash.as_slice())
+    .bind(&pseudonym)
+    .bind(now)
+    .bind(now + 3_600)
+    .execute(&pool)
+    .await
+    .expect("session row");
+
+    assert!(accounts.erase(id, now).await.expect("erase"));
+
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM account WHERE id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .expect("count account");
+    assert_eq!(left, 0, "the account row is gone, not tombstoned");
+    let sessions: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM web_session WHERE subject_pseudonym = $1")
+            .bind(&pseudonym)
+            .fetch_one(&pool)
+            .await
+            .expect("count sessions");
+    assert_eq!(sessions, 0, "the session text is not left behind");
+    let identities: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM account_identity WHERE provider = 'discord' AND subject = $1",
+    )
+    .bind(&subject)
+    .fetch_one(&pool)
+    .await
+    .expect("count identities");
+    assert_eq!(identities, 0, "the identity link went with the account");
+
+    // The point of the hard delete: the same provider subject can sign in again.
+    let second = format!("acct_{}", &Uuid::new_v4().simple().to_string()[..24]);
+    let again = accounts
+        .create_identity_account(&second, "discord", &subject, now)
+        .await
+        .expect("re-create the same subject");
+    assert_ne!(again, id);
+    assert!(
+        !accounts
+            .erase(Uuid::new_v4(), now)
+            .await
+            .expect("erase what is not there"),
+        "an unknown id removes nothing"
+    );
+}

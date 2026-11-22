@@ -26,9 +26,10 @@ use crate::data::storage::Storage;
 use crate::error::AppError;
 use crate::render::civil_date;
 use crate::routes::device::{current_session, fresh_enough, locale};
+use crate::telemetry::AuditInput;
 use crate::templates::{
-    SettingsDevice, SettingsStorage, SettingsView, account_page, security_page, settings_page,
-    signout_page, storage_page,
+    SettingsDevice, SettingsStorage, SettingsView, account_page, delete_page, notice_page,
+    security_page, settings_page, signout_page, storage_page,
 };
 
 /// A form carrying only the CSRF token.
@@ -49,6 +50,25 @@ pub struct PasswordForm {
     pub new_password: String,
     /// The replacement again.
     pub confirm_password: String,
+}
+
+/// The form that erases an account.
+#[derive(Debug, Deserialize)]
+pub struct DeleteForm {
+    /// Session-bound CSRF token.
+    pub csrf_token: String,
+    /// Must be [`DELETE_CONFIRMATION`], ignoring case and surrounding spaces.
+    pub confirm: String,
+}
+
+/// The word the erase form requires. Deliberately not localized: it is a guard rail, and the page prints it verbatim
+/// so that what a person types is what the code compares.
+pub const DELETE_CONFIRMATION: &str = "delete";
+
+/// Whether the typed confirmation is the word the page asked for.
+#[must_use]
+pub fn confirmed(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case(DELETE_CONFIRMATION)
 }
 
 /// The form that revokes one editor.
@@ -199,6 +219,155 @@ pub async fn storage_page_endpoint(State(state): State<AppState>, headers: Heade
     }
     let markup = storage_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
     styled(locale, markup)
+}
+
+/// The erase confirmation page (`/settings/delete`). It needs a recent sign-in for the same reason the password form
+/// does: an irreversible write should not be reachable from a session that has been sitting open for a day.
+pub async fn delete_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let locale = locale(&state, &headers);
+    let Some((token, session)) = current_session(&state, &headers).await else {
+        return redirect("/login");
+    };
+    if !fresh_enough(&session, state.now()) {
+        return redirect("/login");
+    }
+    let handle = match state.db.as_ref() {
+        Some(db) => Accounts::new(db.pool().clone())
+            .find_by_pseudonym(session.subject.as_str())
+            .await
+            .ok()
+            .flatten()
+            .and_then(|account| account.handle)
+            .unwrap_or_default(),
+        None => String::new(),
+    };
+    render_delete(&state, locale, &token, &handle, "", StatusCode::OK)
+}
+
+/// Erase the signed-in account: every row the schema keeps for it, and the Discord link with them.
+///
+/// The store does the delete in one transaction; this handler clears the cache entry that would otherwise keep the
+/// browser's token answering until its TTL, and appends the one audit entry that says the erasure happened. Audit is
+/// best-effort on purpose: a failure there is logged, but it must not resurrect an account whose rows are gone.
+pub async fn delete_account_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<DeleteForm>,
+) -> Response {
+    let locale = locale(&state, &headers);
+    let now = state.now();
+    let Some((token, session)) = current_session(&state, &headers).await else {
+        return redirect("/login");
+    };
+    if !fresh_enough(&session, now) {
+        return redirect("/login");
+    }
+    if !state
+        .csrf
+        .verify(&form.csrf_token, token.hash().as_bytes(), now)
+    {
+        return AppError::Forbidden.into_response();
+    }
+    let Some(db) = state.db.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let accounts = Accounts::new(db.pool().clone());
+    let Ok(account) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
+        tracing::error!("account could not be read for erasure");
+        return AppError::Internal.into_response();
+    };
+    let Some(account) = account else {
+        return cleared(redirect("/login"));
+    };
+    let handle = account.handle.clone().unwrap_or_default();
+    if !confirmed(&form.confirm) {
+        let message = state
+            .i18n
+            .t(locale, "settings.delete_mismatch")
+            .into_owned();
+        return render_delete(
+            &state,
+            locale,
+            &token,
+            &handle,
+            &message,
+            StatusCode::BAD_REQUEST,
+        );
+    }
+
+    match accounts.erase(account.id, now).await {
+        Ok(true) => {}
+        Ok(false) => return cleared(redirect("/login")),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be erased");
+            return AppError::Internal.into_response();
+        }
+    }
+
+    let entry = AuditInput::new(
+        session.subject.as_str(),
+        "account.erase",
+        account.id.to_string(),
+        serde_json::json!({ "profile_complete": account.profile_complete() }),
+    );
+    match entry {
+        Ok(input) => {
+            if let Err(error) = state.audit.append(input, now).await {
+                tracing::error!(error = %error, "account erasure was not audited");
+            }
+        }
+        Err(error) => tracing::error!(error = %error, "account erasure audit entry was refused"),
+    }
+
+    // The rows are gone and the store deleted the sessions with them; this removes the in-process entry that would
+    // otherwise answer for this token until its TTL. The device chains were rows the cascade already took.
+    if let Err(error) = state.sessions.revoke_all(&session.subject).await {
+        tracing::error!(error = %error, "sessions outlived their account");
+    }
+
+    let markup = notice_page(
+        locale,
+        &state.i18n,
+        &state.asset_urls,
+        "settings.deleted_title",
+        "settings.deleted_body",
+    )
+    .into_string();
+    cleared(styled(locale, markup))
+}
+
+/// Render the erase page with a freshly issued token.
+fn render_delete(
+    state: &AppState,
+    locale: crate::i18n::Locale,
+    token: &SessionToken,
+    handle: &str,
+    message: &str,
+    status: StatusCode,
+) -> Response {
+    let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), state.now()) else {
+        return AppError::Unavailable.into_response();
+    };
+    let markup = delete_page(
+        locale,
+        &state.i18n,
+        &state.asset_urls,
+        &csrf,
+        handle,
+        message,
+    )
+    .into_string();
+    let mut response = (status, Html(markup)).into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
+        headers.insert(header::CONTENT_LANGUAGE, value);
+    }
+    headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Ok(cookie) = state.csrf.cookie(&csrf) {
+        headers.insert(header::SET_COOKIE, cookie);
+    }
+    response
 }
 
 /// A no-store HTML page carrying its negotiated language.
@@ -497,6 +666,16 @@ mod tests {
             validate_change(&policy, "a-new-long-password", "a-new-long-password", true),
             Ok(())
         );
+    }
+
+    #[test]
+    fn the_erase_form_needs_the_word_and_not_something_close_to_it() {
+        assert!(confirmed("delete"));
+        assert!(confirmed("  DELETE \n"));
+        assert!(!confirmed(""));
+        assert!(!confirmed("delet"));
+        assert!(!confirmed("delete my account"));
+        assert!(!confirmed("yes"));
     }
 
     #[test]

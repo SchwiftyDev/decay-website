@@ -609,6 +609,43 @@ impl Accounts {
         .await?;
         Ok(result.rows_affected() == 1)
     }
+
+    /// Erase an account and everything the schema keeps for it.
+    ///
+    /// A hard delete rather than [`Self::delete`]'s tombstone: the request is that the data is gone, and every table
+    /// that names an account does so through a foreign key with `ON DELETE CASCADE`, so the row is the single thing
+    /// that has to go. The identity link goes with it, which is what lets the same provider subject sign in again and
+    /// receive a new, empty account instead of the erased one.
+    ///
+    /// `web_session` is the exception: its `subject_pseudonym` is text, not a reference, so the cascade cannot reach
+    /// it and a surviving row would be a live session for an account that no longer exists. The account row is locked
+    /// first, so a write racing this erase either finishes before it (and is erased) or finds nothing to write to.
+    ///
+    /// The audit chain is append-only and has no foreign key here: erasing its rows would break every later hash, so
+    /// the caller records the erasure instead. Those entries name a random pseudonym, which nothing can tie back to a
+    /// provider subject once the identity row is gone.
+    pub async fn erase(&self, id: Uuid, _now_unix: i64) -> Result<bool> {
+        let mut transaction = self.pool.begin().await?;
+        let pseudonym: Option<String> =
+            sqlx::query_scalar("SELECT pseudonym FROM account WHERE id = $1 FOR UPDATE")
+                .bind(id)
+                .fetch_optional(&mut *transaction)
+                .await?;
+        let Some(pseudonym) = pseudonym else {
+            transaction.rollback().await?;
+            return Ok(false);
+        };
+        sqlx::query("DELETE FROM web_session WHERE subject_pseudonym = $1")
+            .bind(&pseudonym)
+            .execute(&mut *transaction)
+            .await?;
+        let removed = sqlx::query("DELETE FROM account WHERE id = $1")
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(removed.rows_affected() == 1)
+    }
 }
 
 fn row_to_account(row: &sqlx::postgres::PgRow) -> Result<AccountRow> {

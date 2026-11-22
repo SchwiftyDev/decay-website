@@ -2315,6 +2315,11 @@ pub fn settings_page(
                 button type="submit" class="button" { (i18n.t(locale, "settings.signout_all")) }
             }
         }
+        section class="settings-section" aria-labelledby="settings-danger" {
+            h2 id="settings-danger" { (i18n.t(locale, "settings.danger")) }
+            p { (i18n.t(locale, "settings.danger_hint")) }
+            p { a class="button" href="/settings/delete" { (i18n.t(locale, "settings.delete_link")) } }
+        }
     };
     layout(
         locale,
@@ -2322,6 +2327,55 @@ pub fn settings_page(
         assets,
         "settings.title",
         Some("/settings"),
+        content,
+    )
+}
+
+/// The erase page (`/settings/delete`). A page of its own so the destructive form is never one stray click away from
+/// the settings list, and so the copy can say exactly what goes and what stays.
+#[must_use]
+pub fn delete_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    csrf: &str,
+    handle: &str,
+    message: &str,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "settings.delete_title")) } }
+        }
+        p class="lede" { (i18n.t(locale, "settings.delete_lede")) }
+        @if !handle.is_empty() {
+            p class="settings-note" { strong { (handle) } }
+        }
+        @if !message.is_empty() {
+            p class="settings-note" { (message) }
+        }
+        section class="settings-section" aria-labelledby="delete-what" {
+            h2 id="delete-what" { (i18n.t(locale, "settings.delete_what")) }
+            ul class="settings-links" {
+                li { (i18n.t(locale, "settings.delete_what_profile")) }
+                li { (i18n.t(locale, "settings.delete_what_sessions")) }
+                li { (i18n.t(locale, "settings.delete_what_data")) }
+                li { (i18n.t(locale, "settings.delete_what_identity")) }
+            }
+            p { (i18n.t(locale, "settings.delete_what_keeps")) }
+        }
+        form method="post" action="/settings/delete" class="settings-form" {
+            (csrf_field(csrf))
+            label for="delete-confirm" { (i18n.t(locale, "settings.delete_confirm_label")) }
+            input id="delete-confirm" type="text" name="confirm" required autocomplete="off" autocapitalize="none" spellcheck="false";
+            button type="submit" class="button" { (i18n.t(locale, "settings.delete_submit")) }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "settings.delete_title",
+        Some("/settings/delete"),
         content,
     )
 }
@@ -3458,6 +3512,10 @@ mod tests {
         assert!(page.contains("/settings/devices/revoke"));
         assert!(page.contains("/settings/signout-all"));
         assert!(
+            page.contains("href=\"/settings/delete\""),
+            "the erase page is reachable from settings, and only from there"
+        );
+        assert!(
             !page.contains("<script>"),
             "a handle never reaches the page that lists editable things"
         );
@@ -3565,6 +3623,34 @@ mod tests {
             "the ledger count comes from the store"
         );
         assert!(!storage.contains("acct_000000000000000000000000"));
+    }
+
+    #[test]
+    fn the_erase_page_is_a_form_and_says_what_stays() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = delete_page(Locale::En, &i18n, &assets, "token", "moon", "").into_string();
+        assert!(page.contains("method=\"post\" action=\"/settings/delete\""));
+        assert!(page.contains("name=\"csrf_token\" value=\"token\""));
+        assert!(page.contains("name=\"confirm\""));
+        assert!(page.contains("Type delete to confirm"));
+        assert!(page.contains("moon"), "the page names the account it erases");
+        assert!(
+            page.contains("The audit log keeps one entry"),
+            "the page says what erasure cannot remove"
+        );
+
+        let refused = delete_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            "token",
+            "",
+            "Type delete exactly to confirm.",
+        )
+        .into_string();
+        assert!(refused.contains("Type delete exactly to confirm."));
     }
 
     #[test]
