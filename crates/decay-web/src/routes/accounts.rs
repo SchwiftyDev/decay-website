@@ -11,7 +11,7 @@
 //!
 //! @requirements F-04, F-05, F-07
 
-use axum::extract::{Form, State};
+use axum::extract::{Form, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use serde::Deserialize;
@@ -243,14 +243,24 @@ pub fn mint_pseudonym() -> Result<String> {
     Ok(text)
 }
 
-/// The sign-in form.
-pub async fn login_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+/// The sign-in form. `next` is where the browser should land afterwards, and the Discord start carries it through the
+/// provider round trip so an editor waiting on a code is still there when the person comes back.
+pub async fn login_page_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<crate::routes::discord::NextQuery>,
+) -> Response {
     let locale = crate::routes::device::locale(&state, &headers);
+    let next = query
+        .next
+        .as_deref()
+        .and_then(crate::auth::discord::safe_next);
     let markup = signin_page(
         locale,
         &state.i18n,
         &state.asset_urls,
         None,
+        next.as_deref(),
         state.discord.is_some(),
     );
     page(locale, markup, StatusCode::OK)
@@ -283,6 +293,7 @@ fn signin_refusal(
             &state.i18n,
             &state.asset_urls,
             Some(&message),
+            None,
             state.discord.is_some(),
         ),
         status,

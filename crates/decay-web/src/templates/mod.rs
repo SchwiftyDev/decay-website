@@ -2463,6 +2463,29 @@ fn account_chip(locale: Locale, i18n: &I18n) -> Markup {
     }
 }
 
+/// Percent-encodes one query value. The only values passed are paths this server built, and an encoded one keeps the
+/// `?` and `=` of a device code from splitting into two parameters.
+fn query_value(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 8);
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            use std::fmt::Write as _;
+            let _ = write!(&mut out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+/// Where the Discord button points, with the return path folded into the query string.
+fn discord_start_href(next: Option<&str>) -> String {
+    match next {
+        Some(path) => format!("/auth/discord/start?next={}", query_value(path)),
+        None => "/auth/discord/start".to_owned(),
+    }
+}
+
 /// The sign-in page: Discord when it is configured, and nothing to type.
 #[must_use]
 pub fn signin_page(
@@ -2470,6 +2493,7 @@ pub fn signin_page(
     i18n: &I18n,
     assets: &AssetUrls,
     message: Option<&str>,
+    next: Option<&str>,
     discord: bool,
 ) -> Markup {
     let content = html! {
@@ -2493,7 +2517,7 @@ pub fn signin_page(
                         }
                     }
                     @if discord {
-                        a class="button" href="/auth/discord/start" { (i18n.t(locale, "auth.discord")) }
+                        a class="button" href=(discord_start_href(next)) { (i18n.t(locale, "auth.discord")) }
                     }
                 }
             }

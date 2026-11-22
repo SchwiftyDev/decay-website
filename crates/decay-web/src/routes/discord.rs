@@ -31,8 +31,19 @@ pub struct CallbackQuery {
     pub error: Option<String>,
 }
 
+/// Where to come back to, from the sign-in page or the editor's approval link.
+#[derive(Debug, Deserialize)]
+pub struct NextQuery {
+    /// A same-site path, validated by [`crate::auth::discord::safe_next`].
+    #[serde(default)]
+    pub next: Option<String>,
+}
+
 /// Start a sign-in: mint the pending pair, set it, and send the browser to Discord.
-pub async fn start_endpoint(State(state): State<AppState>) -> Response {
+pub async fn start_endpoint(
+    State(state): State<AppState>,
+    Query(query): Query<NextQuery>,
+) -> Response {
     let Some(discord) = state.discord.as_ref() else {
         return notice(
             &state,
@@ -40,13 +51,14 @@ pub async fn start_endpoint(State(state): State<AppState>) -> Response {
             StatusCode::SERVICE_UNAVAILABLE,
         );
     };
-    let pending = match discord.pending() {
+    let mut pending = match discord.pending() {
         Ok(pending) => pending,
         Err(error) => {
             tracing::error!(error = %error, "oauth pending could not be minted");
             return AppError::Internal.into_response();
         }
     };
+    pending.next = query.next.as_deref().and_then(crate::auth::discord::safe_next);
     let cookie = match pending.cookie(discord.key()) {
         Ok(cookie) => cookie,
         Err(error) => {
@@ -169,7 +181,10 @@ pub async fn callback_endpoint(
         }
     };
 
-    let mut response = Redirect::to("/home").into_response();
+    // Landing back on the page that asked, when it asked for one. A device approval keeps its code this way; a plain
+    // sign-in still ends on the home page.
+    let target = pending.next.as_deref().unwrap_or("/home");
+    let mut response = Redirect::to(target).into_response();
     if let Ok(cookie) = session_cookie(&issued.token, ttl) {
         response.headers_mut().insert(header::SET_COOKIE, cookie);
     }

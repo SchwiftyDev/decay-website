@@ -28,13 +28,18 @@ pub const OAUTH_COOKIE: &str = "decay_oauth";
 /// How long a started sign-in may be finished, in seconds.
 pub const OAUTH_TTL_SECS: i64 = 600;
 
-/// A sign-in in flight: the state we will compare and the PKCE verifier we will present.
+/// A sign-in in flight: the state we will compare, the PKCE verifier we will present, and where the browser asked to
+/// land afterwards.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pending {
     /// Opaque round-trip value, echoed by the provider.
     pub state: String,
     /// PKCE verifier; only its S256 challenge travels.
     pub verifier: String,
+    /// A same-site path to land on after the callback, such as `/auth/device?user_code=ABCD-EFGH`. The editor's sign-in
+    /// is the reason this exists: without it, approving a device means signing in, landing on `/home`, and losing the
+    /// code the editor is still waiting on.
+    pub next: Option<String>,
 }
 
 impl Pending {
@@ -43,17 +48,20 @@ impl Pending {
         Ok(Self {
             state: opaque_token()?,
             verifier: opaque_token()?,
+            next: None,
         })
     }
 
     /// The `Set-Cookie` header that carries this sign-in.
     pub fn cookie(&self, key: &LocalKey) -> Result<HeaderValue> {
+        let next = self.next.as_deref().unwrap_or_default();
         let mac = hex_lower(&key.keyed_hash(&[
             b"oauth",
             self.state.as_bytes(),
             self.verifier.as_bytes(),
+            next.as_bytes(),
         ]));
-        let value = format!("{}.{}.{}", self.state, self.verifier, mac);
+        let value = format!("{}.{}.{}.{}", self.state, self.verifier, next, mac);
         let cookie = cookie::Cookie::build((OAUTH_COOKIE, value))
             .path("/")
             .secure(true)
@@ -71,14 +79,43 @@ impl Pending {
         let mut parts = value.split('.');
         let state = parts.next()?.to_owned();
         let verifier = parts.next()?.to_owned();
+        let next = parts.next()?.to_owned();
         let mac = parts.next()?;
         if parts.next().is_some() {
             return None;
         }
         let given = decode_hex::<32>(mac).ok()?;
-        let expected = key.keyed_hash(&[b"oauth", state.as_bytes(), verifier.as_bytes()]);
-        ct_eq(&given, &expected).then_some(Self { state, verifier })
+        let expected = key.keyed_hash(&[
+            b"oauth",
+            state.as_bytes(),
+            verifier.as_bytes(),
+            next.as_bytes(),
+        ]);
+        if !ct_eq(&given, &expected) {
+            return None;
+        }
+        Some(Self {
+            state,
+            verifier,
+            next: (!next.is_empty()).then_some(next),
+        })
     }
+}
+
+/// A path the callback may send the browser to: local, absolute, and boring. The value rides in a signed cookie, but it
+/// still becomes a `Location` header, so the shape is checked here rather than trusted because it was signed.
+#[must_use]
+pub fn safe_next(value: &str) -> Option<String> {
+    if value.is_empty() || value.len() > 512 {
+        return None;
+    }
+    if !value.starts_with('/') || value.starts_with("//") || value.contains("..") {
+        return None;
+    }
+    let allowed = |c: char| {
+        c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.' | '?' | '=' | '&' | '%' | '+' | ':')
+    };
+    value.chars().all(allowed).then(|| value.to_owned())
 }
 
 /// Clear the pending-sign-in cookie.
@@ -244,6 +281,20 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn f10_only_a_local_path_may_be_returned_to() {
+        assert_eq!(
+            safe_next("/auth/device?user_code=ABCD-EFGH").as_deref(),
+            Some("/auth/device?user_code=ABCD-EFGH")
+        );
+        assert!(safe_next("https://evil.example/").is_none());
+        assert!(safe_next("//evil.example/").is_none());
+        assert!(safe_next("/a/../b").is_none());
+        assert!(safe_next("home").is_none());
+        assert!(safe_next("/home\r\nSet-Cookie: x=y").is_none());
+    }
+
+    #[test]
     fn f04_a_pending_cookie_round_trips_and_refuses_tampering() {
         let key = key();
         let pending = Pending::new().expect("pending");
@@ -258,6 +309,20 @@ mod tests {
         let mut tampered = value.to_owned();
         tampered.push('a');
         assert!(Pending::parse(&tampered, &key).is_none());
+        // The return path is signed with the rest: changing it invalidates the cookie.
+        let mut with_next = pending.clone();
+        with_next.next = Some("/auth/device?user_code=ABCD-EFGH".to_owned());
+        let header = with_next.cookie(&key).expect("cookie");
+        let raw = header.to_str().expect("text");
+        let signed = raw
+            .split(';')
+            .next()
+            .and_then(|pair| pair.strip_prefix("decay_oauth="))
+            .expect("value");
+        assert_eq!(Pending::parse(signed, &key).as_ref(), Some(&with_next));
+        let swapped = signed.replace("user_code=ABCD", "user_code=ABCE");
+        assert_ne!(swapped, signed);
+        assert!(Pending::parse(&swapped, &key).is_none());
         assert!(Pending::parse(value, &LocalKey::generate().expect("other key")).is_none());
         assert!(raw.contains("HttpOnly") && raw.contains("Secure"));
     }

@@ -182,16 +182,13 @@ pub async fn approval_page(
     let locale = locale(&state, &headers);
     let now = state.now();
     let Some((token, session)) = current_session(&state, &headers).await else {
-        return message_page(
-            &state,
-            locale,
-            "device.signed_out",
-            "",
-            StatusCode::UNAUTHORIZED,
-        );
+        // A signed-out visitor is sent to sign in and brought straight back, rather than told to "sign in" and left with
+        // no way to keep the code the editor is showing. This is the editor's whole sign-in path: the browser is the
+        // account, and the editor only ever holds a code.
+        return signin_redirect(query.user_code.as_deref().unwrap_or_default());
     };
     if !fresh_enough(&session, now) {
-        return message_page(&state, locale, "device.stale", "", StatusCode::FORBIDDEN);
+        return signin_redirect(query.user_code.as_deref().unwrap_or_default());
     }
 
     let typed = query.user_code.as_deref().unwrap_or_default();
@@ -239,16 +236,10 @@ pub async fn approve_endpoint(
     let locale = locale(&state, &headers);
     let now = state.now();
     let Some((token, session)) = current_session(&state, &headers).await else {
-        return message_page(
-            &state,
-            locale,
-            "device.signed_out",
-            "",
-            StatusCode::UNAUTHORIZED,
-        );
+        return signin_redirect(&form.user_code);
     };
     if !fresh_enough(&session, now) {
-        return message_page(&state, locale, "device.stale", "", StatusCode::FORBIDDEN);
+        return signin_redirect(&form.user_code);
     }
     if !state
         .csrf
@@ -298,6 +289,34 @@ pub async fn approve_endpoint(
             AppError::Unavailable.into_response()
         }
     }
+}
+
+/// Send the browser to sign in, and back to this page with its code afterwards. `safe_next` and the login page's own
+/// encoding carry the path through Discord and back.
+fn signin_redirect(code: &str) -> Response {
+    let code = code.trim();
+    let next = if code.is_empty() {
+        "/auth/device".to_owned()
+    } else {
+        format!("/auth/device?user_code={code}")
+    };
+    let mut target = String::from("/login?next=");
+    for byte in next.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            target.push(char::from(byte));
+        } else {
+            use std::fmt::Write as _;
+            let _ = write!(&mut target, "%{byte:02X}");
+        }
+    }
+    let mut response = (StatusCode::SEE_OTHER, Html(String::new())).into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(&target) {
+        headers.insert(header::LOCATION, value);
+    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    response
 }
 
 /// A page carrying one localized message and no form.
@@ -410,6 +429,18 @@ mod tests {
             1_901
         ));
         assert!(fresh_enough(&session(1_000, AuthLevel::Staff), 9_000));
+    }
+
+    #[test]
+    fn f10_signing_in_keeps_the_code_the_editor_is_waiting_on() {
+        let response = signin_redirect("ABCD-EFGH");
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            response.headers().get(header::LOCATION).expect("location"),
+            "/login?next=%2Fauth%2Fdevice%3Fuser_code%3DABCD-EFGH"
+        );
+        assert_eq!(response.headers().get(header::CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(signin_redirect("").headers().get(header::LOCATION).unwrap(), "/login?next=%2Fauth%2Fdevice");
     }
 
     #[test]
