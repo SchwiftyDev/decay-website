@@ -20,14 +20,15 @@ use crate::app::AppState;
 use crate::auth::password::{
     PasswordPolicy, UnavailableBreachChecker, check_password, create_password,
 };
-use crate::auth::session::{SessionToken, clear_session_cookie};
+use crate::auth::session::{SessionToken, clear_session_cookie, clear_viewer_hint_cookie};
 use crate::data::accounts::Accounts;
 use crate::data::storage::Storage;
 use crate::error::AppError;
 use crate::render::civil_date;
 use crate::routes::device::{current_session, fresh_enough, locale};
 use crate::templates::{
-    SettingsDevice, SettingsStorage, SettingsView, security_page, settings_page,
+    SettingsDevice, SettingsStorage, SettingsView, account_page, security_page, settings_page,
+    storage_page,
 };
 
 /// A form carrying only the CSRF token.
@@ -124,6 +125,73 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
     if let Ok(cookie) = state.csrf.cookie(&view.csrf) {
         headers.insert(header::SET_COOKIE, cookie);
     }
+    response
+}
+
+/// Render the account page (`/settings/account`). Read-only, so no token of its own.
+pub async fn account_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let locale = locale(&state, &headers);
+    let Some((_token, session)) = current_session(&state, &headers).await else {
+        return redirect("/login");
+    };
+    let mut view = SettingsView {
+        pseudonym: session.subject.as_str().to_owned(),
+        handle: None,
+        storage: None,
+        devices: Vec::new(),
+        csrf: String::new(),
+    };
+    if let Some(db) = state.db.as_ref()
+        && let Ok(Some(account)) = Accounts::new(db.pool().clone())
+            .find_by_pseudonym(session.subject.as_str())
+            .await
+    {
+        view.handle = account.handle;
+    }
+    let markup = account_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
+    styled(locale, markup)
+}
+
+/// Render the storage page (`/settings/storage`). The numbers are the ledger's; without one the page says so.
+pub async fn storage_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let locale = locale(&state, &headers);
+    let Some((_token, session)) = current_session(&state, &headers).await else {
+        return redirect("/login");
+    };
+    let mut view = SettingsView {
+        pseudonym: session.subject.as_str().to_owned(),
+        handle: None,
+        storage: None,
+        devices: Vec::new(),
+        csrf: String::new(),
+    };
+    if let Some(db) = state.db.as_ref()
+        && let Ok(Some(account)) = Accounts::new(db.pool().clone())
+            .find_by_pseudonym(session.subject.as_str())
+            .await
+        && let Ok(usage) = Storage::new(db.pool().clone())
+            .account_usage(account.id)
+            .await
+    {
+        view.storage = Some(SettingsStorage {
+            committed: usage.account_committed,
+            reserved: usage.account_reserved,
+            experiences: usage.account_experiences,
+        });
+    }
+    let markup = storage_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
+    styled(locale, markup)
+}
+
+/// A no-store HTML page carrying its negotiated language.
+fn styled(locale: crate::i18n::Locale, markup: String) -> Response {
+    let mut response = (StatusCode::OK, Html(markup)).into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
+        headers.insert(header::CONTENT_LANGUAGE, value);
+    }
+    headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
@@ -364,6 +432,10 @@ fn redirect(location: &'static str) -> Response {
 fn cleared(mut response: Response) -> Response {
     if let Ok(cookie) = clear_session_cookie() {
         response.headers_mut().insert(header::SET_COOKIE, cookie);
+    }
+    // The hint says "signed in"; leaving it behind would have every page ask for an account that is gone.
+    if let Ok(hint) = clear_viewer_hint_cookie() {
+        response.headers_mut().append(header::SET_COOKIE, hint);
     }
     response
 }

@@ -208,6 +208,13 @@
 
 "settings.title" = "Settings"
 "settings.heading" = "Settings"
+"settings.read_only" = "Read-only details"
+"settings.account_link" = "Account details"
+"settings.storage_link" = "Storage usage"
+"settings.account_title" = "Account"
+"settings.account_lede" = "The name this account is known by, and the creator handle when one is set."
+"settings.storage_title" = "Storage"
+"settings.storage_lede" = "Bytes this account has committed, and bytes an upload has claimed but not yet committed."
 
 "analytics.title" = "Analytics"
 "analytics.heading" = "Analytics"

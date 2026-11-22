@@ -66,6 +66,12 @@ pub enum PublicSurface {
     DeviceApprove,
     /// Account, storage and editor settings (A3).
     Settings,
+    /// The account's own facts, read-only (A3).
+    SettingsAccountPage,
+    /// The storage ledger for one account, read-only (A3).
+    SettingsStoragePage,
+    /// The signed-in account's own row (A5).
+    Me,
     /// Sign this browser out (A3).
     Signout,
     /// Sign out every browser session and editor (A3).
@@ -88,7 +94,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 40] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -117,6 +123,9 @@ impl PublicSurface {
         Self::DeviceToken,
         Self::DeviceApprove,
         Self::Settings,
+        Self::SettingsAccountPage,
+        Self::SettingsStoragePage,
+        Self::Me,
         Self::Signout,
         Self::SettingsSignoutAll,
         Self::SettingsDeviceRevoke,
@@ -160,6 +169,9 @@ impl PublicSurface {
             Self::DeviceToken => "/v1/editor/device/token",
             Self::DeviceApprove => "/auth/device",
             Self::Settings => "/settings",
+            Self::SettingsAccountPage => "/settings/account",
+            Self::SettingsStoragePage => "/settings/storage",
+            Self::Me => "/v1/me",
             Self::Signout => "/signout",
             Self::SettingsSignoutAll => "/settings/signout-all",
             Self::SettingsDeviceRevoke => "/settings/devices/revoke",
@@ -208,7 +220,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 37);
+        assert_eq!(PublicSurface::ALL.len(), 40);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

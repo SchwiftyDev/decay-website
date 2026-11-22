@@ -19,7 +19,7 @@ use serde::Deserialize;
 use crate::app::AppState;
 use crate::auth::password::{PasswordPolicy, UnavailableBreachChecker};
 use crate::auth::registration::{SignInOutcome, SignupOutcome, SignupRequest, sign_in, signup};
-use crate::auth::session::session_cookie;
+use crate::auth::session::{session_cookie, viewer_hint_cookie};
 use crate::crypto::random_bytes;
 use crate::data::accounts::Accounts;
 use crate::error::{Error, Result};
@@ -133,6 +133,9 @@ pub fn signin_response(outcome: &SignInOutcome, ttl_secs: i64) -> Response {
                 let mut response = (StatusCode::SEE_OTHER, "signed in").into_response();
                 let headers = response.headers_mut();
                 headers.insert(header::SET_COOKIE, cookie);
+                if let Ok(hint) = viewer_hint_cookie() {
+                    headers.append(header::SET_COOKIE, hint);
+                }
                 headers.insert(header::LOCATION, HeaderValue::from_static("/home"));
                 headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
                 response
@@ -258,6 +261,13 @@ mod tests {
             .to_str()
             .unwrap();
         assert!(cookie.starts_with("__Host-decay_session="));
+        let hint = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find(|value| value.starts_with("decay_viewer=1"));
+        assert!(hint.is_some(), "signing in sets the viewer hint");
         assert_eq!(response.headers().get(header::LOCATION).unwrap(), "/home");
     }
 

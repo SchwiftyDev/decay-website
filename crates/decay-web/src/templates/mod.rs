@@ -2155,15 +2155,8 @@ pub fn security_page(
     )
 }
 
-/// Account and storage, the two sections that only read.
-fn settings_summary(
-    locale: Locale,
-    i18n: &I18n,
-    view: &SettingsView,
-    used: &str,
-    pending: &str,
-    count: &str,
-) -> Markup {
+/// The account's own facts, on a page that only reads.
+fn account_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
     html! {
         section class="settings-section" aria-labelledby="settings-account" {
             h2 id="settings-account" { (i18n.t(locale, "settings.account")) }
@@ -2180,6 +2173,26 @@ fn settings_summary(
                 }
             }
         }
+    }
+}
+
+/// What the ledger holds for this account, on its own page.
+fn storage_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
+    let mib = |bytes: i64| bytes.div_euclid(1_048_576).to_string();
+    let committed = mib(view.storage.map_or(0, |storage| storage.committed));
+    let reserved = mib(view.storage.map_or(0, |storage| storage.reserved));
+    let experiences = view
+        .storage
+        .map_or(0, |storage| storage.experiences)
+        .to_string();
+    let used = i18n.format(locale, "settings.storage_value", &[("used", &committed)]);
+    let pending = i18n.format(locale, "settings.storage_reserved", &[("bytes", &reserved)]);
+    let count = i18n.format(
+        locale,
+        "settings.storage_experiences_value",
+        &[("count", &experiences)],
+    );
+    html! {
         section class="settings-section" aria-labelledby="settings-storage" {
             h2 id="settings-storage" { (i18n.t(locale, "settings.storage")) }
             @if view.storage.is_some() {
@@ -2204,6 +2217,69 @@ fn settings_summary(
     }
 }
 
+/// The links `/settings` keeps to the pages that only read.
+fn settings_links(locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        section class="settings-section" aria-labelledby="settings-read-only" {
+            h2 id="settings-read-only" { (i18n.t(locale, "settings.read_only")) }
+            ul class="settings-links" {
+                li { a href="/settings/account" { (i18n.t(locale, "settings.account_link")) } }
+                li { a href="/settings/storage" { (i18n.t(locale, "settings.storage_link")) } }
+            }
+        }
+    }
+}
+
+/// The account page (`/settings/account`).
+#[must_use]
+pub fn account_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &SettingsView,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "settings.account_title")) } }
+        }
+        p class="lede" { (i18n.t(locale, "settings.account_lede")) }
+        (account_section(locale, i18n, view))
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "settings.account_title",
+        Some("/settings/account"),
+        content,
+    )
+}
+
+/// The storage page (`/settings/storage`).
+#[must_use]
+pub fn storage_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &SettingsView,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "settings.storage_title")) } }
+        }
+        p class="lede" { (i18n.t(locale, "settings.storage_lede")) }
+        (storage_section(locale, i18n, view))
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "settings.storage_title",
+        Some("/settings/storage"),
+        content,
+    )
+}
+
 /// The settings page. Every number is read from a store; nothing is inferred from a filename.
 #[must_use]
 pub fn settings_page(
@@ -2212,25 +2288,11 @@ pub fn settings_page(
     assets: &AssetUrls,
     view: &SettingsView,
 ) -> Markup {
-    let mib = |bytes: i64| bytes.div_euclid(1_048_576).to_string();
-    let committed = mib(view.storage.map_or(0, |storage| storage.committed));
-    let reserved = mib(view.storage.map_or(0, |storage| storage.reserved));
-    let experiences = view
-        .storage
-        .map_or(0, |storage| storage.experiences)
-        .to_string();
-    let used = i18n.format(locale, "settings.storage_value", &[("used", &committed)]);
-    let pending = i18n.format(locale, "settings.storage_reserved", &[("bytes", &reserved)]);
-    let count = i18n.format(
-        locale,
-        "settings.storage_experiences_value",
-        &[("count", &experiences)],
-    );
     let content = html! {
         header class="page-head" {
             div { h1 class="page-title" { (i18n.t(locale, "settings.heading")) } }
         }
-        (settings_summary(locale, i18n, view, &used, &pending, &count))
+        (settings_links(locale, i18n))
         section class="settings-section" aria-labelledby="settings-devices" {
             h2 id="settings-devices" { (i18n.t(locale, "settings.devices")) }
             @if view.devices.is_empty() {
@@ -3054,12 +3116,19 @@ mod tests {
             csrf: "token".to_owned(),
         };
         let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
-        assert!(page.contains("2 MiB stored"));
+        assert!(page.contains("/settings/account"));
+        assert!(page.contains("/settings/storage"));
+        assert!(
+            !page.contains("MiB stored"),
+            "the numbers have their own page"
+        );
         assert!(page.contains("name=\"csrf_token\" value=\"token\""));
         assert!(page.contains("/settings/devices/revoke"));
         assert!(page.contains("/settings/signout-all"));
-        assert!(!page.contains("<script>"));
-        assert!(page.contains("&lt;script&gt;"));
+        assert!(
+            !page.contains("<script>"),
+            "a handle never reaches the page that lists editable things"
+        );
 
         let empty = SettingsView {
             pseudonym: "acct_000000000000000000000000".to_owned(),
@@ -3069,9 +3138,15 @@ mod tests {
             csrf: "token".to_owned(),
         };
         let page = settings_page(Locale::En, &i18n, &assets, &empty).into_string();
-        assert!(page.contains("Storage is not recorded on this host."));
         assert!(page.contains("No editors are signed in."));
         assert!(!page.contains("MiB stored"), "no number without a ledger");
+
+        let storage = storage_page(Locale::En, &i18n, &assets, &empty).into_string();
+        assert!(storage.contains("Storage is not recorded on this host."));
+        assert!(
+            !storage.contains("MiB stored"),
+            "no number without a ledger"
+        );
     }
 
     #[test]
@@ -3118,6 +3193,46 @@ mod tests {
         assert!(done.contains("Editor connected"));
         assert!(!done.contains("name=\"user_code\""));
         assert!(!done.contains("name=\"csrf_token\""));
+    }
+
+    #[test]
+    fn settings_account_and_storage_are_pages_of_their_own() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let view = SettingsView {
+            pseudonym: "acct_000000000000000000000000".to_owned(),
+            handle: Some("<script>".to_owned()),
+            storage: Some(SettingsStorage {
+                committed: 2 * 1_048_576,
+                reserved: 1_048_576,
+                experiences: 3,
+            }),
+            devices: Vec::new(),
+            csrf: String::new(),
+        };
+        let account = account_page(Locale::En, &i18n, &assets, &view).into_string();
+        assert!(account.contains("acct_000000000000000000000000"));
+        assert!(account.contains("&lt;script&gt;"));
+        assert!(!account.contains("<script>"));
+        assert!(
+            !account.contains("MiB stored"),
+            "the account page holds no ledger number"
+        );
+        assert!(account.contains("class=\"page-title\">Account<"));
+
+        let storage = storage_page(Locale::En, &i18n, &assets, &view).into_string();
+        assert!(storage.contains("2 MiB stored"));
+        let experiences = i18n.format(
+            Locale::En,
+            "settings.storage_experiences_value",
+            &[("count", "3")],
+        );
+        assert!(
+            storage.contains(&experiences),
+            "the ledger count comes from the store"
+        );
+        assert!(!storage.contains("acct_000000000000000000000000"));
     }
 
     #[test]

@@ -17,6 +17,7 @@ pub mod device;
 pub mod discover;
 pub mod exchange;
 pub mod home;
+pub mod me;
 pub mod not_found;
 pub mod placeholders;
 pub mod play;
@@ -126,6 +127,7 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             put(presence::put_endpoint).delete(presence::delete_endpoint),
         )
         .route(PublicSurface::MePresence.path(), get(presence::me_endpoint))
+        .route(PublicSurface::Me.path(), get(me::me_endpoint))
         .route(
             PublicSurface::PublishTicket.path(),
             post(publish::ticket_endpoint),
@@ -153,6 +155,14 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         .route(
             PublicSurface::Settings.path(),
             get(settings::settings_endpoint),
+        )
+        .route(
+            PublicSurface::SettingsAccountPage.path(),
+            get(settings::account_page_endpoint),
+        )
+        .route(
+            PublicSurface::SettingsStoragePage.path(),
+            get(settings::storage_page_endpoint),
         )
         .route(
             PublicSurface::Signout.path(),

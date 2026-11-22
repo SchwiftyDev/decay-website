@@ -382,6 +382,39 @@ pub fn session_cookie(token: &SessionToken, ttl_secs: i64) -> Result<HeaderValue
         .map_err(|error| Error::Config(format!("invalid session cookie: {error}")))
 }
 
+/// Viewer-hint cookie name. It says "a session exists" and nothing else, so a page can skip `/v1/me` for an
+/// anonymous visitor without asking the server who they are. It carries no identity and grants nothing.
+pub const VIEWER_HINT_COOKIE: &str = "decay_viewer";
+
+/// Lifetime of the hint: a day, so a signed-in visitor is not asked again every page.
+pub const VIEWER_HINT_TTL_SECS: i64 = 86_400;
+
+/// Build the `Set-Cookie` header for the viewer hint.
+pub fn viewer_hint_cookie() -> Result<HeaderValue> {
+    let cookie = Cookie::build((VIEWER_HINT_COOKIE, "1"))
+        .path("/")
+        .secure(true)
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .max_age(cookie::time::Duration::seconds(VIEWER_HINT_TTL_SECS))
+        .build();
+    HeaderValue::from_str(&cookie.to_string())
+        .map_err(|error| Error::Config(format!("invalid viewer hint cookie: {error}")))
+}
+
+/// Build the `Set-Cookie` header that clears the viewer hint.
+pub fn clear_viewer_hint_cookie() -> Result<HeaderValue> {
+    let cookie = Cookie::build((VIEWER_HINT_COOKIE, ""))
+        .path("/")
+        .secure(true)
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .max_age(cookie::time::Duration::ZERO)
+        .build();
+    HeaderValue::from_str(&cookie.to_string())
+        .map_err(|error| Error::Config(format!("invalid viewer hint cookie: {error}")))
+}
+
 /// Build a `Set-Cookie` header that clears the session cookie.
 pub fn clear_session_cookie() -> Result<HeaderValue> {
     let cookie = Cookie::build((SESSION_COOKIE, ""))
@@ -478,6 +511,17 @@ mod tests {
         assert!(!value.contains("Domain="));
         let parsed = token_from_cookie_header(value).unwrap();
         assert_eq!(parsed.expose(), token.expose());
+        let hint = viewer_hint_cookie().unwrap();
+        let hint = hint.to_str().unwrap();
+        assert!(hint.starts_with("decay_viewer=1"));
+        assert!(!hint.contains("Domain="));
+        assert!(
+            clear_viewer_hint_cookie()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
         assert!(
             clear_session_cookie()
                 .unwrap()
