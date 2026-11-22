@@ -92,7 +92,7 @@ body.design-site .button--primary {
 
 
 def own_asset(path: str) -> bool:
-    return path in ASSET_FILES or path.startswith(("/fonts/", "/assets/"))
+    return path.lstrip("/") in ASSET_FILES or path.startswith(("/fonts/", "/assets/"))
 
 
 def build() -> None:
@@ -134,12 +134,21 @@ def build() -> None:
     if fonts.is_dir():
         shutil.copytree(fonts, OUT / "fonts")
 
-    for relative in set(re.findall(r'(?:href|src)="/assets/([^"?]+)', text)):
+    def copy_asset(relative: str) -> None:
         asset = EDGE / "assets" / relative
-        if asset.is_file():
-            target = OUT / "assets" / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(asset, target)
+        if not asset.is_file():
+            return
+        target = OUT / "assets" / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(asset, target)
+
+    for relative in set(re.findall(r'(?:href|src)="/assets/([^"?]+)', text)):
+        copy_asset(relative)
+
+    # The font face sheets name their files by absolute asset path, so the CSS has to be read to find them.
+    for stylesheet in OUT.rglob("*.css"):
+        for relative in set(re.findall(r'url\(["\']?/assets/([^"\')]+)', stylesheet.read_text(encoding="utf-8"))):
+            copy_asset(relative)
 
     design_css = OUT / "design.css"
     design_css.write_text(design_css.read_text(encoding="utf-8") + IDENTITY_CSS, encoding="utf-8")
