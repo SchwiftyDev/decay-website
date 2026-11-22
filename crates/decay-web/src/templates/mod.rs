@@ -2630,6 +2630,8 @@ pub struct WelcomePage<'a> {
     pub date_of_birth: &'a str,
     /// A sentence for the card: which field to change.
     pub message: Option<&'a str>,
+    /// The `name` of the input the message is about, so only that field is marked wrong.
+    pub field: Option<&'a str>,
 }
 
 /// The profile step (`/welcome`): the second half of signing up, and the only page a half-made account can reach.
@@ -2640,11 +2642,18 @@ pub fn welcome_page(
     assets: &AssetUrls,
     parts: WelcomePage<'_>,
 ) -> Markup {
-    let invalid = if parts.message.is_some() {
-        "field field--invalid"
-    } else {
-        "field"
+    // A refusal is about one value. Marking all three fields red says "every answer here is wrong", which sends a
+    // person back over fields that were already accepted.
+    let field_class = |name: &str| {
+        if parts.field == Some(name) {
+            "field field--invalid"
+        } else {
+            "field"
+        }
     };
+    let handle_class = field_class("handle");
+    let display_class = field_class("display_name");
+    let dob_class = field_class("date_of_birth");
     let content = html! {
         p class="auth-step" { (i18n.t(locale, "welcome.step")) }
         h1 class="auth-title" { (i18n.t(locale, "welcome.heading")) }
@@ -2665,7 +2674,7 @@ pub fn welcome_page(
         }
         form method="post" action="/welcome" class="auth-form" novalidate="" {
             (csrf_field(parts.csrf))
-            div class="field" {
+            div class=(handle_class) {
                 label class="field__label" for="welcome-handle" { (i18n.t(locale, "welcome.handle")) }
                 div class="field__control" {
                     input
@@ -2684,7 +2693,7 @@ pub fn welcome_page(
                     span class="field__msg" { (i18n.t(locale, "welcome.handle_help")) }
                 }
             }
-            div class=(invalid) {
+            div class=(display_class) {
                 label class="field__label" for="welcome-display" { (i18n.t(locale, "welcome.display")) }
                 div class="field__control" {
                     input
@@ -2702,7 +2711,7 @@ pub fn welcome_page(
                     span class="field__msg" { (i18n.t(locale, "welcome.display_help")) }
                 }
             }
-            div class=(invalid) {
+            div class=(dob_class) {
                 label class="field__label" for="welcome-dob" { (i18n.t(locale, "welcome.dob")) }
                 div class="field__control" {
                     input

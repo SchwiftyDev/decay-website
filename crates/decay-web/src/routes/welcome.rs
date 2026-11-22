@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::auth::session::{Session, SessionToken, token_from_cookie_header};
-use crate::data::accounts::{Accounts, ProfileOutcome};
+use crate::data::accounts::{Accounts, ProfileField, ProfileOutcome};
 use crate::error::AppError;
 use crate::templates::{WelcomePage, welcome_page};
 
@@ -71,6 +71,7 @@ pub async fn welcome_page_endpoint(State(state): State<AppState>, headers: Heade
             display_name: &display_name,
             date_of_birth: "",
             message: None,
+            field: None,
         },
         Some(&csrf),
     )
@@ -115,15 +116,18 @@ pub async fn welcome_submit_endpoint(
             &form.date_of_birth,
         )
         .await;
-    let message = match outcome {
+    let (message, field) = match outcome {
         Ok(ProfileOutcome::Completed) => return redirect("/home"),
-        Ok(ProfileOutcome::HandleTaken) => Some(
-            state
-                .i18n
-                .t(locale, "welcome.handle_taken")
-                .into_owned(),
+        Ok(ProfileOutcome::HandleTaken) => (
+            Some(
+                state
+                    .i18n
+                    .t(locale, "welcome.handle_taken")
+                    .into_owned(),
+            ),
+            Some(ProfileField::Handle),
         ),
-        Ok(ProfileOutcome::Refused(reason)) => Some(reason.to_owned()),
+        Ok(ProfileOutcome::Refused(field, reason)) => (Some(reason.to_owned()), Some(field)),
         Err(error) => {
             tracing::error!(error = %error, "welcome could not save the profile");
             return AppError::Internal.into_response();
@@ -141,6 +145,7 @@ pub async fn welcome_submit_endpoint(
             display_name: &form.display_name,
             date_of_birth: &form.date_of_birth,
             message: message.as_deref(),
+            field: field.map(ProfileField::input_name),
         },
         Some(&csrf),
     )

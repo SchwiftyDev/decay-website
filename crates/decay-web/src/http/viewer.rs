@@ -14,7 +14,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::app::AppState;
-use crate::auth::session::{has_viewer_hint, token_from_cookie_header};
+use crate::auth::session::{has_viewer_hint, token_from_cookie_header, viewer_hint_cookie};
 use crate::data::accounts::Accounts;
 
 /// What the shell knows about the visitor.
@@ -82,7 +82,17 @@ pub async fn attach(State(state): State<AppState>, request: Request, next: Next)
             .insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
         return response;
     }
-    VIEWER.scope(viewer, next.run(request)).await
+    let signed_in = viewer.signed_in();
+    let mut response = VIEWER.scope(viewer, next.run(request)).await;
+    // Re-state the hint on every signed-in response. A session issued before the hint became readable still carries an
+    // HttpOnly copy, and only the page can use the readable one, so without this a visitor would stay "signed out" on
+    // the static pages until they happened to sign in again.
+    if signed_in
+        && let Ok(hint) = viewer_hint_cookie()
+    {
+        response.headers_mut().append(header::SET_COOKIE, hint);
+    }
+    response
 }
 
 /// Paths an unfinished account may still reach: the profile step itself, the way out, and the plumbing that draws

@@ -395,10 +395,13 @@ pub const VIEWER_HINT_TTL_SECS: i64 = 86_400;
 
 /// Build the `Set-Cookie` header for the viewer hint.
 pub fn viewer_hint_cookie() -> Result<HeaderValue> {
+    // Deliberately readable by the page: it says "a session exists" and nothing else, which is what lets the static
+    // chrome skip `/v1/me` for an anonymous visitor. It carries no identity and grants nothing, so a script reading it
+    // learns only what the Sign in button already shows.
     let cookie = Cookie::build((VIEWER_HINT_COOKIE, "1"))
         .path("/")
         .secure(true)
-        .http_only(true)
+        .http_only(false)
         .same_site(SameSite::Lax)
         .max_age(cookie::time::Duration::seconds(VIEWER_HINT_TTL_SECS))
         .build();
@@ -411,7 +414,7 @@ pub fn clear_viewer_hint_cookie() -> Result<HeaderValue> {
     let cookie = Cookie::build((VIEWER_HINT_COOKIE, ""))
         .path("/")
         .secure(true)
-        .http_only(true)
+        .http_only(false)
         .same_site(SameSite::Lax)
         .max_age(cookie::time::Duration::ZERO)
         .build();

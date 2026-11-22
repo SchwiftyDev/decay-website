@@ -24,6 +24,8 @@ pub struct MeView {
     pub pseudonym: String,
     /// The creator handle, when the account has one.
     pub handle: Option<String>,
+    /// The name the person chose for their profile, when they have one.
+    pub display_name: Option<String>,
     /// Committed bytes.
     pub committed: i64,
     /// Bytes an upload has claimed.
@@ -50,6 +52,7 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
     let mut view = MeView {
         pseudonym: session.subject.as_str().to_owned(),
         handle: None,
+        display_name: None,
         committed: 0,
         reserved: 0,
         experiences: 0,
@@ -59,6 +62,7 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
         let accounts = Accounts::new(db.pool().clone());
         if let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await {
             view.handle = account.handle;
+            view.display_name = account.display_name;
             if let Ok(usage) = Storage::new(db.pool().clone())
                 .account_usage(account.id)
                 .await

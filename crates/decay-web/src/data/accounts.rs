@@ -68,7 +68,7 @@ pub enum HandleProblem {
     TooLong,
     /// A character outside `a-z`, `0-9`, `-` and `_`.
     BadCharacter,
-    /// The first character is not a letter or a digit.
+    /// The first character is not a lower-case letter or a digit.
     BadStart,
 }
 
@@ -78,7 +78,7 @@ impl fmt::Display for HandleProblem {
             Self::TooShort => "a handle needs at least 3 characters",
             Self::TooLong => "a handle is at most 32 characters",
             Self::BadCharacter => "a handle uses lower-case letters, digits, - and _",
-            Self::BadStart => "a handle starts with a letter or a digit",
+            Self::BadStart => "a handle starts with a lower-case letter or a digit",
         };
         formatter.write_str(text)
     }
@@ -213,6 +213,29 @@ impl AccountRow {
     }
 }
 
+/// Which part of the profile a refusal is about, so the form can mark that field and not all three.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProfileField {
+    /// The unique public username.
+    Handle,
+    /// The name shown on the profile.
+    DisplayName,
+    /// The date of birth.
+    DateOfBirth,
+}
+
+impl ProfileField {
+    /// The `name` of the input this field is.
+    #[must_use]
+    pub const fn input_name(self) -> &'static str {
+        match self {
+            Self::Handle => "handle",
+            Self::DisplayName => "display_name",
+            Self::DateOfBirth => "date_of_birth",
+        }
+    }
+}
+
 /// The answer a profile completion gives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProfileOutcome {
@@ -220,8 +243,8 @@ pub enum ProfileOutcome {
     Completed,
     /// Another live account holds that handle.
     HandleTaken,
-    /// The value was refused before the database saw it, with a sentence for the form.
-    Refused(&'static str),
+    /// A value was refused before the database saw it: which field, with a sentence for the form.
+    Refused(ProfileField, &'static str),
 }
 
 /// Whether `text` is a real calendar date written `YYYY-MM-DD`. The column checks the shape; this checks that the
@@ -525,33 +548,50 @@ impl Accounts {
         display_name: &str,
         date_of_birth: &str,
     ) -> Result<ProfileOutcome> {
-        if let Err(problem) = check_handle(handle) {
-            return Ok(ProfileOutcome::Refused(match problem {
-                HandleProblem::TooShort => "a username needs at least 3 characters",
-                HandleProblem::TooLong => "a username is at most 32 characters",
-                HandleProblem::BadCharacter => "a username uses lower-case letters, digits, - and _",
-                HandleProblem::BadStart => "a username starts with a letter or a digit",
-            }));
+        // A username is stored lower-case, and `Decayu` and `decayu` are the same name to the person typing it. Folding
+        // here means the mixed-case name a person naturally types is accepted instead of being refused by a rule they
+        // cannot see, and the unique index still decides who holds the name.
+        let handle = handle.trim().to_ascii_lowercase();
+        if let Err(problem) = check_handle(&handle) {
+            return Ok(ProfileOutcome::Refused(
+                ProfileField::Handle,
+                match problem {
+                    HandleProblem::TooShort => "a username needs at least 3 characters",
+                    HandleProblem::TooLong => "a username is at most 32 characters",
+                    HandleProblem::BadCharacter => {
+                        "a username uses lower-case letters, digits, hyphens and underscores"
+                    }
+                    HandleProblem::BadStart => {
+                        "a username starts with a lower-case letter or a digit"
+                    }
+                },
+            ));
         }
         if let Err(problem) = check_display_name(display_name) {
-            return Ok(ProfileOutcome::Refused(problem));
+            return Ok(ProfileOutcome::Refused(ProfileField::DisplayName, problem));
         }
         if !check_date_of_birth(date_of_birth) {
-            return Ok(ProfileOutcome::Refused("enter a real date of birth"));
+            return Ok(ProfileOutcome::Refused(
+                ProfileField::DateOfBirth,
+                "enter a real date of birth",
+            ));
         }
         let result = sqlx::query(
             "UPDATE account SET handle = $2, display_name = $3, date_of_birth = $4 \
              WHERE pseudonym = $1 AND state = 'active'",
         )
         .bind(pseudonym)
-        .bind(handle)
+        .bind(&handle)
         .bind(display_name.trim())
         .bind(date_of_birth)
         .execute(&self.pool)
         .await;
         match result {
             Ok(done) if done.rows_affected() == 1 => Ok(ProfileOutcome::Completed),
-            Ok(_) => Ok(ProfileOutcome::Refused("that account is not active")),
+            Ok(_) => Ok(ProfileOutcome::Refused(
+                ProfileField::Handle,
+                "that account is not active",
+            )),
             Err(error) if is_unique_violation(&error) => Ok(ProfileOutcome::HandleTaken),
             Err(error) => Err(error.into()),
         }

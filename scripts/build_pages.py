@@ -1142,6 +1142,10 @@ print("all pages built from one chrome definition")# ---------- Sign in and sign
 
 ACCOUNT_CHIP_RE = re.compile(r'<div class="topbar__account">.*?</div>', re.S)
 
+# The chip above is the signed-out face of the shell. This script is what turns it into the signed-in one, using the
+# `decay_viewer` hint and one `/v1/me`; a page without it would keep telling a signed-in visitor to sign in.
+VIEWER_TAG = '<script src="/viewer.js" defer=""></script>'
+
 
 def set_account_state(text: str) -> str:
     text = text.replace(EXCHANGE_LINK, "")
@@ -1149,9 +1153,12 @@ def set_account_state(text: str) -> str:
         text = cut_settings_menu(text)
     text = ACCOUNT_CHIP_RE.sub("", text)
     assert '<div class="topbar__actions">' in text, "topbar actions missing"
-    return text.replace(
+    text = text.replace(
         '<div class="topbar__actions">', '<div class="topbar__actions">' + ACCOUNT_CHIP, 1
     )
+    if "/viewer.js" not in text:
+        text = text.replace("</head>", VIEWER_TAG + "\n</head>")
+    return text
 
 
 for page_file in sorted(EDGE.rglob("*.html")):
