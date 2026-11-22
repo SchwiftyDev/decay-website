@@ -136,6 +136,26 @@ the Worker proxies `/auth/` to it. Four things have to exist:
 Until all four are true, the static stub is what the button opens. Nothing else in the flow needs writing: the routes,
 the code exchange, the `id` lookup and the session are in `routes/discord.rs` and `auth/discord.rs`.
 
+## Running the origin today
+
+`d8.ie` is served by Pages for the static pages and by this checkout's origin for the dynamic ones,
+joined by a named Cloudflare Tunnel and the `decay-router` Worker:
+
+1. `cloudflared tunnel run decay-origin` with the token; ingress `origin.d8.ie` -> `http://127.0.0.1:8080`
+   and `httpHostHeader: d8.ie`, because the origin's host policy accepts only its `base_url` host.
+2. The origin runs with `server.environment = "production"` (HSTS, `upgrade-insecure-requests`, JSON
+   logs), `behind_proxy = true` and loopback in `server.trusted_proxies`, since cloudflared is the
+   immediate peer. `config/production.example.toml` is the template; secrets stay in the environment
+   (`DECAY_DATABASE_URL`, `DECAY_CSRF_KEY`, `DECAY_EDGE_HMAC_KEY`).
+3. Worker routes: `/login`, `/login/*`, `/signup`, `/signup/*`, `/signout`, `/signout/*`, `/auth/*`,
+   `/v1/*`, `/admin/*`, `/static/*`, `/users/*`. Everything else, including `/assets/`, stays on Pages.
+4. `ORIGIN` and `ORIGIN_SECRET` on the Worker; `ORIGIN_SECRET` must be the same base64url value as
+   `DECAY_EDGE_HMAC_KEY`, because both sides decode it to the 32 bytes they key HMAC-SHA256 with.
+
+Dynamic pages therefore only answer while this machine and the tunnel are up; the static pages do not
+depend on either. Nothing here is installed as a Windows service yet, so a reboot stops the dynamic
+half until both commands are run again.
+
 ## Future origin
 
 The production origin is `config/production.example.toml` plus environment-only secrets. Before

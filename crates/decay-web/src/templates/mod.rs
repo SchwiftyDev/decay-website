@@ -2512,12 +2512,12 @@ pub fn signin_page(
             }
             // The same hairline section and pill the settings pages use, so signing in looks like the product.
             section class="settings-section" {
-                h2 { (i18n.t(locale, "auth.discord")) }
+                h2 { (i18n.t(locale, "auth.discord.heading")) }
                 div class="field-row" {
                     div {
                         span class="field-label" { (i18n.t(locale, "auth.discord")) }
                         span class="field-value" {
-                            @if discord { (i18n.t(locale, "auth.signin.lede")) }
+                            @if discord { (i18n.t(locale, "auth.discord.row")) }
                             @else { (i18n.t(locale, "auth.discord.unavailable")) }
                         }
                     }
@@ -2558,12 +2558,12 @@ pub fn signup_page(
                 p class="settings-message" role="alert" { (text) }
             }
             section class="settings-section" {
-                h2 { (i18n.t(locale, "auth.discord")) }
+                h2 { (i18n.t(locale, "auth.discord.heading")) }
                 div class="field-row" {
                     div {
                         span class="field-label" { (i18n.t(locale, "auth.discord")) }
                         span class="field-value" {
-                            @if discord { (i18n.t(locale, "auth.signup.lede")) }
+                            @if discord { (i18n.t(locale, "auth.discord.row")) }
                             @else { (i18n.t(locale, "auth.discord.unavailable")) }
                         }
                     }
