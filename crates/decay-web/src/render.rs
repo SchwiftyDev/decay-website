@@ -439,6 +439,7 @@ mod tests {
             fs::write(dir.path().join(name), b"/* fixture */").expect("asset");
         }
         fs::write(dir.path().join("carousel.js"), b"void 0;").expect("asset");
+        fs::write(dir.path().join("date-entry.js"), b"void 0;").expect("asset");
         fs::create_dir_all(dir.path().join("fonts")).expect("fonts");
         for font in [
             "inter-latin-wght.woff2",

@@ -2717,6 +2717,7 @@ pub fn auth_layout(
                 link rel="stylesheet" href=(assets.site_css);
                 link rel="stylesheet" href=(assets.focused_css);
                 link rel="stylesheet" href=(assets.product_theme_css);
+                script src=(assets.date_entry_js) defer="" {}
             }
             body class="auth-body" {
                 a class="skip-link" href="#main" { (skip_label) }
@@ -3033,6 +3034,7 @@ mod tests {
         fs::write(directory.path().join("site.css"), "body{margin:0}").unwrap();
         fs::write(directory.path().join("favicon.svg"), "<svg></svg>").unwrap();
         fs::write(directory.path().join("carousel.js"), "void 0;").unwrap();
+        fs::write(directory.path().join("date-entry.js"), "void 0;").unwrap();
         fs::write(directory.path().join("focused.css"), "body{}").unwrap();
         fs::write(directory.path().join("product-theme.css"), "body{}").unwrap();
         let store = AssetStore::load(directory.path()).unwrap();
@@ -3062,6 +3064,34 @@ mod tests {
         // Signed out, the topbar offers the way in.
         assert!(page.contains("class=\"topbar__link\" href=\"/login\""));
         assert!(page.contains("href=\"/signup\""));
+    }
+
+    #[test]
+    fn welcome_date_entry_is_wired_to_the_space_helper() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = welcome_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            WelcomePage {
+                csrf: "csrf",
+                handle: "buffy",
+                display_name: "Buffy",
+                birth_month: "03",
+                birth_day: "27",
+                birth_year: "2004",
+                message: None,
+                field: None,
+            },
+        )
+        .into_string();
+        let month = page.find("id=\"welcome-dob-month\"").unwrap();
+        let day = page.find("id=\"welcome-dob-day\"").unwrap();
+        let year = page.find("id=\"welcome-dob-year\"").unwrap();
+        assert!(month < day && day < year, "date segments are out of order");
+        assert!(page.contains("date-entry.js"), "date helper is not loaded");
     }
 
     #[test]

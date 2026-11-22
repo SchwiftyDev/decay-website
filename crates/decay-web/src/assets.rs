@@ -1,8 +1,8 @@
 //! Content-addressed static assets.
 //!
 //! Every asset is served from an immutable URL containing its BLAKE3 hash.
-//! Only known, first-party formats are accepted. JavaScript is limited to one
-//! small, explicitly budgeted first-party island. The store is built at startup,
+//! Only known, first-party formats are accepted. JavaScript is limited to
+//! small, explicitly budgeted first-party islands. The store is built at startup,
 //! so a missing or oversized asset is a deploy failure rather than a runtime
 //! surprise.
 //!
@@ -122,6 +122,8 @@ pub struct AssetUrls {
     pub favicon: String,
     /// Immutable URL for the page enhancement script.
     pub carousel_js: String,
+    /// Immutable URL for the date entry helper.
+    pub date_entry_js: String,
 }
 
 impl AssetUrls {
@@ -155,6 +157,7 @@ impl AssetUrls {
             bio_fonts_css: resolve("bio-fonts.css")?,
             favicon: resolve("favicon.svg")?,
             carousel_js: resolve("carousel.js")?,
+            date_entry_js: resolve("date-entry.js")?,
         })
     }
 }
