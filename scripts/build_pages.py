@@ -284,6 +284,26 @@ def page(title: str, content: str, rail: str | None = None, nav: str | None = No
     return text
 
 
+# ---------- Account state ----------
+# The edge tree is static, so this is the signed-out face of the shell. The chip goes in the top bar of every page;
+# the two pages below are the forms the origin serves dynamically once it is deployed.
+ACCOUNT_CHIP = (
+    '<div class="topbar__account">'
+    '<a class="topbar__link" href="/login">Sign in</a>'
+    '<a class="button button--primary" href="/signup">Sign up</a>'
+    "</div>"
+)
+
+_ORIGINAL_PAGE = page
+
+
+def page(title: str, content: str, rail: str | None = None, nav: str | None = None, busy: bool = False) -> str:
+    text = _ORIGINAL_PAGE(title, content, rail=rail, nav=nav, busy=busy)
+    exchange = '<a class="topbar__link" href="/exchange">The Exchange</a>'
+    assert text.count(exchange) == 1, "top bar actions moved"
+    return text.replace(exchange, exchange + ACCOUNT_CHIP)
+
+
 # ---------- Home ----------
 
 FRIENDS_CONTROLS = (
@@ -1126,3 +1146,79 @@ for page_path in sorted(EDGE.rglob("*.html")):
         print(f"refreshed {relative}")
 
 print("all pages built from one chrome definition")
+
+
+# ---------- Sign in and sign up ----------
+# The static face of the two forms the origin owns. The form posts to the origin's path, so the page is honest about
+# where the account lives; the Google button is the origin's start route, never a client-side fake.
+
+AUTH_NOTE = (
+    '<p class="settings-note">Accounts are served by the game origin. These forms and the Google button '
+    'open there, on the same paths.</p>'
+)
+
+write(
+    "login/index.html",
+    page(
+        "Sign in",
+        page_head("Sign in")
+        + '<p class="lede">Welcome back. Sign in with Google, or with the name and password you chose.</p>'
+        + '<a class="button button--primary" href="/auth/google/start">Continue with Google</a>'
+        + '<p class="settings-note">or</p>'
+        + '<form class="settings-form" method="post" action="/login">'
+        + '<label for="signin-handle">Name</label>'
+        + '<input id="signin-handle" name="handle" autocomplete="username" required>'
+        + '<label for="signin-password">Password</label>'
+        + '<input id="signin-password" name="password" type="password" autocomplete="current-password" required>'
+        + '<button class="button button--primary" type="submit">Sign in</button>'
+        + "</form>"
+        + AUTH_NOTE
+        + '<p class="settings-note"><a href="/signup">No account yet? Create one.</a></p>',
+    ),
+)
+
+write(
+    "signup/index.html",
+    page(
+        "Create an account",
+        page_head("Create an account")
+        + '<p class="lede">Choose a name and a password, or create an account with Google. '
+        'You will get ten recovery codes, shown once.</p>'
+        + '<a class="button button--primary" href="/auth/google/start">Continue with Google</a>'
+        + '<p class="settings-note">or</p>'
+        + '<form class="settings-form" method="post" action="/signup">'
+        + '<label for="signup-handle">Name</label>'
+        + '<input id="signup-handle" name="handle" autocomplete="username" minlength="3" maxlength="32" required>'
+        + '<label for="signup-password">Password</label>'
+        + '<input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="12" required>'
+        + '<button class="button button--primary" type="submit">Create account</button>'
+        + "</form>"
+        + AUTH_NOTE
+        + '<p class="settings-note"><a href="/login">Already have an account? Sign in.</a></p>',
+    ),
+)
+
+
+# ---------- Account chip sweep ----------
+# Home is written straight from the snapshot rather than through `page()`, so the chip is swept over the finished tree:
+# one definition, every document that carries the top bar.
+
+EXCHANGE_LINK = '<a class="topbar__link" href="/exchange">The Exchange</a>'
+for page_file in sorted(EDGE.rglob("*.html")):
+    text = page_file.read_text(encoding="utf-8")
+    if "topbar__account" in text or text.count(EXCHANGE_LINK) != 1:
+        continue
+    page_file.write_text(text.replace(EXCHANGE_LINK, EXCHANGE_LINK + ACCOUNT_CHIP), encoding="utf-8")
+print("account chip swept over the edge tree")
+
+
+write(
+    "auth/google/start/index.html",
+    page(
+        "Google sign-in",
+        page_head("Google sign-in")
+        + '<p class="lede">Google sign-in is served by the game origin. Until that host answers, '
+        'use the name and password form.</p>'
+        + '<p class="settings-note"><a href="/login">Back to sign in</a></p>',
+    ),
+)

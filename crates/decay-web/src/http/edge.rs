@@ -38,7 +38,8 @@ pub const MAX_SKEW_SECS: i64 = 60;
 ///
 /// Health probes are deliberately absent: the platform checks the origin directly, so they are D4's named
 /// exception rather than a path the Worker has to sign.
-pub const DYNAMIC_PREFIXES: &[&str] = &["/login", "/signup", "/signout", "/v1/", "/admin/"];
+pub const DYNAMIC_PREFIXES: &[&str] =
+    &["/login", "/signup", "/signout", "/auth/", "/v1/", "/admin/"];
 
 /// Whether a path must come through the edge.
 #[must_use]
