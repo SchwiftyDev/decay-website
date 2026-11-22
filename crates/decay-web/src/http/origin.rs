@@ -69,6 +69,7 @@ impl HostPolicy {
             if let Some(origin) = headers
                 .get(header::ORIGIN)
                 .and_then(|value| value.to_str().ok())
+                && !is_null_origin(origin)
                 && !self.allows_origin(origin)
             {
                 return Err(Error::Parse("cross-origin write refused".to_owned()));
@@ -121,6 +122,16 @@ fn host_without_port(value: &str) -> Option<&str> {
     Some(value.split_once(':').map_or(value, |(host, _)| host))
 }
 
+/// Whether an `Origin` value names no origin at all.
+///
+/// A sandboxed document, a `data:` or `blob:` page and an extension's own page all send `null`. That is the absence
+/// of an origin rather than a different one, so the write falls through to the `Sec-Fetch-Site` check - which refuses
+/// a cross-site submission - and to the CSRF token, which is the control that actually authorises the request.
+#[must_use]
+fn is_null_origin(origin: &str) -> bool {
+    origin.trim().eq_ignore_ascii_case("null")
+}
+
 /// Whether the method is safe and therefore exempt from origin checks.
 #[must_use]
 pub fn is_safe(method: &Method) -> bool {
@@ -159,6 +170,27 @@ mod tests {
         assert!(!policy.allows_origin("https://evil.example"));
         assert!(!policy.allows_origin("null"));
         assert!(!policy.allows_origin("http://decay.example"));
+    }
+
+    #[test]
+    fn f05_a_null_origin_is_absence_not_a_foreign_origin() {
+        let policy = policy();
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "decay.example".parse().unwrap());
+        headers.insert(header::ORIGIN, "null".parse().unwrap());
+        assert!(policy.check(&Method::POST, &headers).is_ok());
+
+        headers.insert("sec-fetch-site", "cross-site".parse().unwrap());
+        assert!(policy.check(&Method::POST, &headers).is_err());
+    }
+
+    #[test]
+    fn f05_a_foreign_origin_is_still_refused() {
+        let policy = policy();
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "decay.example".parse().unwrap());
+        headers.insert(header::ORIGIN, "https://evil.example".parse().unwrap());
+        assert!(policy.check(&Method::POST, &headers).is_err());
     }
 
     #[test]
