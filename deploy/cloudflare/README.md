@@ -20,6 +20,13 @@ R2 is enabled. Three Standard buckets exist, all empty at setup time:
 | `decay-private` | User media, uploads, exports, shard census snapshots and temporary work | Permanently private |
 | `decay-backups` | Encrypted Postgres, config and audit backups | Permanently private |
 
+`decay-public` is the only bucket that may hold anything today: the rendered capture the
+`decay-router` Worker serves (`site/manifest.json` plus content-addressed page objects), written by
+`scripts/publish_site.py`. `decay-private` and `decay-backups` carry a zero cap in
+`spec/cloudflare.toml`, and the guard refuses an object in either, because the account rows, the
+sessions and the dumps live in `E:\Projects\idk\data` on the origin machine. A dump held by the
+same vendor that serves the edge is not an off-machine copy.
+
 This is object storage, not a live shard registry. Shard presence stays in the platform directory;
 `decay-private/shards/` holds exported census snapshots and expires them after 30 days. Do not
 write a heartbeat loop into R2.
@@ -97,6 +104,8 @@ object, caches it for 60 s, and streams the page object the map names.
 cd website
 cargo run -q -p decay-web -- render --out tmp/capture     # 26 objects + site/manifest.json
 node --test deploy/cloudflare/worker/test/index.test.js    # the Worker against an in-memory bucket
+python scripts/publish_site.py            # render, check the caps, print the plan
+python scripts/publish_site.py --apply    # upload, prune stale site/ objects, read the manifest back
 ```
 
 The manifest contract is `render::Manifest` / `D47`: `version` 1, `fallback` (path `/*`), and `pages` of

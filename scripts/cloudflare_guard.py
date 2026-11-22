@@ -3,8 +3,10 @@
 
 Local checks are deterministic and need no credentials. The Cloudflare check
 proves that the account still has the three expected R2 buckets, that every
-bucket is empty, that public r2.dev access is disabled, that the retention rules
-exist and that no subscription has a positive fixed price.
+bucket is inside its declared object and byte cap (`decay-public` holds the
+rendered site; `decay-private` and `decay-backups` must stay at zero), that
+public r2.dev access is disabled, that the retention rules exist and that no
+subscription has a positive fixed price.
 
 Run the deploy wrapper, not `wrangler pages deploy` directly.
 """
@@ -144,6 +146,46 @@ def budget_plan() -> dict[str, dict[str, int]]:
     return plan
 
 
+def bucket_caps() -> dict[str, dict[str, int]]:
+    """Per-bucket object and byte caps, refused rather than defaulted.
+
+    The rendered site is the only thing R2 may hold. Account rows, sessions and dumps
+    stay on the machine: a dump stored by the same vendor that serves the edge is not
+    an off-machine copy, and a bucket that quietly accepts one is a storage bill
+    waiting to happen. A bucket missing from the table fails the gate.
+    """
+    config = load_toml(CONFIG)["zero_spend"]
+    declared = config.get("bucket_caps") or {}
+    buckets = list(config["r2_buckets"])
+    plan = budget_plan()
+    blocked_bytes = plan["r2_storage_bytes"]["block"]
+    blocked_objects = plan["r2_class_a_operations"]["block"]
+    caps: dict[str, dict[str, int]] = {}
+    for bucket in buckets:
+        entry = declared.get(bucket)
+        if not isinstance(entry, dict):
+            fail(f"cloudflare.toml has no [zero_spend.bucket_caps.{bucket}]")
+        objects = int(entry.get("objects", -1))
+        size = int(entry.get("bytes", -1))
+        if objects < 0 or size < 0:
+            fail(f"bucket_caps.{bucket} needs non-negative objects and bytes")
+        if size > blocked_bytes:
+            fail(
+                f"bucket_caps.{bucket}.bytes is {size}, above the {blocked_bytes}-byte "
+                "block tier of the storage line"
+            )
+        if objects > blocked_objects:
+            fail(
+                f"bucket_caps.{bucket}.objects is {objects}, above the {blocked_objects} "
+                "block tier of the write line"
+            )
+        caps[bucket] = {"objects": objects, "bytes": size}
+    extra = set(declared) - set(buckets)
+    if extra:
+        fail(f"bucket_caps names buckets that are not in r2_buckets: {sorted(extra)}")
+    return caps
+
+
 def check_local() -> None:
     config = load_toml(CONFIG)["static_tree"]
     routes = load_toml(ROUTES)["routes"]
@@ -273,14 +315,21 @@ def run_wrangler(*args: str) -> str:
     return output
 
 
+def s3_client():
+    """The R2 client, from the same ignored env file the publisher uses."""
+    from r2_client import R2
+
+    values = {name: os.environ.get(name) for name in
+              ("R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")}
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        fail(f"missing credentials in the environment: {', '.join(missing)}")
+    return R2(values["R2_ENDPOINT"], values["R2_ACCESS_KEY_ID"], values["R2_SECRET_ACCESS_KEY"])
+
+
 def check_cloudflare() -> None:
     config = load_toml(CONFIG)["zero_spend"]
-    blocked_storage = budget_plan()["r2_storage_bytes"]["block"]
-    if int(config["r2_max_bytes"]) > blocked_storage:
-        fail(
-            f"r2_max_bytes is {config['r2_max_bytes']}, above the {blocked_storage}-byte "
-            "block tier of the storage line"
-        )
+    caps = bucket_caps()
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
     if not account:
         fail("CLOUDFLARE_ACCOUNT_ID is not set")
@@ -315,17 +364,23 @@ def check_cloudflare() -> None:
     if names != expected:
         fail(f"R2 buckets are {sorted(names)}, expected {sorted(expected)}")
 
+    r2 = s3_client()
     for bucket in sorted(expected):
-        info = run_wrangler("r2", "bucket", "info", bucket)
-        object_match = re.search(r"object_count:\s*(\d+)", info)
-        size_match = re.search(r"bucket_size:\s*([0-9.]+)\s*([KMGT]?B)", info)
-        if not object_match or not size_match:
-            fail(f"could not read object count or size for {bucket}")
-        objects = int(object_match.group(1))
-        if objects > int(config["r2_max_objects"]):
-            fail(f"{bucket} has {objects} objects, cap {config['r2_max_objects']}")
-        if size_match.group(1) != "0" or size_match.group(2) != "B":
-            fail(f"{bucket} has {size_match.group(0)}, cap {config['r2_max_bytes']} bytes")
+        # An exact listing, not `wrangler r2 bucket info`: that metric reported 0 objects
+        # for a bucket holding 27, so a cap check built on it could never refuse.
+        try:
+            listing = r2.list_objects(bucket)
+        except RuntimeError as error:
+            fail(str(error))
+        except os.error as error:
+            fail(f"could not list {bucket}: {error}")
+        objects = len(listing)
+        size = sum(item[1] for item in listing)
+        cap = caps[bucket]
+        if objects > cap["objects"]:
+            fail(f"{bucket} has {objects} objects, cap {cap['objects']}")
+        if size > cap["bytes"]:
+            fail(f"{bucket} has {size} bytes, cap {cap['bytes']}")
         dev_url = run_wrangler("r2", "bucket", "dev-url", "get", bucket)
         if "disabled" not in dev_url.lower():
             fail(f"{bucket} has public r2.dev access enabled")
@@ -335,7 +390,10 @@ def check_cloudflare() -> None:
         for rule in REQUIRED_LIFECYCLE[bucket]:
             if rule not in lifecycle:
                 fail(f"{bucket} is missing lifecycle rule {rule}")
-        print(f"cloudflare: {bucket} objects={objects} size=0 B dev-url=disabled lifecycle=ok")
+        print(
+            f"cloudflare: {bucket} objects={objects} size={size} B "
+            f"cap={cap['objects']} objects/{cap['bytes']} bytes dev-url=disabled lifecycle=ok"
+        )
 
 
 def main() -> int:

@@ -513,6 +513,14 @@ enable Infrequent Access (no free tier, 30-day minimum), versioning or replicati
 account must remain at zero. R2 has no spending limit; lifecycle rules and a pre-upload quota check
 are the guardrails.
 
+**R2 holds the rendered site, never accounts or dumps.** `scripts/publish_site.py` renders, checks
+`[zero_spend.bucket_caps]`, PUTs the content-addressed objects, writes `site/manifest.json` last,
+then prunes stale `site/` keys and reads the manifest back byte-for-byte. The guard enforces a
+per-bucket cap instead of "every bucket is empty", so `decay-public` may hold the capture while
+`decay-private` and `decay-backups` stay at zero objects. Account rows and dumps live in
+`E:/Projects/idk/data`; a dump stored by the same vendor that serves the edge is not an off-machine
+copy, which is why none goes to R2.
+
 **Cloudflare credentials live in `website/.env.cloudflare`, which is ignored and restricted to the
 current Windows account with `icacls`.** The website binary does not read that file. Never copy its
 values into `AGENTS.md`, source, logs or a committed config. The token was shared in a chat transcript, so rotate it after the deployment is

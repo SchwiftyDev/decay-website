@@ -60,10 +60,21 @@ queues = true
 
 [zero_spend]
 r2_buckets = ["decay-public", "decay-private", "decay-backups"]
-# Zero until P1: the correct cap for an account holding nothing is zero. P1
-# raises these to the ledger's numbers, never above tiers.block of the line.
-r2_max_objects = 0
-r2_max_bytes = 0
+# Per-bucket caps, never above tiers.block of the line they spend. The rendered
+# site is the only thing R2 may hold: account rows, sessions and dumps stay in
+# Postgres on the origin machine, and a dump held by the same vendor that serves
+# the edge is not an off-machine copy. A bucket with no cap here fails the gate
+# rather than defaulting open.
 # D21's ceiling, stated once. Cloudflare's own share is $0 as a rule rather than
 # a number: `--cloudflare` fails any subscription with a positive fixed price.
 monthly_ceiling_usd = 40
+
+[zero_spend.bucket_caps.decay-public]
+objects = 512          # one object per page plus the fallback; a prune keeps it flat
+bytes = 67_108_864     # 64 MiB; a whole capture is a few hundred KiB
+[zero_spend.bucket_caps.decay-private]
+objects = 0
+bytes = 0
+[zero_spend.bucket_caps.decay-backups]
+objects = 0
+bytes = 0
