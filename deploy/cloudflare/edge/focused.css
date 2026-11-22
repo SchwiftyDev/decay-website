@@ -1364,6 +1364,13 @@ exchange__item-label.sk-line,
   margin-block-start: var(--space-4);
 }
 
+/* The intro is not a section, so the first section keeps its hairline and its space instead of
+   butting against the paragraph the way .settings-section:first-of-type normally allows. */
+.lede + .settings-section {
+  padding-block-start: var(--space-5);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
 .auth-foot {
   margin-block-start: var(--space-5);
   color: var(--color-muted);
