@@ -118,21 +118,21 @@ npx wrangler secret put ORIGIN_SECRET
 Routing is deliberately not flipped yet: `d8.ie` and `www.d8.ie` are still the Pages custom domains (D45), and the
 `[[routes]]` block in `wrangler.toml` stays commented until the origin answers.
 
-## Google sign-in
+## Discord sign-in
 
-The button on `/login` and `/signup` is the origin's `/auth/google/start`, so it only works once the origin answers and
+The button on `/login` and `/signup` is the origin's `/auth/discord/start`, so it only works once the origin answers and
 the Worker proxies `/auth/` to it. Four things have to exist:
 
-1. A Google OAuth client (Web application) with the redirect URI `https://d8.ie/auth/google/callback`, plus
-   `http://127.0.0.1:8080/auth/google/callback` while testing locally.
-2. `[auth.google]` with `client_id`, `client_secret` and that exact `redirect_uri` in the origin's config. Absent, the
-   origin answers `/auth/google/start` with 503 "not configured" and only the password form is offered.
+1. A Discord application (Developer Portal -> OAuth2) with the redirect URI `https://d8.ie/auth/discord/callback`, plus
+   `http://127.0.0.1:8080/auth/discord/callback` while testing locally. The scope is `identify` only - no email.
+2. `[auth.discord]` with `client_id`, `client_secret` and that exact `redirect_uri` in the origin's config. Absent, the
+   origin answers `/auth/discord/start` with 503 "not configured" and the page says so.
 3. `DECAY_CSRF_KEY`, which signs the ten-minute pending-sign-in cookie (PKCE state and verifier live in it).
 4. The Worker routed on `d8.ie` with `ORIGIN` and `ORIGIN_SECRET` set, so `/auth/` reaches the origin instead of the
-   static stub under `edge/auth/google/start/`.
+   static stub under `edge/auth/discord/start/`.
 
 Until all four are true, the static stub is what the button opens. Nothing else in the flow needs writing: the routes,
-the code exchange, the `sub` lookup and the session are in `routes/google.rs` and `auth/google.rs`.
+the code exchange, the `id` lookup and the session are in `routes/discord.rs` and `auth/discord.rs`.
 
 ## Future origin
 

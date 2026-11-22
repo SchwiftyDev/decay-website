@@ -102,7 +102,7 @@ pub async fn signup_endpoint(
                 &state.i18n,
                 &state.asset_urls,
                 Some(&reason),
-                state.google.is_some(),
+                state.discord.is_some(),
             ),
             StatusCode::BAD_REQUEST,
         ),
@@ -251,7 +251,7 @@ pub async fn login_page_endpoint(State(state): State<AppState>, headers: HeaderM
         &state.i18n,
         &state.asset_urls,
         None,
-        state.google.is_some(),
+        state.discord.is_some(),
     );
     page(locale, markup, StatusCode::OK)
 }
@@ -264,7 +264,7 @@ pub async fn signup_page_endpoint(State(state): State<AppState>, headers: Header
         &state.i18n,
         &state.asset_urls,
         None,
-        state.google.is_some(),
+        state.discord.is_some(),
     );
     page(locale, markup, StatusCode::OK)
 }
@@ -283,7 +283,7 @@ fn signin_refusal(
             &state.i18n,
             &state.asset_urls,
             Some(&message),
-            state.google.is_some(),
+            state.discord.is_some(),
         ),
         status,
     )
@@ -303,7 +303,7 @@ fn signup_refusal(
             &state.i18n,
             &state.asset_urls,
             Some(&message),
-            state.google.is_some(),
+            state.discord.is_some(),
         ),
         status,
     )

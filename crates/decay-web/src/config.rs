@@ -107,42 +107,42 @@ pub struct Settings {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthConfig {
-    /// Google `OpenID` Connect. Absent means the button is not offered.
+    /// Discord OAuth. Absent means the button is not offered.
     #[serde(default)]
-    pub google: Option<GoogleConfig>,
+    pub discord: Option<DiscordConfig>,
 }
 
-/// A Google `OpenID` Connect client.
+/// A Discord OAuth client.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GoogleConfig {
+pub struct DiscordConfig {
     /// OAuth client id.
     pub client_id: String,
     /// OAuth client secret.
     pub client_secret: SecretString,
-    /// The redirect URI registered with Google.
+    /// The redirect URI registered with Discord.
     pub redirect_uri: String,
     /// Authorization endpoint.
-    #[serde(default = "default_google_authorize")]
+    #[serde(default = "default_discord_authorize")]
     pub authorize_url: String,
     /// Token endpoint.
-    #[serde(default = "default_google_token")]
+    #[serde(default = "default_discord_token")]
     pub token_url: String,
     /// Userinfo endpoint.
-    #[serde(default = "default_google_userinfo")]
+    #[serde(default = "default_discord_userinfo")]
     pub userinfo_url: String,
 }
 
-fn default_google_authorize() -> String {
-    "https://accounts.google.com/o/oauth2/v2/auth".to_owned()
+fn default_discord_authorize() -> String {
+    "https://discord.com/oauth2/authorize".to_owned()
 }
 
-fn default_google_token() -> String {
-    "https://oauth2.googleapis.com/token".to_owned()
+fn default_discord_token() -> String {
+    "https://discord.com/api/oauth2/token".to_owned()
 }
 
-fn default_google_userinfo() -> String {
-    "https://openidconnect.googleapis.com/v1/userinfo".to_owned()
+fn default_discord_userinfo() -> String {
+    "https://discord.com/api/users/@me".to_owned()
 }
 
 /// Listener and public URL configuration.

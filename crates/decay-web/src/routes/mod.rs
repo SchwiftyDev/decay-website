@@ -14,9 +14,9 @@ pub mod assets;
 pub mod character;
 pub mod creator;
 pub mod device;
+pub mod discord;
 pub mod discover;
 pub mod exchange;
-pub mod google;
 pub mod home;
 pub mod me;
 pub mod not_found;
@@ -136,12 +136,12 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         )
         .route(PublicSurface::MePresence.path(), get(presence::me_endpoint))
         .route(
-            PublicSurface::GoogleStart.path(),
-            get(google::start_endpoint),
+            PublicSurface::DiscordStart.path(),
+            get(discord::start_endpoint),
         )
         .route(
-            PublicSurface::GoogleCallback.path(),
-            get(google::callback_endpoint),
+            PublicSurface::DiscordCallback.path(),
+            get(discord::callback_endpoint),
         )
         .route(PublicSurface::Me.path(), get(me::me_endpoint))
         .route(

@@ -1,7 +1,7 @@
-//! Google sign-in (D51).
+//! Discord sign-in.
 //!
 //! Two routes and one rule: an account created here has no password, so losing the provider means losing that account
-//! until an operator helps. That is why passwords stay - this is a second door, not a replacement.
+//! until an operator helps. Recovery codes stay the way back in - this is the only door, not the only way home.
 
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 
 use crate::app::AppState;
-use crate::auth::google::{GOOGLE_PROVIDER, OAUTH_COOKIE, Pending, clear_cookie};
+use crate::auth::discord::{DISCORD_PROVIDER, OAUTH_COOKIE, Pending, clear_cookie};
 use crate::auth::session::{AuthLevel, AuthMethod, session_cookie, viewer_hint_cookie};
 use crate::data::accounts::Accounts;
 use crate::error::AppError;
@@ -17,7 +17,7 @@ use crate::ids::Pseudonym;
 use crate::routes::accounts::mint_pseudonym;
 use crate::templates::notice_page;
 
-/// What Google sends back.
+/// What Discord sends back.
 #[derive(Debug, Deserialize)]
 pub struct CallbackQuery {
     /// The authorization code.
@@ -31,30 +31,30 @@ pub struct CallbackQuery {
     pub error: Option<String>,
 }
 
-/// Start a sign-in: mint the pending pair, set it, and send the browser to Google.
+/// Start a sign-in: mint the pending pair, set it, and send the browser to Discord.
 pub async fn start_endpoint(State(state): State<AppState>) -> Response {
-    let Some(google) = state.google.as_ref() else {
+    let Some(discord) = state.discord.as_ref() else {
         return notice(
             &state,
-            "auth.google.unavailable",
+            "auth.discord.unavailable",
             StatusCode::SERVICE_UNAVAILABLE,
         );
     };
-    let pending = match google.pending() {
+    let pending = match discord.pending() {
         Ok(pending) => pending,
         Err(error) => {
             tracing::error!(error = %error, "oauth pending could not be minted");
             return AppError::Internal.into_response();
         }
     };
-    let cookie = match pending.cookie(google.key()) {
+    let cookie = match pending.cookie(discord.key()) {
         Ok(cookie) => cookie,
         Err(error) => {
             tracing::error!(error = %error, "oauth cookie could not be built");
             return AppError::Internal.into_response();
         }
     };
-    let url = match google.authorize_url(&pending) {
+    let url = match discord.authorize_url(&pending) {
         Ok(url) => url,
         Err(error) => {
             tracing::error!(error = %error, "authorize url could not be built");
@@ -76,50 +76,50 @@ pub async fn callback_endpoint(
     headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Response {
-    let Some(google) = state.google.as_ref() else {
+    let Some(discord) = state.discord.as_ref() else {
         return notice(
             &state,
-            "auth.google.unavailable",
+            "auth.discord.unavailable",
             StatusCode::SERVICE_UNAVAILABLE,
         );
     };
     if query.error.is_some() {
-        return notice(&state, "auth.google.failed", StatusCode::FORBIDDEN);
+        return notice(&state, "auth.discord.failed", StatusCode::FORBIDDEN);
     }
     let Some(db) = state.db.as_ref() else {
         return notice(
             &state,
-            "auth.google.no_database",
+            "auth.discord.no_database",
             StatusCode::SERVICE_UNAVAILABLE,
         );
     };
-    let Some(pending) = pending_from(&headers, google.key()) else {
-        return notice(&state, "auth.google.state", StatusCode::BAD_REQUEST);
+    let Some(pending) = pending_from(&headers, discord.key()) else {
+        return notice(&state, "auth.discord.state", StatusCode::BAD_REQUEST);
     };
     let (Some(code), Some(returned)) = (query.code.as_deref(), query.state.as_deref()) else {
-        return notice(&state, "auth.google.state", StatusCode::BAD_REQUEST);
+        return notice(&state, "auth.discord.state", StatusCode::BAD_REQUEST);
     };
     if !crate::crypto::constant_eq_str(&pending.state, returned) {
-        return notice(&state, "auth.google.state", StatusCode::BAD_REQUEST);
+        return notice(&state, "auth.discord.state", StatusCode::BAD_REQUEST);
     }
 
-    let access = match google.exchange(code, &pending.verifier).await {
+    let access = match discord.exchange(code, &pending.verifier).await {
         Ok(access) => access,
         Err(error) => {
-            tracing::warn!(error = %error, "google code exchange failed");
-            return notice(&state, "auth.google.failed", StatusCode::BAD_GATEWAY);
+            tracing::warn!(error = %error, "discord code exchange failed");
+            return notice(&state, "auth.discord.failed", StatusCode::BAD_GATEWAY);
         }
     };
-    let subject = match google.subject(&access).await {
+    let subject = match discord.subject(&access).await {
         Ok(subject) => subject,
         Err(error) => {
-            tracing::warn!(error = %error, "google subject lookup failed");
-            return notice(&state, "auth.google.failed", StatusCode::BAD_GATEWAY);
+            tracing::warn!(error = %error, "discord subject lookup failed");
+            return notice(&state, "auth.discord.failed", StatusCode::BAD_GATEWAY);
         }
     };
 
     let accounts = Accounts::new(db.pool().clone());
-    let account = match accounts.find_by_identity(GOOGLE_PROVIDER, &subject).await {
+    let account = match accounts.find_by_identity(DISCORD_PROVIDER, &subject).await {
         Ok(Some(account)) => account,
         Ok(None) => {
             let pseudonym = match mint_pseudonym() {
@@ -130,7 +130,7 @@ pub async fn callback_endpoint(
                 }
             };
             match accounts
-                .create_identity_account(&pseudonym, GOOGLE_PROVIDER, &subject, state.now())
+                .create_identity_account(&pseudonym, DISCORD_PROVIDER, &subject, state.now())
                 .await
             {
                 Ok(id) => match accounts.find_by_id(id).await {
@@ -138,7 +138,7 @@ pub async fn callback_endpoint(
                     _ => return AppError::Internal.into_response(),
                 },
                 Err(error) => {
-                    tracing::error!(error = %error, "google account could not be created");
+                    tracing::error!(error = %error, "discord account could not be created");
                     return AppError::Internal.into_response();
                 }
             }
@@ -164,7 +164,7 @@ pub async fn callback_endpoint(
     {
         Ok(issued) => issued,
         Err(error) => {
-            tracing::error!(error = %error, "session could not be issued after google sign-in");
+            tracing::error!(error = %error, "session could not be issued after discord sign-in");
             return AppError::Internal.into_response();
         }
     };

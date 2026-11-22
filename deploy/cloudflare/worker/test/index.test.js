@@ -129,7 +129,7 @@ test("the signature covers the body, so two bodies sign differently", async () =
   assert.notEqual(signatures[0], signatures[1]);
 });
 
-test("the google sign-in routes are proxied, not served from the map", async () => {
+test("the discord sign-in routes are proxied, not served from the map", async () => {
   const seen = [];
   const worker = router(bucketOf({}), {
     origin: "https://origin.example",
@@ -139,9 +139,9 @@ test("the google sign-in routes are proxied, not served from the map", async () 
       return new Response("ok");
     },
   });
-  await worker.fetch(new Request("https://d8.ie/auth/google/start"));
-  await worker.fetch(new Request("https://d8.ie/auth/google/callback?code=x&state=y"));
-  assert.deepEqual(seen, ["/auth/google/start", "/auth/google/callback"]);
+  await worker.fetch(new Request("https://d8.ie/auth/discord/start"));
+  await worker.fetch(new Request("https://d8.ie/auth/discord/callback?code=x&state=y"));
+  assert.deepEqual(seen, ["/auth/discord/start", "/auth/discord/callback"]);
 });
 
 test("a dynamic path without a configured origin is refused rather than served by the map", async () => {

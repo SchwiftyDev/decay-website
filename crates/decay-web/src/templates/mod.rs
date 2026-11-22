@@ -2488,14 +2488,14 @@ fn account_chip(locale: Locale, i18n: &I18n) -> Markup {
     }
 }
 
-/// The sign-in page: Google when it is configured, and the password form always.
+/// The sign-in page: Discord when it is configured, and nothing to type.
 #[must_use]
 pub fn signin_page(
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
     message: Option<&str>,
-    google: bool,
+    discord: bool,
 ) -> Markup {
     let content = html! {
         header class="page-head" {
@@ -2505,23 +2505,12 @@ pub fn signin_page(
         @if let Some(text) = message {
             p class="settings-message" role="alert" { (text) }
         }
-        @if google {
-            a class="button button--primary" href="/auth/google/start" { (i18n.t(locale, "auth.google")) }
-            p class="settings-note" { (i18n.t(locale, "auth.or")) }
-        }
-        form method="post" action="/login" class="settings-form" {
-            label for="signin-handle" { (i18n.t(locale, "auth.handle")) }
-            input id="signin-handle" name="handle" autocomplete="username" required="";
-            label for="signin-password" { (i18n.t(locale, "auth.password")) }
-            input
-                id="signin-password"
-                name="password"
-                type="password"
-                autocomplete="current-password"
-                required="";
-            button type="submit" class="button button--primary" {
-                (i18n.t(locale, "auth.signin.submit"))
+        @if discord {
+            a class="button button--primary" href="/auth/discord/start" {
+                (i18n.t(locale, "auth.discord"))
             }
+        } @else {
+            p class="settings-note" { (i18n.t(locale, "auth.discord.unavailable")) }
         }
         p class="settings-note" { a href="/signup" { (i18n.t(locale, "auth.to_signup")) } }
     };
@@ -2535,14 +2524,14 @@ pub fn signin_page(
     )
 }
 
-/// The sign-up page.
+/// The sign-up page. One provider, so there is nothing to choose.
 #[must_use]
 pub fn signup_page(
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
     message: Option<&str>,
-    google: bool,
+    discord: bool,
 ) -> Markup {
     let content = html! {
         header class="page-head" {
@@ -2552,30 +2541,12 @@ pub fn signup_page(
         @if let Some(text) = message {
             p class="settings-message" role="alert" { (text) }
         }
-        @if google {
-            a class="button button--primary" href="/auth/google/start" { (i18n.t(locale, "auth.google")) }
-            p class="settings-note" { (i18n.t(locale, "auth.or")) }
-        }
-        form method="post" action="/signup" class="settings-form" {
-            label for="signup-handle" { (i18n.t(locale, "auth.handle")) }
-            input
-                id="signup-handle"
-                name="handle"
-                autocomplete="username"
-                minlength="3"
-                maxlength="32"
-                required="";
-            label for="signup-password" { (i18n.t(locale, "auth.password")) }
-            input
-                id="signup-password"
-                name="password"
-                type="password"
-                autocomplete="new-password"
-                minlength="12"
-                required="";
-            button type="submit" class="button button--primary" {
-                (i18n.t(locale, "auth.signup.submit"))
+        @if discord {
+            a class="button button--primary" href="/auth/discord/start" {
+                (i18n.t(locale, "auth.discord"))
             }
+        } @else {
+            p class="settings-note" { (i18n.t(locale, "auth.discord.unavailable")) }
         }
         p class="settings-note" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
     };

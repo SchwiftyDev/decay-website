@@ -183,7 +183,7 @@ retention = "Life of the account"
 deletion = "Deleted with the account; a revoked provider link leaves no row behind."
 [[table.column]]
 name = "provider"
-purpose = "Which external provider vouched, for example google."
+purpose = "Which external provider vouched, for example discord."
 [[table.column]]
 name = "subject"
 purpose = "The provider's own opaque subject; never an email, so this table names nobody."

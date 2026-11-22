@@ -1,12 +1,12 @@
-//! Google sign-in over `OpenID` Connect (D51): a second way in, never the only one.
+//! Discord sign-in: the one external provider, and never the only way back into an account.
 //!
 //! The flow is the code flow with PKCE. The state and the PKCE verifier live in one signed, `HttpOnly`, ten-minute
 //! cookie rather than in a table, because a pending sign-in is not worth a row and a row is a thing to clean up. The
 //! cookie is bound to the CSRF key under a distinct label, so a token from one purpose cannot be spent as another.
 //!
-//! The callback exchanges the code and reads the account's `sub` from the userinfo endpoint over TLS. The subject is
-//! the identity; the email is deliberately not requested, not stored and not logged, so this database still cannot
-//! produce a contact for a player.
+//! The callback exchanges the code and reads the account's `id` from the userinfo endpoint over TLS. The snowflake id
+//! is the identity; the username, the email and the avatar are deliberately not requested, not stored and not logged,
+//! so this database still cannot produce a contact for a player.
 //!
 //! @requirements F-04, F-05
 
@@ -17,12 +17,12 @@ use axum::http::HeaderValue;
 use secrecy::ExposeSecret;
 use serde::Deserialize;
 
-use crate::config::GoogleConfig;
+use crate::config::DiscordConfig;
 use crate::crypto::{LocalKey, ct_eq, decode_hex, hex_lower, opaque_token, pkce_challenge};
 use crate::error::{Error, Result};
 
 /// The provider name stored beside a subject.
-pub const GOOGLE_PROVIDER: &str = "google";
+pub const DISCORD_PROVIDER: &str = "discord";
 /// Cookie carrying the pending sign-in.
 pub const OAUTH_COOKIE: &str = "decay_oauth";
 /// How long a started sign-in may be finished, in seconds.
@@ -94,18 +94,18 @@ pub fn clear_cookie() -> Result<HeaderValue> {
         .map_err(|error| Error::Config(format!("invalid oauth cookie: {error}")))
 }
 
-/// A configured Google client.
+/// A configured Discord client.
 #[derive(Clone)]
-pub struct GoogleOidc {
-    config: GoogleConfig,
+pub struct DiscordOAuth {
+    config: DiscordConfig,
     key: LocalKey,
     http: reqwest::Client,
 }
 
-impl fmt::Debug for GoogleOidc {
+impl fmt::Debug for DiscordOAuth {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
-            .debug_struct("GoogleOidc")
+            .debug_struct("DiscordOAuth")
             .field("client_id", &self.config.client_id)
             .field("redirect_uri", &self.config.redirect_uri)
             .field("secret", &"<redacted>")
@@ -113,10 +113,10 @@ impl fmt::Debug for GoogleOidc {
     }
 }
 
-impl GoogleOidc {
+impl DiscordOAuth {
     /// Bind a client to the key that signs its pending cookie.
     #[must_use]
-    pub fn new(config: GoogleConfig, key: LocalKey) -> Self {
+    pub fn new(config: DiscordConfig, key: LocalKey) -> Self {
         Self {
             config,
             key,
@@ -141,16 +141,16 @@ impl GoogleOidc {
     /// Where to send the browser.
     pub fn authorize_url(&self, pending: &Pending) -> Result<String> {
         let mut url = url::Url::parse(&self.config.authorize_url)
-            .map_err(|error| Error::Config(format!("auth.google.authorize_url: {error}")))?;
+            .map_err(|error| Error::Config(format!("auth.discord.authorize_url: {error}")))?;
         url.query_pairs_mut()
             .append_pair("client_id", &self.config.client_id)
             .append_pair("redirect_uri", &self.config.redirect_uri)
             .append_pair("response_type", "code")
-            .append_pair("scope", "openid profile")
+            .append_pair("scope", "identify")
             .append_pair("state", &pending.state)
             .append_pair("code_challenge", &pkce_challenge(&pending.verifier))
             .append_pair("code_challenge_method", "S256")
-            .append_pair("prompt", "select_account");
+            .append_pair("prompt", "consent");
         Ok(url.to_string())
     }
 
@@ -170,19 +170,19 @@ impl GoogleOidc {
             .form(&form)
             .send()
             .await
-            .map_err(|error| Error::Egress(format!("google token endpoint: {error}")))?;
+            .map_err(|error| Error::Egress(format!("discord token endpoint: {error}")))?;
         if !response.status().is_success() {
             return Err(Error::Egress(format!(
-                "google token endpoint answered {}",
+                "discord token endpoint answered {}",
                 response.status()
             )));
         }
         let body = response
             .bytes()
             .await
-            .map_err(|error| Error::Egress(format!("google token answer: {error}")))?;
+            .map_err(|error| Error::Egress(format!("discord token answer: {error}")))?;
         let answer: TokenAnswer = serde_json::from_slice(&body)
-            .map_err(|error| Error::Parse(format!("google token answer: {error}")))?;
+            .map_err(|error| Error::Parse(format!("discord token answer: {error}")))?;
         Ok(answer.access_token)
     }
 
@@ -194,23 +194,23 @@ impl GoogleOidc {
             .bearer_auth(access_token)
             .send()
             .await
-            .map_err(|error| Error::Egress(format!("google userinfo: {error}")))?;
+            .map_err(|error| Error::Egress(format!("discord userinfo: {error}")))?;
         if !response.status().is_success() {
             return Err(Error::Egress(format!(
-                "google userinfo answered {}",
+                "discord userinfo answered {}",
                 response.status()
             )));
         }
         let body = response
             .bytes()
             .await
-            .map_err(|error| Error::Egress(format!("google userinfo answer: {error}")))?;
+            .map_err(|error| Error::Egress(format!("discord userinfo answer: {error}")))?;
         let info: UserInfo = serde_json::from_slice(&body)
-            .map_err(|error| Error::Parse(format!("google userinfo answer: {error}")))?;
-        if info.sub.is_empty() || info.sub.chars().count() > 128 {
-            return Err(Error::Parse("google subject is not usable".to_owned()));
+            .map_err(|error| Error::Parse(format!("discord userinfo answer: {error}")))?;
+        if info.id.is_empty() || info.id.chars().count() > 128 {
+            return Err(Error::Parse("discord subject is not usable".to_owned()));
         }
-        Ok(info.sub)
+        Ok(info.id)
     }
 }
 
@@ -221,7 +221,7 @@ struct TokenAnswer {
 
 #[derive(Deserialize)]
 struct UserInfo {
-    sub: String,
+    id: String,
 }
 
 #[cfg(test)]
@@ -230,6 +230,17 @@ mod tests {
 
     fn key() -> LocalKey {
         LocalKey::parse_encoded("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").expect("key")
+    }
+
+    fn config() -> DiscordConfig {
+        DiscordConfig {
+            client_id: "client".to_owned(),
+            client_secret: secrecy::SecretString::from("secret".to_owned()),
+            redirect_uri: "https://d8.ie/auth/discord/callback".to_owned(),
+            authorize_url: "https://discord.com/oauth2/authorize".to_owned(),
+            token_url: "https://discord.com/api/oauth2/token".to_owned(),
+            userinfo_url: "https://discord.com/api/users/@me".to_owned(),
+        }
     }
 
     #[test]
@@ -252,19 +263,13 @@ mod tests {
     }
 
     #[test]
-    fn f04_the_authorize_url_carries_pkce_and_state() {
-        let config = GoogleConfig {
-            client_id: "client".to_owned(),
-            client_secret: secrecy::SecretString::from("secret".to_owned()),
-            redirect_uri: "https://d8.ie/auth/google/callback".to_owned(),
-            authorize_url: "https://accounts.google.com/o/oauth2/v2/auth".to_owned(),
-            token_url: "https://oauth2.googleapis.com/token".to_owned(),
-            userinfo_url: "https://openidconnect.googleapis.com/v1/userinfo".to_owned(),
-        };
-        let client = GoogleOidc::new(config, key());
+    fn f04_the_authorize_url_carries_pkce_state_and_identify() {
+        let client = DiscordOAuth::new(config(), key());
         let pending = client.pending().expect("pending");
         let url = client.authorize_url(&pending).expect("url");
+        assert!(url.starts_with("https://discord.com/oauth2/authorize?"));
         assert!(url.contains("code_challenge_method=S256"));
+        assert!(url.contains("scope=identify"));
         assert!(url.contains(&format!("state={}", pending.state)));
         assert!(
             !url.contains(&pending.verifier),

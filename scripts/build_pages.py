@@ -1163,16 +1163,16 @@ print("all pages built from one chrome definition")
 
 
 # ---------- Sign in and sign up ----------
-# The static face of the two forms the origin owns. Both pages are Settings rows - a labelled field on the
-# right of a hairline row - so the column and the type come from the same rules as every other page.
+# The static face of the one way in. Discord is the only provider, so each page is a single row and there
+# is nothing to type.
 
-GOOGLE_ROW = (
+DISCORD_ROW = (
     '<section class="settings-section">'
-    "<h2>Google</h2>"
+    "<h2>Discord</h2>"
     '<div class="field-row">'
-    '<div><span class="field-label">Continue with Google</span>'
-    '<span class="field-value">No password to remember. Your Google account is the way in.</span></div>'
-    '<a class="button" href="/auth/google/start">Continue with Google</a>'
+    '<div><span class="field-label">Continue with Discord</span>'
+    '<span class="field-value">Your Discord account is the way in. There is no password to remember.</span></div>'
+    '<a class="button" href="/auth/discord/start">Continue with Discord</a>'
     "</div></section>"
 )
 
@@ -1181,21 +1181,9 @@ write(
     page(
         "Sign in",
         page_head("Sign in")
-        + '<p class="lede">Welcome back. Sign in with Google, or with the name and password you chose.</p>'
-        + GOOGLE_ROW
-        + '<section class="settings-section">'
-        "<h2>Name and password</h2>"
-        + '<form class="auth-form" method="post" action="/login">'
-        '<div class="field-row"><label class="field-label" for="signin-handle">Name</label>'
-        '<input class="auth-input" id="signin-handle" name="handle" autocomplete="username" required></div>'
-        '<div class="field-row"><label class="field-label" for="signin-password">Password</label>'
-        '<input class="auth-input" id="signin-password" name="password" type="password"'
-        ' autocomplete="current-password" required></div>'
-        '<div class="page-actions auth-actions">'
-        '<button class="button button--primary" type="submit">Sign in</button></div>'
-        "</form></section>"
-        + '<p class="auth-foot">Accounts are served by the game origin. These forms and the Google button'
-        " open there, on the same paths. No account yet?"
+        + '<p class="lede">Sign in with Discord. There is no password to remember.</p>'
+        + DISCORD_ROW
+        + '<p class="auth-foot">Sign-in is served by the game origin. No account yet?'
         ' <a href="/signup">Create one</a>.</p>',
     ),
 )
@@ -1205,34 +1193,20 @@ write(
     page(
         "Create an account",
         page_head("Create an account")
-        + '<p class="lede">Choose a name and a password, or create an account with Google. '
-        "You will get ten recovery codes, shown once.</p>"
-        + GOOGLE_ROW
-        + '<section class="settings-section">'
-        "<h2>Name and password</h2>"
-        + '<form class="auth-form" method="post" action="/signup">'
-        '<div class="field-row"><label class="field-label" for="signup-handle">Name</label>'
-        '<input class="auth-input" id="signup-handle" name="handle" autocomplete="username"'
-        ' minlength="3" maxlength="32" required></div>'
-        '<div class="field-row"><label class="field-label" for="signup-password">Password</label>'
-        '<input class="auth-input" id="signup-password" name="password" type="password"'
-        ' autocomplete="new-password" minlength="12" required></div>'
-        '<div class="page-actions auth-actions">'
-        '<button class="button button--primary" type="submit">Create account</button></div>'
-        "</form></section>"
-        + '<p class="auth-foot">Accounts are served by the game origin. These forms and the Google button'
-        " open there, on the same paths. Already have an account?"
+        + '<p class="lede">Create an account with Discord. Your Discord account is the way in.</p>'
+        + DISCORD_ROW
+        + '<p class="auth-foot">Sign-up is served by the game origin. Already have an account?'
         ' <a href="/login">Sign in</a>.</p>',
     ),
 )
 
 write(
-    "auth/google/start/index.html",
+    "auth/discord/start/index.html",
     page(
-        "Google sign-in",
-        page_head("Google sign-in")
-        + '<p class="lede">Google sign-in is served by the game origin. Until that host answers, '
-        "use the name and password form.</p>"
+        "Discord sign-in",
+        page_head("Discord sign-in")
+        + '<p class="lede">Discord sign-in is served by the game origin. Until that host answers, '
+        "accounts are unavailable.</p>"
         + '<div class="page-actions"><a class="button" href="/login">Back to sign in</a></div>',
     ),
 )
