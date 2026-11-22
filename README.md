@@ -57,6 +57,15 @@ The `.bat` wrappers call `scripts/env.bat`, which points at the local Rust/GNU t
 
 ## Deployment
 
+```bat
+ship.bat
+```
+
+One command builds the origin, restarts only its process, rebuilds the edge tree, publishes it
+through the zero-spend gate, and then checks what `d8.ie` actually serves. `ship.bat origin` and
+`ship.bat static` ship one half; `ship.bat status` checks the live site without changing anything.
+A failed build puts the previous binary back, so the dynamic pages keep answering.
+
 Cloudflare is the edge and static fallback host. The live fallback is
 `https://decay-website.pages.dev/`. The Rust/Axum origin is still a separate long-lived process
 with Postgres; it is not deployed by the Pages project. See `AGENTS.md` and

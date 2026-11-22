@@ -1166,9 +1166,12 @@ for page_file in sorted(EDGE.rglob("*.html")):
     fixed = set_account_state(text)
     if fixed != text:
         page_file.write_text(fixed, encoding="utf-8")
-# One viewer.js for the edge tree. The source is static/viewer.js; this is the copy that ships, so the two cannot
-# drift into different signed-in chromes.
-(EDGE / "viewer.js").write_text(
-    (ROOT / "static" / "viewer.js").read_text(encoding="utf-8"), encoding="utf-8"
-)
+# One copy of each shared asset for the edge tree. `static/` is the source; this
+# is the copy that ships, so a signed-in chrome or a stylesheet cannot drift
+# between the origin and Pages. The edge-only sheets (focused, design, product
+# theme) have no origin twin and stay as they are.
+for shared in ("viewer.js", "site.css", "drag.js"):
+    # Bytes, not text: a text round-trip rewrites CRLF to LF, and check_pages
+    # then sees a "deployed copy" that differs from its source line by line.
+    (EDGE / shared).write_bytes((ROOT / "static" / shared).read_bytes())
 print("account state set once on every page")

@@ -3,7 +3,7 @@
 /.env
 /.env.cloudflare
 /.dev.vars
-/.wrangler/
+**/.wrangler/
 /tmp/
 /config/production.toml
 /config/local.toml

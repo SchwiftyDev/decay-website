@@ -525,3 +525,13 @@ copy, which is why none goes to R2.
 current Windows account with `icacls`.** The website binary does not read that file. Never copy its
 values into `AGENTS.md`, source, logs or a committed config. The token was shared in a chat transcript, so rotate it after the deployment is
 stable and update only the ignored file.
+
+**Ship with `ship.bat`; never build over a running origin.** `target/debug/decay-web.exe` is a hardlink to
+`target/debug/deps/decay_web-<hash>.exe`, and the running process holds it open, so `cargo build -p decay-web`
+fails after about seven seconds with `failed to remove file ... Access is denied`. `ship.bat` copies the current
+binary to `tmp/ship/`, stops only the origin (then `data.bat start` skips the running database and tunnel),
+rebuilds, restarts and puts the copy back if the build fails. It never uses a second target directory: a cold
+`target/test-run` rebuild is the five-minute build, and that directory exists only for tests that must run while
+the origin holds `target/debug`. `ship.bat static` rebuilds the edge tree and publishes through
+`deploy_pages.sh`; `ship.bat status` compares live bytes with the tree, because a stale Pages deployment still
+answers 200.

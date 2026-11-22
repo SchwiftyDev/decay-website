@@ -91,7 +91,10 @@ curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
 # Run the local gate only.
 python scripts/cloudflare_guard.py --local
 
-# Deploy the product shell through the zero-spend gate.
+# Ship the origin and the static tree in one verified step.
+ship.bat
+
+# Deploy the product shell alone, through the zero-spend gate.
 scripts/deploy_pages.sh
 
 # Inspect the project.
