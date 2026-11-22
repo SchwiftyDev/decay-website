@@ -390,8 +390,10 @@ pub fn session_cookie(token: &SessionToken, ttl_secs: i64) -> Result<HeaderValue
 /// anonymous visitor without asking the server who they are. It carries no identity and grants nothing.
 pub const VIEWER_HINT_COOKIE: &str = "decay_viewer";
 
-/// Lifetime of the hint: a day, so a signed-in visitor is not asked again every page.
-pub const VIEWER_HINT_TTL_SECS: i64 = 86_400;
+/// Lifetime of the hint: the longest session the config accepts, because a hint that expires before its session
+/// would turn the static chrome back into a signed-out one while the person is still signed in. It carries nothing,
+/// is re-stated on every signed-in response, and is cleared on sign-out.
+pub const VIEWER_HINT_TTL_SECS: i64 = 2_592_000;
 
 /// Build the `Set-Cookie` header for the viewer hint.
 pub fn viewer_hint_cookie() -> Result<HeaderValue> {

@@ -49,9 +49,8 @@ pub fn layout(
                 link rel="stylesheet" href=(assets.bio_fonts_css);
                 link rel="stylesheet" href=(assets.tokens_css);
                 link rel="stylesheet" href=(assets.site_css);
-                // Served by the static site at stable paths; the origin's asset hashes are not the site's.
-                link rel="stylesheet" href="/focused.css";
-                link rel="stylesheet" href="/product-theme.css";
+                link rel="stylesheet" href=(assets.focused_css);
+                link rel="stylesheet" href=(assets.product_theme_css);
                 script src=(assets.carousel_js) defer="" {}
             }
             body {
@@ -2587,9 +2586,8 @@ pub fn auth_layout(
                 link rel="stylesheet" href=(assets.bio_fonts_css);
                 link rel="stylesheet" href=(assets.tokens_css);
                 link rel="stylesheet" href=(assets.site_css);
-                // Served by the static site at stable paths; the origin's asset hashes are not the site's.
-                link rel="stylesheet" href="/focused.css";
-                link rel="stylesheet" href="/product-theme.css";
+                link rel="stylesheet" href=(assets.focused_css);
+                link rel="stylesheet" href=(assets.product_theme_css);
             }
             body class="auth-body" {
                 a class="skip-link" href="#main" { (skip_label) }
@@ -2857,6 +2855,8 @@ mod tests {
         fs::write(directory.path().join("site.css"), "body{margin:0}").unwrap();
         fs::write(directory.path().join("favicon.svg"), "<svg></svg>").unwrap();
         fs::write(directory.path().join("carousel.js"), "void 0;").unwrap();
+        fs::write(directory.path().join("focused.css"), "body{}").unwrap();
+        fs::write(directory.path().join("product-theme.css"), "body{}").unwrap();
         let store = AssetStore::load(directory.path()).unwrap();
         (directory, store)
     }
@@ -3488,6 +3488,11 @@ mod tests {
         let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
         assert!(page.contains("id=\"settings-panel-account\""));
         assert!(page.contains("id=\"settings-panel-storage\""));
+        assert!(page.contains("id=\"settings-panel-danger\""));
+        assert!(
+            page.contains("href=\"/settings/delete\""),
+            "the delete tab carries the way to erase the account"
+        );
         assert!(page.contains("type=\"radio\" name=\"settings-section\""));
         assert!(
             page.contains("MiB stored"),

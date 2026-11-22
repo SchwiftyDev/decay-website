@@ -108,6 +108,10 @@ pub struct AssetUrls {
     pub tokens_css: String,
     /// Immutable URL for `site.css`.
     pub site_css: String,
+    /// Immutable URL for `focused.css`.
+    pub focused_css: String,
+    /// Immutable URL for `product-theme.css`.
+    pub product_theme_css: String,
     /// Immutable URL for the generated Roboto font face.
     pub roboto_css: String,
     /// Immutable URL for the generated Builder Sans font face.
@@ -144,6 +148,8 @@ impl AssetUrls {
         Ok(Self {
             tokens_css: resolve("tokens.css")?,
             site_css: resolve("site.css")?,
+            focused_css: resolve("focused.css")?,
+            product_theme_css: resolve("product-theme.css")?,
             roboto_css: resolve("roboto.css")?,
             builder_sans_css: resolve("builder-sans.css")?,
             bio_fonts_css: resolve("bio-fonts.css")?,

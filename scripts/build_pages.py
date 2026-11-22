@@ -10,6 +10,7 @@ script owns the static edge tree: copying a fresh Rust render into the template
 folder and rebuilding is the whole update path.
 """
 
+import hashlib
 import html
 import re
 from pathlib import Path
@@ -1170,8 +1171,29 @@ for page_file in sorted(EDGE.rglob("*.html")):
 # is the copy that ships, so a signed-in chrome or a stylesheet cannot drift
 # between the origin and Pages. The edge-only sheets (focused, design, product
 # theme) have no origin twin and stay as they are.
-for shared in ("viewer.js", "site.css", "drag.js"):
+for shared in ("viewer.js", "site.css", "focused.css", "product-theme.css", "drag.js"):
     # Bytes, not text: a text round-trip rewrites CRLF to LF, and check_pages
     # then sees a "deployed copy" that differs from its source line by line.
     (EDGE / shared).write_bytes((ROOT / "static" / shared).read_bytes())
 print("account state set once on every page")
+
+# Pages serves every static file with a four-hour Cache-Control of its own, whatever _headers says, and the HTML for
+# sixty seconds. An unversioned stylesheet or script therefore keeps the previous deploy's bytes for hours after the
+# new deploy is live - which is how a settings tab can render blank and a signed-in bar can stay signed out. Stamp the
+# content hash into the document, so a deploy changes the URL instead of asking a cache to notice.
+VERSIONED = ("site.css", "focused.css", "product-theme.css", "viewer.js", "drag.js", "design.css")
+DIGESTS = {
+    name: hashlib.sha256((EDGE / name).read_bytes()).hexdigest()[:8]
+    for name in VERSIONED
+    if (EDGE / name).is_file()
+}
+for page_file in sorted(EDGE.rglob("*.html")):
+    text = page_file.read_text(encoding="utf-8")
+    for name, digest in DIGESTS.items():
+        text = re.sub(
+            r'(href|src)="/' + re.escape(name) + r'(\?v=[0-9a-f]+)?"',
+            rf'\1="/{name}?v={digest}"',
+            text,
+        )
+    page_file.write_text(text, encoding="utf-8")
+print("asset URLs carry the hash of what they serve")

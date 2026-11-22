@@ -154,7 +154,7 @@ def main() -> int:
         if needs_carousel != has_carousel:
             fail(f"{relative}: carousel.js {'missing' if needs_carousel else 'loaded without a hook'}")
         needs_drag = "data-drag=" in markup
-        has_drag = 'src="/drag.js"' in markup
+        has_drag = re.search(r'src="/drag\.js(\?v=[0-9a-f]+)?"', markup) is not None
         if needs_drag != has_drag:
             fail(f"{relative}: drag.js {'missing' if needs_drag else 'loaded without a hook'}")
 
@@ -231,6 +231,8 @@ def main() -> int:
             fail(f"{label}: static source and deployed copy differ")
 
     assert_copy(STATIC / "drag.js", EDGE / "drag.js", "drag.js")
+    assert_copy(STATIC / "focused.css", EDGE / "focused.css", "focused.css")
+    assert_copy(STATIC / "product-theme.css", EDGE / "product-theme.css", "product-theme.css")
     copies = sorted((EDGE / "assets").glob("*/carousel.js"))
     if len(copies) != 1:
         fail(f"carousel.js: expected one hashed copy, found {len(copies)}")

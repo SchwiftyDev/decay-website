@@ -535,3 +535,11 @@ rebuilds, restarts and puts the copy back if the build fails. It never uses a se
 the origin holds `target/debug`. `ship.bat static` rebuilds the edge tree and publishes through
 `deploy_pages.sh`; `ship.bat status` compares live bytes with the tree, because a stale Pages deployment still
 answers 200.
+
+**Pages overrides `Cache-Control` on every static file.** `_headers` gets 60 seconds on HTML, but Cloudflare Pages
+serves each asset with `public, max-age=14400` (four hours) no matter what the file says, so an unversioned
+`/site.css`, `/focused.css` or `/viewer.js` keeps the previous deploy's bytes in browsers and at the edge. A deploy
+then looks half-applied: the old stylesheet hides a settings tab, the old `viewer.js` leaves a signed-in visitor with
+the signed-out bar. `build_pages.py` appends `?v=<sha8>` to those URLs in every edge document, and the origin serves
+`focused.css` and `product-theme.css` from the content-addressed asset store, so a deploy changes the URL. Add a new
+shared stylesheet or script to `VERSIONED` and to the `static/` copies, never to a page as a bare path.
