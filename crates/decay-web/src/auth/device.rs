@@ -701,32 +701,63 @@ impl DeviceFlow {
 
     /// The account behind a refresh token, without rotating it. Used by the handoff exchange, which authenticates the
     /// launcher and must not spend the launcher's rotation to do it.
-    pub async fn account_for_token(&self, presented: &str, now: i64) -> Option<Pseudonym> {
+    pub async fn account_for_token(&self, presented: &str, now: i64) -> Result<Option<Pseudonym>> {
         let Ok((chain_id, mac)) = ChainToken::parse(presented) else {
-            return None;
+            return Ok(None);
         };
-        let chain = self.store.chain(chain_id).await.ok()??;
+        let Some(chain) = self.store.chain(chain_id).await? else {
+            return Ok(None);
+        };
         if chain.revoked || now >= chain.created_at.saturating_add(CHAIN_TTL_SECS) {
-            return None;
+            return Ok(None);
         }
         if ct_eq(
             mac.as_bytes(),
             self.mac_for(chain_id, chain.counter).as_bytes(),
         ) {
-            return Some(chain.account);
+            return Ok(Some(chain.account));
         }
         if chain.counter > 0 && now.saturating_sub(chain.last_rotation) <= ROTATION_GRACE_SECS {
             let previous = self.mac_for(chain_id, chain.counter.saturating_sub(1));
             if ct_eq(mac.as_bytes(), previous.as_bytes()) {
-                return Some(chain.account);
+                return Ok(Some(chain.account));
             }
         }
-        None
+        Ok(None)
+    }
+
+    /// How many seconds this chain has left before its absolute ninety-day cap. The caller must already have
+    /// authenticated the token; this answers the lifetime question without rotating it.
+    pub async fn chain_expires_in(&self, presented: &str, now: i64) -> Result<Option<i64>> {
+        let Ok((chain_id, _mac)) = ChainToken::parse(presented) else {
+            return Ok(None);
+        };
+        let Some(chain) = self.store.chain(chain_id).await? else {
+            return Ok(None);
+        };
+        let expires_at = chain.created_at.saturating_add(CHAIN_TTL_SECS);
+        if chain.revoked || now >= expires_at {
+            return Ok(None);
+        }
+        Ok(Some(expires_at.saturating_sub(now)))
     }
 
     /// Revoke a chain, used by sign-out-everywhere and by a device list.
     pub async fn revoke_chain(&self, chain: Uuid, now: i64) -> Result<bool> {
         self.store.revoke(chain, now).await
+    }
+
+    /// Revoke the chain a refresh token names, but only when that token still authenticates it. This is the editor's
+    /// local "sign out" half: the token is checked like any other use of the chain, so a stale or replayed token cannot
+    /// end somebody else's editor.
+    pub async fn revoke_token(&self, presented: &str, now: i64) -> Result<bool> {
+        if self.account_for_token(presented, now).await?.is_none() {
+            return Ok(false);
+        }
+        let Ok((chain_id, _mac)) = ChainToken::parse(presented) else {
+            return Ok(false);
+        };
+        self.revoke_chain(chain_id, now).await
     }
 
     /// Every chain an account has, for the settings page.
@@ -741,10 +772,13 @@ impl DeviceFlow {
         self.store.revoke_all(account, now).await
     }
 
-    /// The account a live chain belongs to, for the account chip.
-    pub async fn chain_account(&self, chain: Uuid) -> Option<Pseudonym> {
-        let record = self.store.chain(chain).await.ok()??;
-        (!record.revoked).then_some(record.account)
+    /// The account a live chain belongs to, for the account chip. A revoked or expired chain names nobody: the
+    /// settings page must not offer a revoke action for a session that has already ended.
+    pub async fn chain_account(&self, chain: Uuid, now: i64) -> Result<Option<Pseudonym>> {
+        let Some(record) = self.store.chain(chain).await? else {
+            return Ok(None);
+        };
+        Ok(record.is_live(now).then_some(record.account))
     }
 
     fn mac_for(&self, chain: Uuid, counter: u64) -> String {
@@ -911,7 +945,12 @@ mod tests {
         else {
             panic!("expected approval");
         };
-        assert_eq!(flow.chain_account(chain).await, Some(account()));
+        assert_eq!(
+            flow.chain_account(chain, 1_010)
+                .await
+                .expect("chain account"),
+            Some(account())
+        );
 
         let Refresh::Rotated(second) = flow.refresh(first.expose(), 1_100).await.expect("refresh")
         else {
@@ -929,7 +968,9 @@ mod tests {
             Refresh::Reuse
         );
         assert_eq!(
-            flow.chain_account(chain).await,
+            flow.chain_account(chain, 1_010)
+                .await
+                .expect("chain account"),
             None,
             "a revoked chain names nobody"
         );
@@ -941,7 +982,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn f10_a_chain_ends_at_ninety_days() {
+    async fn f10_a_refresh_reports_the_chain_time_that_is_left_not_a_fresh_ninety_days() {
         let flow = flow();
         let started = flow.start(request(), 1_000).await.expect("start");
         flow.approve(&started.user_code, &account(), 1_001)
@@ -952,11 +993,51 @@ mod tests {
         else {
             panic!("expected approval");
         };
+        let first = flow
+            .chain_expires_in(refresh.expose(), 1_100)
+            .await
+            .expect("expiry")
+            .expect("a live chain");
+        let later = flow
+            .chain_expires_in(refresh.expose(), 1_200)
+            .await
+            .expect("expiry")
+            .expect("a live chain");
+        assert_eq!(first - later, 100, "the remaining life counts down");
+        assert!(first < CHAIN_TTL_SECS, "a refresh does not restart the cap");
+        assert_eq!(
+            flow.chain_expires_in(refresh.expose(), 1_100 + first)
+                .await
+                .expect("expiry"),
+            None,
+            "the chain is gone at its absolute cap"
+        );
+    }
+
+    #[tokio::test]
+    async fn f10_a_chain_ends_at_ninety_days() {
+        let flow = flow();
+        let started = flow.start(request(), 1_000).await.expect("start");
+        flow.approve(&started.user_code, &account(), 1_001)
+            .await
+            .expect("approve");
+        let Poll::Approved { refresh, chain, .. } =
+            flow.poll(&started.device_code, 1_006).await.expect("poll")
+        else {
+            panic!("expected approval");
+        };
         assert_eq!(
             flow.refresh(refresh.expose(), 1_006 + CHAIN_TTL_SECS)
                 .await
                 .expect("refresh"),
             Refresh::Expired
+        );
+        assert_eq!(
+            flow.chain_account(chain, 1_006 + CHAIN_TTL_SECS)
+                .await
+                .expect("chain account"),
+            None,
+            "an expired chain is not a live editor session"
         );
     }
 
@@ -1038,7 +1119,12 @@ mod tests {
         );
         assert_eq!(flow.revoke_all(&account(), 1_100).await.expect("revoke"), 1);
         assert_eq!(flow.revoke_all(&account(), 1_200).await.expect("revoke"), 0);
-        assert_eq!(flow.chain_account(chain).await, None);
+        assert_eq!(
+            flow.chain_account(chain, 1_010)
+                .await
+                .expect("chain account"),
+            None
+        );
     }
 
     #[tokio::test]
@@ -1069,20 +1155,62 @@ mod tests {
             panic!("expected approval");
         };
         assert_eq!(
-            flow.account_for_token(refresh.expose(), 1_010).await,
+            flow.account_for_token(refresh.expose(), 1_010)
+                .await
+                .expect("lookup"),
             Some(account())
         );
         assert!(flow.revoke_chain(chain, 1_010).await.expect("revoke"));
         assert_eq!(
-            flow.account_for_token(refresh.expose(), 1_011).await,
+            flow.account_for_token(refresh.expose(), 1_011)
+                .await
+                .expect("lookup"),
             None,
             "a revoked device fails the very next call"
         );
-        assert_eq!(flow.chain_account(chain).await, None);
+        assert_eq!(
+            flow.chain_account(chain, 1_010)
+                .await
+                .expect("chain account"),
+            None
+        );
         assert!(
             flow.chains_for(&account()).await.expect("chains")[0]
                 .1
                 .revoked
+        );
+    }
+
+    #[tokio::test]
+    async fn f10_an_editor_can_revoke_the_chain_it_holds() {
+        let flow = flow();
+        let started = flow.start(request(), 1_000).await.expect("start");
+        flow.approve(&started.user_code, &account(), 1_001)
+            .await
+            .expect("approve");
+        let Poll::Approved { refresh, chain, .. } =
+            flow.poll(&started.device_code, 1_006).await.expect("poll")
+        else {
+            panic!("expected approval");
+        };
+
+        assert!(
+            flow.revoke_token(refresh.expose(), 1_010)
+                .await
+                .expect("revoke token")
+        );
+        assert_eq!(
+            flow.chain_account(chain, 1_010)
+                .await
+                .expect("chain account"),
+            None
+        );
+        assert!(
+            !flow
+                .revoke_token(refresh.expose(), 1_011)
+                .await
+                .expect("second revoke"),
+            "a spent token cannot revoke the chain twice"
         );
     }
 
@@ -1099,11 +1227,15 @@ mod tests {
             panic!("expected approval");
         };
         assert_eq!(
-            flow.account_for_token(refresh.expose(), 1_010).await,
+            flow.account_for_token(refresh.expose(), 1_010)
+                .await
+                .expect("lookup"),
             Some(account())
         );
         assert_eq!(
-            flow.account_for_token(refresh.expose(), 1_010).await,
+            flow.account_for_token(refresh.expose(), 1_010)
+                .await
+                .expect("lookup"),
             Some(account())
         );
         assert_eq!(
@@ -1114,12 +1246,16 @@ mod tests {
             "resolution did not spend the rotation"
         );
         assert_eq!(
-            flow.account_for_token(refresh.expose(), 1_020).await,
+            flow.account_for_token(refresh.expose(), 1_020)
+                .await
+                .expect("lookup"),
             Some(account()),
             "the previous token still names the account inside the grace window"
         );
         assert_eq!(
-            flow.account_for_token(refresh.expose(), 1_100).await,
+            flow.account_for_token(refresh.expose(), 1_100)
+                .await
+                .expect("lookup"),
             None,
             "outside the window it is reuse, not identity"
         );

@@ -20,7 +20,7 @@ use crate::data::accounts::Accounts;
 use crate::data::publish::{MAX_SLOTS, PLATFORM_STORAGE_CAP};
 use crate::data::storage::{Claim, Limits, Reservation, Storage};
 use crate::error::AppError;
-use crate::routes::device::current_session;
+use crate::routes::device::current_session_checked;
 
 const WINDOW_SECS: i64 = 30 * 86_400;
 
@@ -56,8 +56,13 @@ pub async fn ticket_endpoint(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return AppError::Unauthorized.into_response();
+    let (_token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return AppError::Unauthorized.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for a publish ticket");
+            return AppError::Unavailable.into_response();
+        }
     };
     let Some(signer) = state.tickets.as_ref() else {
         return AppError::Unavailable.into_response();
@@ -69,11 +74,16 @@ pub async fn ticket_endpoint(
         return AppError::BadRequest.into_response();
     };
     let accounts = Accounts::new(db.pool().clone());
-    let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
-        return AppError::Unauthorized.into_response();
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return AppError::Unauthorized.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a publish ticket");
+            return AppError::Unavailable.into_response();
+        }
     };
     let fingerprint = parsed.experience.trim().to_owned();
-    let owned: Option<(Uuid, String)> = sqlx::query_as(
+    let owned: Option<(Uuid, String)> = match sqlx::query_as(
         "SELECT id, handle FROM experience \
          WHERE account_id = $1 AND moderation <> 'removed' \
            AND (id::text = $2 OR handle = $2)",
@@ -82,7 +92,13 @@ pub async fn ticket_endpoint(
     .bind(&fingerprint)
     .fetch_optional(db.pool())
     .await
-    .unwrap_or(None);
+    {
+        Ok(owned) => owned,
+        Err(error) => {
+            tracing::error!(error = %error, "owned experience could not be read for a publish ticket");
+            return AppError::Unavailable.into_response();
+        }
+    };
     let Some((experience, handle)) = owned else {
         return AppError::NotFound.into_response();
     };
@@ -108,8 +124,13 @@ pub async fn reserve_endpoint(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let Some((_token, _session)) = current_session(&state, &headers).await else {
-        return AppError::Unauthorized.into_response();
+    let (_token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return AppError::Unauthorized.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for a reservation");
+            return AppError::Unavailable.into_response();
+        }
     };
     let Some(signer) = state.tickets.as_ref() else {
         return AppError::Unavailable.into_response();
@@ -124,16 +145,37 @@ pub async fn reserve_endpoint(
     let Some(ticket) = signer.open(&parsed.ticket, now) else {
         return AppError::Unauthorized.into_response();
     };
+    let accounts = Accounts::new(db.pool().clone());
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return AppError::Unauthorized.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a reservation");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    // A ticket is a bearer capability, so the session must own it too. Without this check any signed-in account could
+    // spend a ticket captured from another account and reserve against that creator's ledger.
+    if account.id != ticket.account {
+        return AppError::Forbidden.into_response();
+    }
     if !objects_valid(&parsed.objects, ticket.max_bytes) {
         return AppError::BadRequest.into_response();
     }
-    let handle: Option<String> = sqlx::query_scalar(
-        "SELECT handle FROM experience WHERE id = $1 AND moderation <> 'removed'",
+    let handle: Option<String> = match sqlx::query_scalar(
+        "SELECT handle FROM experience WHERE id = $1 AND account_id = $2 AND moderation <> 'removed'",
     )
     .bind(ticket.experience)
+    .bind(ticket.account)
     .fetch_optional(db.pool())
     .await
-    .unwrap_or(None);
+    {
+        Ok(handle) => handle,
+        Err(error) => {
+            tracing::error!(error = %error, "experience could not be read for a reservation");
+            return AppError::Unavailable.into_response();
+        }
+    };
     let Some(handle) = handle else {
         return AppError::NotFound.into_response();
     };

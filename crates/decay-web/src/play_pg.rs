@@ -77,6 +77,13 @@ impl LaunchCodeStore for PgLaunchCodeStore {
         }
         let expires_at: i64 = row.try_get("expires_at")?;
         if now >= expires_at {
+            // Match the memory store: an expired code is gone, not a row that answers `expired` forever. A consumed row
+            // stays because presence checks the `jti` it recorded, but an unconsumed one has nothing left to protect.
+            sqlx::query("DELETE FROM launch_code WHERE code_hash = $1")
+                .bind(code.hash().as_slice())
+                .execute(&mut *transaction)
+                .await?;
+            transaction.commit().await?;
             return Ok(Consume::Expired);
         }
         let stored_origin: String = row.try_get("origin")?;

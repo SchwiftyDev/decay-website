@@ -27,6 +27,25 @@ impl PgSessionStore {
     }
 }
 
+fn read_session(row: &sqlx::postgres::PgRow) -> Result<Session> {
+    let subject: String = row.try_get("subject_pseudonym")?;
+    let auth_level: String = row.try_get("auth_level")?;
+    let amr: Vec<String> = row.try_get("amr")?;
+    Ok(Session {
+        subject: Pseudonym::parse(&subject)
+            .map_err(|error| Error::Parse(format!("stored pseudonym invalid: {error}")))?,
+        auth_level: AuthLevel::parse(&auth_level)
+            .ok_or_else(|| Error::Parse("stored session has an unknown auth level".to_owned()))?,
+        amr: amr
+            .iter()
+            .filter_map(|method| AuthMethod::parse(method))
+            .collect(),
+        issued_at: row.try_get("issued_at")?,
+        expires_at: row.try_get("expires_at")?,
+        revoked_at: row.try_get("revoked_at")?,
+    })
+}
+
 #[async_trait]
 impl SessionStore for PgSessionStore {
     async fn create(&self, hash: &SessionHash, session: &Session) -> Result<()> {
@@ -62,26 +81,29 @@ impl SessionStore for PgSessionStore {
         .bind(now)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|row| {
-            let subject: String = row.try_get("subject_pseudonym")?;
-            let auth_level: String = row.try_get("auth_level")?;
-            let amr: Vec<String> = row.try_get("amr")?;
-            Ok(Session {
-                subject: Pseudonym::parse(&subject)
-                    .map_err(|error| Error::Parse(format!("stored pseudonym invalid: {error}")))?,
-                auth_level: AuthLevel::parse(&auth_level).ok_or_else(|| {
-                    Error::Parse("stored session has an unknown auth level".to_owned())
-                })?,
-                amr: amr
-                    .iter()
-                    .filter_map(|method| AuthMethod::parse(method))
-                    .collect(),
-                issued_at: row.try_get("issued_at")?,
-                expires_at: row.try_get("expires_at")?,
-                revoked_at: row.try_get("revoked_at")?,
+        row.map(|row| read_session(&row)).transpose()
+    }
+
+    async fn list_for(&self, subject: &Pseudonym, now: i64) -> Result<Vec<(SessionHash, Session)>> {
+        let rows = sqlx::query(
+            "SELECT session_hash, subject_pseudonym, auth_level, amr, issued_at, expires_at, \
+                    revoked_at \
+             FROM web_session \
+             WHERE subject_pseudonym = $1 AND revoked_at IS NULL AND expires_at > $2 \
+             ORDER BY issued_at ASC, expires_at ASC",
+        )
+        .bind(subject.as_str())
+        .bind(now)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                let bytes: Vec<u8> = row.try_get("session_hash")?;
+                let hash = SessionHash::from_slice(&bytes)
+                    .ok_or_else(|| Error::Parse("stored session hash invalid".to_owned()))?;
+                Ok((hash, read_session(&row)?))
             })
-        })
-        .transpose()
+            .collect()
     }
 
     async fn revoke(&self, hash: &SessionHash, now: i64) -> Result<()> {

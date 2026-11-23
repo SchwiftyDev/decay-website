@@ -147,6 +147,12 @@ impl SessionHash {
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
+
+    /// Reconstruct a digest read from storage.
+    #[must_use]
+    pub fn from_slice(bytes: &[u8]) -> Option<Self> {
+        <[u8; 32]>::try_from(bytes).ok().map(Self)
+    }
 }
 
 impl fmt::Debug for SessionHash {
@@ -203,6 +209,8 @@ pub trait SessionStore: Send + Sync + fmt::Debug {
     async fn create(&self, hash: &SessionHash, session: &Session) -> Result<()>;
     /// Find a live session.
     async fn find(&self, hash: &SessionHash, now: i64) -> Result<Option<Session>>;
+    /// List every live session for one account, oldest first.
+    async fn list_for(&self, subject: &Pseudonym, now: i64) -> Result<Vec<(SessionHash, Session)>>;
     /// Revoke one session.
     async fn revoke(&self, hash: &SessionHash, now: i64) -> Result<()>;
     /// Revoke every session for a pseudonym.
@@ -276,6 +284,11 @@ impl SessionManager {
         Ok(session)
     }
 
+    /// List every live browser session for an account, oldest first.
+    pub async fn list_for(&self, subject: &Pseudonym) -> Result<Vec<(SessionHash, Session)>> {
+        self.store.list_for(subject, self.clock.unix_secs()).await
+    }
+
     /// Revoke one token. The cache is invalidated first.
     pub async fn revoke(&self, token: &SessionToken) -> Result<()> {
         let hash = token.hash();
@@ -346,6 +359,21 @@ impl SessionStore for MemorySessionStore {
             sessions.remove(hash);
         }
         Ok(sessions.get(hash).cloned())
+    }
+
+    async fn list_for(&self, subject: &Pseudonym, now: i64) -> Result<Vec<(SessionHash, Session)>> {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .map_err(|_| Error::Crypto("session store lock poisoned".to_owned()))?;
+        sessions.retain(|_, session| session.is_valid_at(now));
+        let mut live: Vec<(SessionHash, Session)> = sessions
+            .iter()
+            .filter(|(_, session)| &session.subject == subject)
+            .map(|(hash, session)| (*hash, session.clone()))
+            .collect();
+        live.sort_by_key(|(_, session)| (session.issued_at, session.expires_at));
+        Ok(live)
     }
 
     async fn revoke(&self, hash: &SessionHash, now: i64) -> Result<()> {

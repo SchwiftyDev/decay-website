@@ -37,7 +37,6 @@ pub fn not_found_response(
             .and_then(|value| value.to_str().ok()),
     );
     let page = error_page(
-        404,
         locale,
         &state.i18n,
         &state.asset_urls,

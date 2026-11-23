@@ -14,7 +14,8 @@ use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::data::accounts::{AccountRow, Accounts, check_handle};
-use crate::routes::device::current_session;
+use crate::error::AppError;
+use crate::routes::device::{current_session, current_session_checked};
 use crate::routes::not_found::not_found_response;
 use crate::templates::{ProfileTab, profile_page};
 
@@ -27,11 +28,21 @@ pub struct ProfileQuery {
 
 /// `/users/me`: send a signed-in person to their own canonical profile.
 pub async fn me(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return sign_in();
+    let (_token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return sign_in(),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for /users/me");
+            return AppError::Unavailable.into_response();
+        }
     };
-    let Some(account) = account_by_pseudonym(&state, session.subject.as_str()).await else {
-        return not_found_response(&state, &headers, Some(uri.path()));
+    let account = match account_by_pseudonym(&state, session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return not_found_response(&state, &headers, Some(uri.path())),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for /users/me");
+            return AppError::Unavailable.into_response();
+        }
     };
     match account.handle.as_deref() {
         Some(handle) => redirect(&canonical(account.user_number, handle)),
@@ -48,8 +59,13 @@ pub async fn user(
     uri: Uri,
     Path(id): Path<String>,
 ) -> Response {
-    let Some(account) = account_by_number(&state, &id).await else {
-        return not_found_response(&state, &headers, Some(uri.path()));
+    let account = match account_by_number(&state, &id).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return not_found_response(&state, &headers, Some(uri.path())),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a profile redirect");
+            return AppError::Unavailable.into_response();
+        }
     };
     match account.handle.as_deref() {
         Some(handle) => redirect(&canonical(account.user_number, handle)),
@@ -65,8 +81,13 @@ pub async fn profile(
     Path((id, username)): Path<(String, String)>,
     Query(query): Query<ProfileQuery>,
 ) -> Response {
-    let Some(account) = account_by_number(&state, &id).await else {
-        return not_found_response(&state, &headers, Some(uri.path()));
+    let account = match account_by_number(&state, &id).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return not_found_response(&state, &headers, Some(uri.path())),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a profile");
+            return AppError::Unavailable.into_response();
+        }
     };
     let Some(handle) = account.handle.as_deref() else {
         return not_found_response(&state, &headers, Some(uri.path()));
@@ -126,29 +147,38 @@ fn redirect(target: &str) -> Response {
     response
 }
 
-async fn account_by_number(state: &AppState, raw: &str) -> Option<AccountRow> {
-    let number = raw.parse::<i64>().ok().filter(|number| *number > 0)?;
-    let db = state.db.as_ref()?;
+async fn account_by_number(
+    state: &AppState,
+    raw: &str,
+) -> crate::error::Result<Option<AccountRow>> {
+    let Some(number) = raw.parse::<i64>().ok().filter(|number| *number > 0) else {
+        return Ok(None);
+    };
+    let Some(db) = state.db.as_ref() else {
+        return Ok(None);
+    };
     Accounts::new(db.pool().clone())
         .find_by_number(number)
         .await
-        .ok()
-        .flatten()
 }
 
-async fn account_by_pseudonym(state: &AppState, pseudonym: &str) -> Option<AccountRow> {
-    let db = state.db.as_ref()?;
+async fn account_by_pseudonym(
+    state: &AppState,
+    pseudonym: &str,
+) -> crate::error::Result<Option<AccountRow>> {
+    let Some(db) = state.db.as_ref() else {
+        return Ok(None);
+    };
     Accounts::new(db.pool().clone())
         .find_by_pseudonym(pseudonym)
         .await
-        .ok()
-        .flatten()
 }
 
 async fn viewer_number(state: &AppState, headers: &HeaderMap) -> Option<i64> {
     let (_token, session) = current_session(state, headers).await?;
     account_by_pseudonym(state, session.subject.as_str())
         .await
+        .ok()
+        .flatten()
         .map(|account| account.user_number)
 }
-

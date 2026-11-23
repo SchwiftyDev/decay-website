@@ -253,7 +253,6 @@ pub fn fallback_pages(
         "/*".to_owned(),
         404,
         error_page(
-            404,
             locale,
             i18n,
             assets,

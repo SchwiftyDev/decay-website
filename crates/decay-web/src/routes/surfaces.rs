@@ -66,11 +66,15 @@ pub enum PublicSurface {
     DeviceToken,
     /// Rotate an editor's refresh chain (A2).
     DeviceRefresh,
+    /// Read whether an editor's chain is still live, without rotating it (A2).
+    DeviceStatus,
+    /// Revoke an editor's refresh chain from the editor itself (A2).
+    DeviceRevoke,
     /// Approve an editor from a signed-in browser (A2).
     DeviceApprove,
     /// Account, storage, sessions and erasure, as one page with tabs (A3).
     Settings,
-    /// The erase confirmation and the erase itself (A3).
+    /// The erase write, posted from Settings (A3).
     SettingsDelete,
     /// The signed-in account's own row (A5).
     Me,
@@ -102,7 +106,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 46] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -131,6 +135,8 @@ impl PublicSurface {
         Self::DeviceStart,
         Self::DeviceToken,
         Self::DeviceRefresh,
+        Self::DeviceStatus,
+        Self::DeviceRevoke,
         Self::DeviceApprove,
         Self::Settings,
         Self::SettingsDelete,
@@ -181,6 +187,8 @@ impl PublicSurface {
             Self::DeviceStart => "/v1/editor/device",
             Self::DeviceToken => "/v1/editor/device/token",
             Self::DeviceRefresh => "/v1/editor/device/refresh",
+            Self::DeviceStatus => "/v1/editor/device/status",
+            Self::DeviceRevoke => "/v1/editor/device/revoke",
             Self::DeviceApprove => "/auth/device",
             Self::Settings => "/settings",
             Self::SettingsDelete => "/settings/delete",
@@ -236,7 +244,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 44);
+        assert_eq!(PublicSurface::ALL.len(), 46);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

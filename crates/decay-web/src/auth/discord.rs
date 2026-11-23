@@ -113,7 +113,8 @@ pub fn safe_next(value: &str) -> Option<String> {
         return None;
     }
     let allowed = |c: char| {
-        c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.' | '?' | '=' | '&' | '%' | '+' | ':')
+        c.is_ascii_alphanumeric()
+            || matches!(c, '/' | '-' | '_' | '.' | '?' | '=' | '&' | '%' | '+' | ':')
     };
     value.chars().all(allowed).then(|| value.to_owned())
 }

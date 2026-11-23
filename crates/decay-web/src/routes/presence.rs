@@ -19,7 +19,7 @@ use crate::data::presence::{Batch, MAX_BATCH};
 use crate::error::AppError;
 use crate::http::shard::{SHARD_SIGNATURE_HEADER, SHARD_TIMESTAMP_HEADER, body_digest};
 use crate::ids::{ExperienceId, Pseudonym};
-use crate::routes::device::current_session;
+use crate::routes::device::current_session_checked;
 
 /// One claim in a batch: the consumed ticket and the account it belongs to.
 #[derive(Debug, Deserialize)]
@@ -181,8 +181,13 @@ pub async fn delete_endpoint(
 
 /// The signed-in account's own presence.
 pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return AppError::Unauthorized.into_response();
+    let (_token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return AppError::Unauthorized.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for presence");
+            return AppError::Unavailable.into_response();
+        }
     };
     match state
         .presence

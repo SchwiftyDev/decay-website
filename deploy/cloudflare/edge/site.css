@@ -2880,6 +2880,8 @@ h1 {
 }
 
 .auth-title {
+  max-inline-size: none;
+  inline-size: 100%;
   margin: 0 0 var(--space-2);
   font-size: var(--text-xl);
   line-height: 1.2;

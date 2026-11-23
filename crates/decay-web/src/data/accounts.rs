@@ -219,10 +219,22 @@ impl AccountRow {
         self.handle.is_some() && self.display_name.is_some() && self.date_of_birth.is_some()
     }
 
-    /// The name to put in the chrome: the display name when chosen, otherwise the handle.
+    /// The profile's display name: the chosen display name, otherwise the handle. The chrome uses [`Self::chrome_label`]
+    /// instead, because the editor and player name the account by its public handle.
     #[must_use]
     pub fn preferred_name(&self) -> Option<&str> {
         self.display_name.as_deref().or(self.handle.as_deref())
+    }
+
+    /// The one name the chrome shows: `@handle` when the account has one, otherwise its display name. This is the same
+    /// order the editor and player use, so a handle change is visible everywhere without the surfaces disagreeing about
+    /// which name identifies the account.
+    #[must_use]
+    pub fn chrome_label(&self) -> Option<String> {
+        self.handle
+            .as_deref()
+            .map(|handle| format!("@{handle}"))
+            .or_else(|| self.display_name.clone())
     }
 }
 
@@ -589,12 +601,8 @@ impl Accounts {
                     HandleProblem::BadStart => {
                         "a username starts with a lower-case letter or a number"
                     }
-                    HandleProblem::UnderscoreAtEnd => {
-                        "a username cannot end with an underscore"
-                    }
-                    HandleProblem::TooManyUnderscores => {
-                        "a username can use one underscore"
-                    }
+                    HandleProblem::UnderscoreAtEnd => "a username cannot end with an underscore",
+                    HandleProblem::TooManyUnderscores => "a username can use one underscore",
                 },
             ));
         }
@@ -704,6 +712,29 @@ fn is_unique_violation(error: &sqlx::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f04_the_chrome_uses_the_handle_and_the_profile_uses_the_display_name() {
+        let account = AccountRow {
+            id: Uuid::nil(),
+            user_number: 7,
+            pseudonym: "acct_000000000000000000000000".to_owned(),
+            handle: Some("moon".to_owned()),
+            display_name: Some("Moon".to_owned()),
+            date_of_birth: Some("2000-01-01".to_owned()),
+            role: AccountRole::Player,
+            state: "live".to_owned(),
+        };
+        assert_eq!(account.chrome_label().as_deref(), Some("@moon"));
+        assert_eq!(account.preferred_name(), Some("Moon"));
+
+        let display_only = AccountRow {
+            handle: None,
+            ..account
+        };
+        assert_eq!(display_only.chrome_label().as_deref(), Some("Moon"));
+        assert_eq!(display_only.preferred_name(), Some("Moon"));
+    }
 
     #[test]
     fn f04_handles_follow_the_column_rule() {

@@ -62,7 +62,10 @@ pub async fn welcome_page_endpoint(State(state): State<AppState>, headers: Heade
             return AppError::Internal.into_response();
         }
     };
-    if account.as_ref().is_some_and(|account| account.profile_complete()) {
+    if account
+        .as_ref()
+        .is_some_and(|account| account.profile_complete())
+    {
         return redirect("/home");
     }
     let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), state.now()) else {
@@ -124,7 +127,8 @@ pub async fn welcome_submit_endpoint(
     if account.profile_complete() {
         return redirect("/home");
     }
-    let Some(date_of_birth) = birth_date(&form.birth_month, &form.birth_day, &form.birth_year) else {
+    let Some(date_of_birth) = birth_date(&form.birth_month, &form.birth_day, &form.birth_year)
+    else {
         let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), state.now()) else {
             return AppError::Unavailable.into_response();
         };
@@ -156,12 +160,7 @@ pub async fn welcome_submit_endpoint(
     let (message, field) = match outcome {
         Ok(ProfileOutcome::Completed) => return redirect("/home"),
         Ok(ProfileOutcome::HandleTaken) => (
-            Some(
-                state
-                    .i18n
-                    .t(locale, "welcome.handle_taken")
-                    .into_owned(),
-            ),
+            Some(state.i18n.t(locale, "welcome.handle_taken").into_owned()),
             Some(ProfileField::Handle),
         ),
         Ok(ProfileOutcome::Refused(field, reason)) => (Some(reason.to_owned()), Some(field)),

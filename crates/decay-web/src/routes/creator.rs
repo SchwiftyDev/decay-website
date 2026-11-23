@@ -16,7 +16,7 @@ use crate::data::accounts::Accounts;
 use crate::data::analytics::{AnalyticsStore, PgAnalytics};
 use crate::error::AppError;
 use crate::render::civil_date;
-use crate::routes::device::{current_session, locale};
+use crate::routes::device::{current_session_checked, locale};
 use crate::templates::{AnalyticsDay, AnalyticsView, analytics_page};
 
 /// Render the owner's dashboard for one handle.
@@ -26,35 +26,60 @@ pub async fn analytics_endpoint(
     headers: HeaderMap,
 ) -> Response {
     let locale = locale(&state, &headers);
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return Redirect::to("/login").into_response();
+    let (_token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return Redirect::to("/login").into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for a creator dashboard");
+            return AppError::Unavailable.into_response();
+        }
     };
     let Some(db) = state.db.as_ref() else {
         return AppError::NotFound.into_response();
     };
     let accounts = Accounts::new(db.pool().clone());
-    let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
-        return AppError::NotFound.into_response();
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a creator dashboard");
+            return AppError::Unavailable.into_response();
+        }
     };
     let analytics = PgAnalytics::new(db.pool().clone());
-    let Ok(Some(experience)) = analytics.experience_for_handle(&handle).await else {
-        return AppError::NotFound.into_response();
+    let experience = match analytics.experience_for_handle(&handle).await {
+        Ok(Some(experience)) => experience,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "experience could not be read for a creator dashboard");
+            return AppError::Unavailable.into_response();
+        }
     };
     if experience.account_id != account.id {
         return AppError::NotFound.into_response();
     }
     let now = state.now();
-    let players = state
-        .presence
-        .count_role(experience.id, false, now)
-        .await
-        .unwrap_or(0);
-    let editors = state
-        .presence
-        .count_role(experience.id, true, now)
-        .await
-        .unwrap_or(0);
-    let rows = analytics.days(experience.id, 30).await.unwrap_or_default();
+    let players = match state.presence.count_role(experience.id, false, now).await {
+        Ok(count) => count,
+        Err(error) => {
+            tracing::error!(error = %error, "player presence could not be counted");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let editors = match state.presence.count_role(experience.id, true, now).await {
+        Ok(count) => count,
+        Err(error) => {
+            tracing::error!(error = %error, "editor presence could not be counted");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let rows = match analytics.days(experience.id, 30).await {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::error!(error = %error, "analytics days could not be read");
+            return AppError::Unavailable.into_response();
+        }
+    };
     let days = rows
         .into_iter()
         .map(|row| AnalyticsDay {

@@ -746,7 +746,7 @@ assert art_404.startswith("<svg"), "404 art is not an svg"
 not_found = f"""<div class="not-found">
 <div>
 <h1 class="page-title">Uhm, this is awkward…</h1>
-<p>This page never existed, or it moved somewhere else.</p>
+<p>We can't find the page you're looking for.</p>
 <a class="button" href="/home">Back to Decay</a>
 </div>
 <div class="not-found__art" aria-hidden="true">{art_404}</div>

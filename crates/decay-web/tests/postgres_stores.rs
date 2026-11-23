@@ -19,7 +19,8 @@ use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
 
 use decay_web::auth::device::{Approval, DeviceRequest, DeviceStore, Poll, Refresh, UserCode};
-use decay_web::auth::{DeviceFlow, PgDeviceStore};
+use decay_web::auth::session::{AuthLevel, AuthMethod, Session, SessionHash, SessionStore};
+use decay_web::auth::{DeviceFlow, PgDeviceStore, PgSessionStore};
 use decay_web::crypto::{LocalKey, hash_password, verify_password};
 use decay_web::data::accounts::{
     AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
@@ -129,6 +130,56 @@ async fn accounts_round_trip_and_a_password_change_replaces_the_credential() {
 }
 
 #[tokio::test]
+async fn sessions_list_only_live_rows_for_one_account() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (_, pseudonym) = account(&accounts, 1_000).await;
+    let (_, other) = account(&accounts, 1_000).await;
+    let store = PgSessionStore::new(pool.clone());
+    let hash = || {
+        let mut bytes = [0_u8; 32];
+        bytes[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+        bytes[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+        SessionHash::from_bytes(bytes)
+    };
+    let live_hash = hash();
+    let revoked_hash = hash();
+    let expired_hash = hash();
+    let foreign_hash = hash();
+    let session = |subject: &Pseudonym, issued_at, expires_at, revoked_at| Session {
+        subject: subject.clone(),
+        auth_level: AuthLevel::Authenticated,
+        amr: vec![AuthMethod::Password],
+        issued_at,
+        expires_at,
+        revoked_at,
+    };
+
+    for (hash, row) in [
+        (&live_hash, session(&pseudonym, 1_000, 5_000, None)),
+        (
+            &revoked_hash,
+            session(&pseudonym, 1_000, 5_000, Some(1_100)),
+        ),
+        (&expired_hash, session(&pseudonym, 900, 1_500, None)),
+        (&foreign_hash, session(&other, 1_000, 5_000, None)),
+    ] {
+        store.create(hash, &row).await.expect("create session");
+    }
+
+    let rows = store
+        .list_for(&pseudonym, 2_000)
+        .await
+        .expect("list sessions");
+    assert_eq!(rows.len(), 1, "only the live session of this account");
+    assert_eq!(rows[0].0, live_hash);
+    assert_eq!(rows[0].1.subject, pseudonym);
+}
+
+#[tokio::test]
 async fn a_new_accounts_ledger_reads_zero_and_survives_the_round_trip() {
     let Some(pool) = database().await else {
         eprintln!("skipped: TEST_POSTGRES_URL is not set");
@@ -203,7 +254,9 @@ async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chai
     };
     assert_eq!(account, pseudonym);
     assert_eq!(
-        flow.account_for_token(refresh.expose(), now + 7).await,
+        flow.account_for_token(refresh.expose(), now + 7)
+            .await
+            .expect("lookup"),
         Some(pseudonym.clone()),
         "the launcher's chain names its account without rotating"
     );
@@ -235,7 +288,12 @@ async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chai
             .expect("refresh"),
         Refresh::Reuse
     );
-    assert_eq!(flow.chain_account(chain).await, None);
+    assert_eq!(
+        flow.chain_account(chain, now + 200)
+            .await
+            .expect("chain account"),
+        None
+    );
 
     let rows = flow.chains_for(&pseudonym).await.expect("chains");
     assert_eq!(rows.len(), 1, "the chain row outlives the revocation");
@@ -538,6 +596,14 @@ async fn launch_codes_are_account_bound_durable_and_single_use() {
             .await
             .expect("consume"),
         Consume::Expired
+    );
+    assert_eq!(
+        store
+            .consume(&expired.code, &origin, &alice, now)
+            .await
+            .expect("consume"),
+        Consume::Unknown,
+        "an expired code is cleared rather than left to answer expired forever"
     );
 
     sqlx::query("DELETE FROM launch_code WHERE account_pseudonym IN ($1, $2)")

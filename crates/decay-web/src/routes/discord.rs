@@ -58,7 +58,10 @@ pub async fn start_endpoint(
             return AppError::Internal.into_response();
         }
     };
-    pending.next = query.next.as_deref().and_then(crate::auth::discord::safe_next);
+    pending.next = query
+        .next
+        .as_deref()
+        .and_then(crate::auth::discord::safe_next);
     let cookie = match pending.cookie(discord.key()) {
         Ok(cookie) => cookie,
         Err(error) => {

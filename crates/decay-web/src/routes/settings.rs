@@ -1,12 +1,12 @@
-//! Settings (A3): the account, what storage holds, and which editors are signed in.
+//! Settings (A3): the account and everything currently signed in to it.
 //!
-//! Every number comes from a store. The page shows the pseudonym the session carries, the handle when the account has
-//! one, committed and reserved bytes from the storage ledger, and the live refresh chains. It never derives a value
-//! from a filename or a count of files.
+//! The page shows the handle, never the internal account id. Browser sessions and desktop refresh chains are listed
+//! together in Security, because they answer the same question: where is this account still signed in? The desktop
+//! chain is shared by the editor and the player's launcher, so it is labelled for both rather than guessed at.
 //!
 //! All three writes are forms with a session-bound CSRF token: sign this browser out, sign out everywhere, and revoke
-//! one editor. Signing out everywhere ends sessions and chains together, so a lost laptop does not keep an editor
-//! signed in after the browser is gone.
+//! one desktop chain. Signing out everywhere ends sessions and chains together, so a lost laptop does not keep an
+//! editor or player signed in after the browser is gone.
 //!
 //! @requirements F-04, F-05, F-10
 
@@ -20,16 +20,14 @@ use crate::app::AppState;
 use crate::auth::password::{
     PasswordPolicy, UnavailableBreachChecker, check_password, create_password,
 };
-use crate::auth::session::{SessionToken, clear_session_cookie, clear_viewer_hint_cookie};
+use crate::auth::session::{Session, SessionToken, clear_session_cookie, clear_viewer_hint_cookie};
 use crate::data::accounts::Accounts;
-use crate::data::storage::Storage;
 use crate::error::AppError;
 use crate::render::civil_date;
-use crate::routes::device::{current_session, fresh_enough, locale};
+use crate::routes::device::{current_session_checked, fresh_enough, locale};
 use crate::telemetry::AuditInput;
 use crate::templates::{
-    SettingsDevice, SettingsStorage, SettingsView, delete_page, notice_page, security_page,
-    settings_page,
+    SettingsSession, SettingsSessionKind, SettingsView, security_page, settings_page,
 };
 
 /// A form carrying only the CSRF token.
@@ -83,67 +81,104 @@ pub struct RevokeForm {
 /// Render the settings page. Without a session it sends the visitor to sign in.
 pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let locale = locale(&state, &headers);
-    let now = state.now();
-    let Some((token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+    let (token, session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
     };
+    render_settings(
+        &state,
+        locale,
+        &token,
+        &session.subject,
+        None,
+        StatusCode::OK,
+    )
+    .await
+}
+
+/// Render Settings, optionally carrying a refused erase message in the danger panel.
+async fn render_settings(
+    state: &AppState,
+    locale: crate::i18n::Locale,
+    token: &SessionToken,
+    pseudonym: &crate::ids::Pseudonym,
+    delete_message: Option<&str>,
+    status: StatusCode,
+) -> Response {
+    let now = state.now();
     let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), now) else {
         return AppError::Unavailable.into_response();
     };
 
     let mut handle = None;
-    let mut storage = None;
     let mut has_password = false;
     if let Some(db) = state.db.as_ref() {
         let accounts = Accounts::new(db.pool().clone());
-        if let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await {
-            has_password = accounts
-                .credential(account.id)
-                .await
-                .ok()
-                .flatten()
-                .is_some();
-            handle = account.handle;
-            if let Ok(usage) = Storage::new(db.pool().clone())
-                .account_usage(account.id)
-                .await
-            {
-                storage = Some(SettingsStorage {
-                    committed: usage.account_committed,
-                    reserved: usage.account_reserved,
-                    experiences: usage.account_experiences,
-                });
+        let account = match accounts.find_by_pseudonym(pseudonym.as_str()).await {
+            Ok(Some(account)) => account,
+            Ok(None) => return cleared(redirect("/login")),
+            Err(error) => {
+                tracing::error!(error = %error, "account could not be read for settings");
+                return AppError::Unavailable.into_response();
             }
-        }
+        };
+        has_password = match accounts.credential(account.id).await {
+            Ok(credential) => credential.is_some(),
+            Err(error) => {
+                tracing::error!(error = %error, "credential state could not be read for settings");
+                return AppError::Unavailable.into_response();
+            }
+        };
+        handle = account.handle;
     }
 
-    let devices = state
-        .device_flow
-        .chains_for(&session.subject)
-        .await
-        .unwrap_or_default()
+    let day = |seconds: i64| civil_date(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000));
+    let current = token.hash();
+    let listed = match state.sessions.list_for(pseudonym).await {
+        Ok(listed) => listed,
+        Err(error) => {
+            tracing::error!(error = %error, "browser sessions could not be read for settings");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let mut sessions: Vec<SettingsSession> = listed
         .into_iter()
-        .filter(|(_, chain)| chain.is_live(now))
-        .map(|(id, chain)| SettingsDevice {
-            id: id.to_string(),
-            created: civil_date(
-                u64::try_from(chain.created_at)
-                    .unwrap_or(0)
-                    .saturating_mul(1_000),
-            ),
+        .rev()
+        .map(|(hash, web)| SettingsSession {
+            kind: SettingsSessionKind::Web,
+            created: day(web.issued_at),
+            current: hash == current,
+            id: None,
         })
         .collect();
+    let chains = match state.device_flow.chains_for(pseudonym).await {
+        Ok(chains) => chains,
+        Err(error) => {
+            tracing::error!(error = %error, "editor chains could not be read for settings");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    sessions.extend(
+        chains
+            .into_iter()
+            .filter(|(_, chain)| chain.is_live(now))
+            .map(|(id, chain)| SettingsSession {
+                kind: SettingsSessionKind::Device,
+                created: day(chain.created_at),
+                current: false,
+                id: Some(id.to_string()),
+            }),
+    );
 
     let view = SettingsView {
-        pseudonym: session.subject.as_str().to_owned(),
         handle,
-        storage,
-        devices,
+        sessions,
         has_password,
         csrf,
+        delete_message: delete_message.map(str::to_owned),
     };
     let markup = settings_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
-    let mut response = (StatusCode::OK, Html(markup)).into_response();
+    let mut response = (status, Html(markup)).into_response();
     let headers = response.headers_mut();
     if let Ok(value) = HeaderValue::from_str(locale.tag()) {
         headers.insert(header::CONTENT_LANGUAGE, value);
@@ -163,36 +198,19 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
 /// the alternative is minting a CSRF token for the chrome of every page, and losing that token would silently lose
 /// the menu. The exposure is that another site can sign somebody out; it cannot read or change anything by doing so.
 pub async fn signout_now_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let Some((token, _session)) = current_session(&state, &headers).await else {
-        return cleared(redirect("/login"));
+    let (token, _session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return cleared(redirect("/login")),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for sign-out");
+            return AppError::Unavailable.into_response();
+        }
     };
-    if state.sessions.revoke(&token).await.is_err() {
-        return AppError::Internal.into_response();
+    if let Err(error) = state.sessions.revoke(&token).await {
+        tracing::error!(error = %error, "session could not be revoked");
+        return AppError::Unavailable.into_response();
     }
     cleared(redirect("/"))
-}
-
-/// The erase confirmation page (`/settings/delete`). It needs a recent sign-in for the same reason the password form
-/// does: an irreversible write should not be reachable from a session that has been sitting open for a day.
-pub async fn delete_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let locale = locale(&state, &headers);
-    let Some((token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
-    };
-    if !fresh_enough(&session, state.now()) {
-        return redirect("/login");
-    }
-    let handle = match state.db.as_ref() {
-        Some(db) => Accounts::new(db.pool().clone())
-            .find_by_pseudonym(session.subject.as_str())
-            .await
-            .ok()
-            .flatten()
-            .and_then(|account| account.handle)
-            .unwrap_or_default(),
-        None => String::new(),
-    };
-    render_delete(&state, locale, &token, &handle, "", StatusCode::OK)
 }
 
 /// Erase the signed-in account: every row the schema keeps for it, and the Discord link with them.
@@ -207,8 +225,9 @@ pub async fn delete_account_endpoint(
 ) -> Response {
     let locale = locale(&state, &headers);
     let now = state.now();
-    let Some((token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+    let (token, session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
     };
     if !fresh_enough(&session, now) {
         return redirect("/login");
@@ -223,27 +242,28 @@ pub async fn delete_account_endpoint(
         return AppError::Unavailable.into_response();
     };
     let accounts = Accounts::new(db.pool().clone());
-    let Ok(account) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
-        tracing::error!("account could not be read for erasure");
-        return AppError::Internal.into_response();
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return cleared(redirect("/login")),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for erasure");
+            return AppError::Unavailable.into_response();
+        }
     };
-    let Some(account) = account else {
-        return cleared(redirect("/login"));
-    };
-    let handle = account.handle.clone().unwrap_or_default();
     if !confirmed(&form.confirm) {
         let message = state
             .i18n
             .t(locale, "settings.delete_mismatch")
             .into_owned();
-        return render_delete(
+        return render_settings(
             &state,
             locale,
             &token,
-            &handle,
-            &message,
+            &session.subject,
+            Some(&message),
             StatusCode::BAD_REQUEST,
-        );
+        )
+        .await;
     }
 
     match accounts.erase(account.id, now).await {
@@ -251,7 +271,7 @@ pub async fn delete_account_endpoint(
         Ok(false) => return cleared(redirect("/login")),
         Err(error) => {
             tracing::error!(error = %error, "account could not be erased");
-            return AppError::Internal.into_response();
+            return AppError::Unavailable.into_response();
         }
     }
 
@@ -275,62 +295,7 @@ pub async fn delete_account_endpoint(
     if let Err(error) = state.sessions.revoke_all(&session.subject).await {
         tracing::error!(error = %error, "sessions outlived their account");
     }
-
-    let markup = notice_page(
-        locale,
-        &state.i18n,
-        &state.asset_urls,
-        "settings.deleted_title",
-        "settings.deleted_body",
-    )
-    .into_string();
-    cleared(styled(locale, markup))
-}
-
-/// Render the erase page with a freshly issued token.
-fn render_delete(
-    state: &AppState,
-    locale: crate::i18n::Locale,
-    token: &SessionToken,
-    handle: &str,
-    message: &str,
-    status: StatusCode,
-) -> Response {
-    let Ok(csrf) = state.csrf.issue(token.hash().as_bytes(), state.now()) else {
-        return AppError::Unavailable.into_response();
-    };
-    let markup = delete_page(
-        locale,
-        &state.i18n,
-        &state.asset_urls,
-        &csrf,
-        handle,
-        message,
-    )
-    .into_string();
-    let mut response = (status, Html(markup)).into_response();
-    let headers = response.headers_mut();
-    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
-        headers.insert(header::CONTENT_LANGUAGE, value);
-    }
-    headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    if let Ok(cookie) = state.csrf.cookie(&csrf) {
-        headers.insert(header::SET_COOKIE, cookie);
-    }
-    response
-}
-
-/// A no-store HTML page carrying its negotiated language.
-fn styled(locale: crate::i18n::Locale, markup: String) -> Response {
-    let mut response = (StatusCode::OK, Html(markup)).into_response();
-    let headers = response.headers_mut();
-    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
-        headers.insert(header::CONTENT_LANGUAGE, value);
-    }
-    headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+    cleared(redirect("/signup"))
 }
 
 /// Sign this browser out. Editors stay signed in.
@@ -340,8 +305,9 @@ pub async fn signout_endpoint(
     Form(form): Form<CsrfForm>,
 ) -> Response {
     let now = state.now();
-    let Some((token, _session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+    let (token, _session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
     };
     if !state
         .csrf
@@ -349,8 +315,9 @@ pub async fn signout_endpoint(
     {
         return AppError::Forbidden.into_response();
     }
-    if state.sessions.revoke(&token).await.is_err() {
-        return AppError::Internal.into_response();
+    if let Err(error) = state.sessions.revoke(&token).await {
+        tracing::error!(error = %error, "session could not be revoked");
+        return AppError::Unavailable.into_response();
     }
     cleared(redirect("/login"))
 }
@@ -362,8 +329,9 @@ pub async fn signout_all_endpoint(
     Form(form): Form<CsrfForm>,
 ) -> Response {
     let now = state.now();
-    let Some((token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+    let (token, session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
     };
     if !state
         .csrf
@@ -371,11 +339,15 @@ pub async fn signout_all_endpoint(
     {
         return AppError::Forbidden.into_response();
     }
-    if state.sessions.revoke_all(&session.subject).await.is_err() {
-        return AppError::Internal.into_response();
+    if let Err(error) = state.sessions.revoke_all(&session.subject).await {
+        tracing::error!(error = %error, "sessions could not all be revoked");
+        return AppError::Unavailable.into_response();
     }
     if let Err(error) = state.device_flow.revoke_all(&session.subject, now).await {
+        // The browser session is already gone, but saying "signed out everywhere" while an editor or launcher chain
+        // still works would be a false promise. Let the person sign in and retry rather than hiding the partial failure.
         tracing::error!(error = %error, "editors could not all be revoked");
+        return AppError::Unavailable.into_response();
     }
     cleared(redirect("/login"))
 }
@@ -387,8 +359,9 @@ pub async fn revoke_device_endpoint(
     Form(form): Form<RevokeForm>,
 ) -> Response {
     let now = state.now();
-    let Some((token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+    let (token, session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
     };
     if !state
         .csrf
@@ -399,11 +372,18 @@ pub async fn revoke_device_endpoint(
     let Ok(chain) = Uuid::parse_str(form.chain.trim()) else {
         return AppError::BadRequest.into_response();
     };
-    if state.device_flow.chain_account(chain).await.as_ref() == Some(&session.subject)
-        && let Err(error) = state.device_flow.revoke_chain(chain, now).await
-    {
-        tracing::error!(error = %error, "editor could not be revoked");
-        return AppError::Internal.into_response();
+    match state.device_flow.chain_account(chain, now).await {
+        Ok(Some(owner)) if owner == session.subject => {
+            if let Err(error) = state.device_flow.revoke_chain(chain, now).await {
+                tracing::error!(error = %error, "editor could not be revoked");
+                return AppError::Unavailable.into_response();
+            }
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::error!(error = %error, "editor chain could not be read for revocation");
+            return AppError::Unavailable.into_response();
+        }
     }
     redirect("/settings")
 }
@@ -412,8 +392,9 @@ pub async fn revoke_device_endpoint(
 pub async fn security_page_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let locale = locale(&state, &headers);
     let now = state.now();
-    let Some((token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+    let (token, session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
     };
     if !fresh_enough(&session, now) {
         return redirect("/login");
@@ -424,21 +405,27 @@ pub async fn security_page_endpoint(State(state): State<AppState>, headers: Head
         return AppError::Unavailable.into_response();
     };
     let accounts = Accounts::new(db.pool().clone());
-    let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
-        return redirect("/login");
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return redirect("/login"),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for security settings");
+            return AppError::Unavailable.into_response();
+        }
     };
     match accounts.credential(account.id).await {
         Ok(Some(_)) => render_security(&state, locale, &token, None, StatusCode::OK),
         Ok(None) => redirect("/settings"),
         Err(error) => {
             tracing::error!(error = %error, "credential could not be read");
-            AppError::Internal.into_response()
+            AppError::Unavailable.into_response()
         }
     }
 }
 
-/// Change the password, then end every session and every editor. This is A3's falsifier: a password change signs out
-/// every device, including the one that made the change.
+/// End every session and every editor, then change the password. This is A3's falsifier: a password change signs out
+/// every device, including the one that made the change. Revoking first means a store failure cannot leave a new
+/// password in place while another device still holds a live session.
 pub async fn change_password_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -446,8 +433,9 @@ pub async fn change_password_endpoint(
 ) -> Response {
     let locale = locale(&state, &headers);
     let now = state.now();
-    let Some((token, session)) = current_session(&state, &headers).await else {
-        return redirect("/login");
+    let (token, session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
     };
     if !fresh_enough(&session, now) {
         return redirect("/login");
@@ -462,8 +450,13 @@ pub async fn change_password_endpoint(
         return AppError::Unavailable.into_response();
     };
     let accounts = Accounts::new(db.pool().clone());
-    let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await else {
-        return redirect("/login");
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return redirect("/login"),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a password change");
+            return AppError::Unavailable.into_response();
+        }
     };
     let encoded = match accounts.credential(account.id).await {
         Ok(Some(encoded)) => encoded,
@@ -471,7 +464,7 @@ pub async fn change_password_endpoint(
         Ok(None) => return redirect("/settings"),
         Err(error) => {
             tracing::error!(error = %error, "credential could not be read");
-            return AppError::Internal.into_response();
+            return AppError::Unavailable.into_response();
         }
     };
 
@@ -513,19 +506,24 @@ pub async fn change_password_endpoint(
         }
     };
 
+    // Revoke before writing the credential. If either store refuses, the password is still the old one, so the 503
+    // describes an unchanged account rather than a changed password with a device that may still be signed in. If the
+    // credential write itself then fails, the person signs in with the old password and retries.
+    if let Err(error) = state.sessions.revoke_all(&session.subject).await {
+        tracing::error!(error = %error, "sessions could not all be revoked before a password change");
+        return AppError::Unavailable.into_response();
+    }
+    if let Err(error) = state.device_flow.revoke_all(&session.subject, now).await {
+        tracing::error!(error = %error, "editors could not all be revoked before a password change");
+        return AppError::Unavailable.into_response();
+    }
     match accounts.update_credential(account.id, &hashed, now).await {
         Ok(true) => {}
         Ok(false) => return AppError::Internal.into_response(),
         Err(error) => {
             tracing::error!(error = %error, "credential could not be replaced");
-            return AppError::Internal.into_response();
+            return AppError::Unavailable.into_response();
         }
-    }
-    if let Err(error) = state.sessions.revoke_all(&session.subject).await {
-        tracing::error!(error = %error, "sessions could not all be revoked after a password change");
-    }
-    if let Err(error) = state.device_flow.revoke_all(&session.subject, now).await {
-        tracing::error!(error = %error, "editors could not all be revoked after a password change");
     }
     cleared(redirect("/login"))
 }
@@ -579,6 +577,22 @@ fn render_security(
         headers.insert(header::SET_COOKIE, cookie);
     }
     response
+}
+
+/// Resolve the browser session for a settings page. A missing session is the login redirect; an unreadable session
+/// store is 503, so the page never presents an outage as "you are signed out".
+async fn current_settings_session(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> std::result::Result<(SessionToken, Session), Response> {
+    match current_session_checked(state, headers).await {
+        Ok(Some(found)) => Ok(found),
+        Ok(None) => Err(redirect("/login")),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for settings");
+            Err(AppError::Unavailable.into_response())
+        }
+    }
 }
 
 fn redirect(location: &'static str) -> Response {

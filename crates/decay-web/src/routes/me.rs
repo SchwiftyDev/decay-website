@@ -1,8 +1,9 @@
 //! `/v1/me` (A5): the signed-in account's own row, for a page or the launcher.
 //!
 //! Session only. An editor token is a different credential with its own scope, and handing it this endpoint would let a
-//! device read an account's storage with a token that was only meant to authorize an upload. Missing stores answer zero
-//! rather than 503: the identity half of the answer is still true without a ledger.
+//! device read an account's storage with a token that was only meant to authorize an upload. A run without a database
+//! answers zero counts, because there is no ledger; a configured store that cannot answer is 503, because zero is a fact
+//! and an outage is not.
 //!
 //! @requirements F-11
 
@@ -15,7 +16,7 @@ use crate::app::AppState;
 use crate::data::accounts::Accounts;
 use crate::data::storage::Storage;
 use crate::error::AppError;
-use crate::routes::device::current_session;
+use crate::routes::device::current_session_checked;
 
 /// The answer to `GET /v1/me`.
 #[derive(Debug, Serialize)]
@@ -38,18 +39,25 @@ pub struct MeView {
 
 /// The signed-in account.
 pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return AppError::Unauthorized.into_response();
+    let (_token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return AppError::Unauthorized.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for /v1/me");
+            return AppError::Unavailable.into_response();
+        }
     };
     let now = state.now();
-    let editors = state
-        .device_flow
-        .chains_for(&session.subject)
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(_, chain)| chain.is_live(now))
-        .count();
+    let editors = match state.device_flow.chains_for(&session.subject).await {
+        Ok(chains) => chains
+            .into_iter()
+            .filter(|(_, chain)| chain.is_live(now))
+            .count(),
+        Err(error) => {
+            tracing::error!(error = %error, "editor chains could not be read for /v1/me");
+            return AppError::Unavailable.into_response();
+        }
+    };
     let mut view = MeView {
         pseudonym: session.subject.as_str().to_owned(),
         handle: None,
@@ -61,16 +69,28 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
     };
     if let Some(db) = state.db.as_ref() {
         let accounts = Accounts::new(db.pool().clone());
-        if let Ok(Some(account)) = accounts.find_by_pseudonym(session.subject.as_str()).await {
-            view.handle = account.handle;
-            view.display_name = account.display_name;
-            if let Ok(usage) = Storage::new(db.pool().clone())
-                .account_usage(account.id)
-                .await
-            {
+        let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+            Ok(Some(account)) => account,
+            Ok(None) => return AppError::Unauthorized.into_response(),
+            Err(error) => {
+                tracing::error!(error = %error, "account could not be read for /v1/me");
+                return AppError::Unavailable.into_response();
+            }
+        };
+        view.handle = account.handle;
+        view.display_name = account.display_name;
+        match Storage::new(db.pool().clone())
+            .account_usage(account.id)
+            .await
+        {
+            Ok(usage) => {
                 view.committed = usage.account_committed;
                 view.reserved = usage.account_reserved;
                 view.experiences = usage.account_experiences;
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "account usage could not be read for /v1/me");
+                return AppError::Unavailable.into_response();
             }
         }
     }

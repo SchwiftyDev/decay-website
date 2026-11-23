@@ -176,6 +176,14 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             post(device::refresh_endpoint),
         )
         .route(
+            PublicSurface::DeviceStatus.path(),
+            post(device::status_endpoint),
+        )
+        .route(
+            PublicSurface::DeviceRevoke.path(),
+            post(device::revoke_endpoint),
+        )
+        .route(
             PublicSurface::DeviceApprove.path(),
             get(device::approval_page).post(device::approve_endpoint),
         )
@@ -185,7 +193,7 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         )
         .route(
             PublicSurface::SettingsDelete.path(),
-            get(settings::delete_page_endpoint).post(settings::delete_account_endpoint),
+            post(settings::delete_account_endpoint),
         )
         .route(
             PublicSurface::Signout.path(),

@@ -21,7 +21,7 @@ use crate::error::AppError;
 use crate::http::ApiJson;
 use crate::ids::ExperienceId;
 use crate::play::{self, Consume, LaunchCode, Origin};
-use crate::routes::device::current_session;
+use crate::routes::device::current_session_checked;
 
 /// What the page posts: which game to launch.
 #[derive(Debug, Deserialize)]
@@ -74,12 +74,36 @@ pub async fn play_endpoint(
     headers: HeaderMap,
     ApiJson(body): ApiJson<PlayRequest>,
 ) -> Response {
-    let Some((_token, session)) = current_session(&state, &headers).await else {
-        return no_store(StatusCode::UNAUTHORIZED.into_response());
+    let (_token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return no_store(StatusCode::UNAUTHORIZED.into_response()),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for a launch");
+            return AppError::Unavailable.into_response();
+        }
     };
     let Ok(experience) = Uuid::parse_str(body.experience.trim()) else {
         return AppError::BadRequest.into_response();
     };
+    // A launch code is a promise that something can be opened. A UUID that names no offered experience is refused
+    // here rather than after the browser has already handed it to a launcher. Only `visible` is offered; `hidden` is a
+    // takedown in progress and `removed` does not exist.
+    if let Some(db) = state.db.as_ref() {
+        let playable = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM experience WHERE id = $1 AND moderation = 'visible')",
+        )
+        .bind(experience)
+        .fetch_one(db.pool())
+        .await;
+        match playable {
+            Ok(true) => {}
+            Ok(false) => return AppError::NotFound.into_response(),
+            Err(error) => {
+                tracing::error!(error = %error, "experience could not be read for launch");
+                return AppError::Unavailable.into_response();
+            }
+        }
+    }
     let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
         tracing::error!("server.base_url is not a usable launch origin");
         return AppError::Unavailable.into_response();
@@ -116,19 +140,25 @@ pub async fn exchange_endpoint(
     let Ok(code) = LaunchCode::parse(body.code.trim()) else {
         return AppError::BadRequest.into_response();
     };
-    let Some(account) = state
+    let now = state.now();
+    let account = match state
         .device_flow
-        .account_for_token(&body.refresh_token, state.now())
+        .account_for_token(body.refresh_token.trim(), now)
         .await
-    else {
-        return no_store(StatusCode::UNAUTHORIZED.into_response());
+    {
+        Ok(Some(account)) => account,
+        Ok(None) => return no_store(StatusCode::UNAUTHORIZED.into_response()),
+        Err(error) => {
+            tracing::error!(error = %error, "launcher chain could not be read for exchange");
+            return AppError::Unavailable.into_response();
+        }
     };
     let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
         return AppError::Unavailable.into_response();
     };
     match state
         .launch_codes
-        .consume(&code, &origin, &account, state.now())
+        .consume(&code, &origin, &account, now)
         .await
     {
         Ok(Consume::Consumed(intent)) => no_store(

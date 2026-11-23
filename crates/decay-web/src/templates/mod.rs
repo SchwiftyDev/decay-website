@@ -895,98 +895,95 @@ fn home_carousel(prefix: &str, slug: &str, href: &str, locale: Locale, i18n: &I1
     }
 }
 
-/// The welcome band above the home rails.
+/// The support card above the home rails.
 ///
 /// It is a normal section inside the Home column, so the friends carousel and the listing rails keep their own scroll
-/// and their own space. The two ways to help reuse the sign-in button's artwork; the hearts are decoration, hidden from
-/// assistive technology and still when the reader asks for less motion.
-fn welcome_section(locale: Locale, i18n: &I18n) -> Markup {
+/// and their own space. The two ways to help reuse the brand marks and destinations already used by sign-in; the hearts
+/// and the illustration are decoration, hidden from assistive technology and still when the reader asks for less motion.
+fn support_section(locale: Locale, i18n: &I18n) -> Markup {
     let new_tab = i18n.t(locale, "home.welcome.new_tab");
     html! {
-        section class="welcome" aria-labelledby="welcome-heading" {
-            div class="welcome__intro" {
-                h2 class="welcome__title" id="welcome-heading" { (i18n.t(locale, "home.welcome.heading")) }
-                p class="welcome__lede" { (i18n.t(locale, "home.welcome.body")) }
-                p class="welcome__lede" { (i18n.t(locale, "home.welcome.support")) }
-            }
-            div class="welcome__actions" {
-                a
-                    class="dc-btn welcome__cta"
-                    href=(DISCORD_INVITE)
-                    target="_blank"
-                    rel="noopener noreferrer"
-                {
-                    svg class="dc-btn__ghost" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                        path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
+        section class="support-card" aria-labelledby="welcome-heading" {
+            div class="support-card__copy" {
+                span class="support-card__badge" {
+                    svg class="support-card__badge-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                        path d=(HEART_MARK) {}
                     }
-                    svg class="dc-btn__logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                        path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
-                    }
-                    span class="dc-btn__label" {
-                        b { (i18n.t(locale, "home.welcome.discord")) }
-                        span { (i18n.t(locale, "home.welcome.discord_body")) }
-                    }
-                    span class="visually-hidden" { (new_tab) }
+                    (i18n.t(locale, "home.welcome.badge"))
                 }
-                a
-                    class="dc-btn welcome__cta welcome__cta--donate"
-                    href=(PAYPAL_DONATE)
-                    target="_blank"
-                    rel="noopener noreferrer"
-                {
-                    svg class="dc-btn__logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                        path fill="#ffffff" fill-opacity="0.55" d=(PAYPAL_MARK_BACK) {}
-                        path fill="#ffffff" d=(PAYPAL_MARK) {}
-                    }
-                    span class="dc-btn__label" {
-                        b { (i18n.t(locale, "home.welcome.donate")) }
-                        span { (i18n.t(locale, "home.welcome.donate_body")) }
-                    }
-                    span class="visually-hidden" { (new_tab) }
-                    span class="welcome__hearts" aria-hidden="true" {
-                        svg class="welcome__heart welcome__heart--a" viewBox="0 0 24 24" focusable="false" {
-                            path d=(HEART_MARK) {}
+                h2 class="support-card__title" id="welcome-heading" { (i18n.t(locale, "home.welcome.heading")) }
+                p class="support-card__lede" { (i18n.t(locale, "home.welcome.body")) }
+                div class="support-card__actions" {
+                    div class="support-card__action" {
+                        a
+                            class="support-card__cta support-card__cta--discord"
+                            href=(DISCORD_INVITE)
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        {
+                            svg class="support-card__cta-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                                path fill="currentColor" fill-rule="evenodd" d=(DISCORD_MARK) {}
+                            }
+                            span class="support-card__cta-label" {
+                                b { (i18n.t(locale, "home.welcome.discord")) }
+                                span { (i18n.t(locale, "home.welcome.discord_body")) }
+                            }
+                            span class="visually-hidden" { (new_tab) }
                         }
-                        svg class="welcome__heart welcome__heart--b" viewBox="0 0 24 24" focusable="false" {
-                            path d=(HEART_MARK) {}
+                    }
+                    div class="support-card__action support-card__action--donate" {
+                        a
+                            class="support-card__cta support-card__cta--paypal"
+                            href=(PAYPAL_DONATE)
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        {
+                            svg class="support-card__cta-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
+                                path fill="#ffffff" fill-opacity="0.55" d=(PAYPAL_MARK_BACK) {}
+                                path fill="#ffffff" d=(PAYPAL_MARK) {}
+                            }
+                            span class="support-card__cta-label" {
+                                b { (i18n.t(locale, "home.welcome.donate")) }
+                                span { (i18n.t(locale, "home.welcome.donate_body")) }
+                            }
+                            span class="visually-hidden" { (new_tab) }
                         }
-                        svg class="welcome__heart welcome__heart--c" viewBox="0 0 24 24" focusable="false" {
-                            path d=(HEART_MARK) {}
+                        span class="support-card__hearts" aria-hidden="true" {
+                            svg class="support-card__heart support-card__heart--a" viewBox="0 0 24 24" focusable="false" {
+                                path d=(HEART_MARK) {}
+                            }
+                            svg class="support-card__heart support-card__heart--b" viewBox="0 0 24 24" focusable="false" {
+                                path d=(HEART_MARK) {}
+                            }
+                            svg class="support-card__heart support-card__heart--c" viewBox="0 0 24 24" focusable="false" {
+                                path d=(HEART_MARK) {}
+                            }
                         }
                     }
                 }
             }
-            div class="welcome__why" {
-                h3 class="welcome__why-heading" { (i18n.t(locale, "home.welcome.why_heading")) }
-                ul class="welcome__why-list" {
-                    li class="welcome__why-item" {
-                        svg class="welcome__why-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                            rect x="3.5" y="4" width="17" height="6.5" rx="2" {}
-                            rect x="3.5" y="13.5" width="17" height="6.5" rx="2" {}
-                            path d="M7.5 7.25h.01M7.5 16.75h.01" {}
-                        }
-                        div class="welcome__why-copy" {
-                            b { (i18n.t(locale, "home.welcome.why_hosting")) }
-                            span { (i18n.t(locale, "home.welcome.why_hosting_body")) }
+            svg class="support-card__art" viewBox="0 0 260 220" fill="none" aria-hidden="true" focusable="false" {
+                defs {
+                    linearGradient id="support-heart-gradient" x1="0" y1="0" x2="1" y2="1" {
+                        stop offset="0" stop-color="#ff7a93" {}
+                        stop offset="1" stop-color="#e8365d" {}
+                    }
+                }
+                g transform="rotate(-8 120 135)" {
+                    g class="support-card__art-discord" {
+                        g transform="translate(35 55) scale(7.0833)" {
+                            path fill="#4b4e5c" fill-rule="evenodd" d=(DISCORD_MARK) {}
                         }
                     }
-                    li class="welcome__why-item" {
-                        svg class="welcome__why-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                            ellipse cx="12" cy="6" rx="7.5" ry="3" {}
-                            path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3" {}
-                        }
-                        div class="welcome__why-copy" {
-                            b { (i18n.t(locale, "home.welcome.why_storage")) }
-                            span { (i18n.t(locale, "home.welcome.why_storage_body")) }
-                        }
-                    }
-                    li class="welcome__why-item" {
-                        svg class="welcome__why-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" {
-                            path d="M4 17l6-6 4 4 6-7M15 8h5v5" {}
-                        }
-                        div class="welcome__why-copy" {
-                            b { (i18n.t(locale, "home.welcome.why_growth")) }
-                            span { (i18n.t(locale, "home.welcome.why_growth_body")) }
+                }
+                g stroke="#5a5e70" stroke-width="9" stroke-linecap="round" {
+                    path d="M50 62l-20-14" {}
+                    path d="M90 44l-7-22" {}
+                }
+                g transform="translate(176 22) rotate(12 28 28)" {
+                    g class="support-card__art-heart" {
+                        g transform="scale(2.3333)" {
+                            path fill="url(#support-heart-gradient)" d=(HEART_MARK) {}
                         }
                     }
                 }
@@ -1002,7 +999,7 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
     let content = html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
-            (welcome_section(locale, i18n))
+            (support_section(locale, i18n))
             (home_carousel(
                 "home.favourites",
                 "favourites",
@@ -1957,7 +1954,6 @@ pub fn profile_page(
 /// Error page that keeps the same shell and accessibility guarantees.
 #[must_use]
 pub fn error_page(
-    status: u16,
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
@@ -1966,10 +1962,16 @@ pub fn error_page(
     body_key: &str,
 ) -> Markup {
     let content = html! {
-        p class="eyebrow" { (status) }
-        h1 { (i18n.t(locale, title_key)) }
-        p class="lede" { (i18n.t(locale, body_key)) }
-        p class="error-code" { "HTTP " (status) }
+        div class="not-found" {
+            div {
+                h1 class="page-title" { (i18n.t(locale, title_key)) }
+                p { (i18n.t(locale, body_key)) }
+                a class="button" href="/home" { "Back to Decay" }
+            }
+            div class="not-found__art" aria-hidden="true" {
+                (PreEscaped(brand::NOT_FOUND_ART))
+            }
+        }
     };
     layout(locale, i18n, assets, title_key, current_path, content)
 }
@@ -2046,42 +2048,42 @@ pub struct DeviceView<'a> {
     pub age_secs: i64,
 }
 
-/// One editor in the settings list.
-#[derive(Clone, Debug)]
-pub struct SettingsDevice {
-    /// The chain id, which the revoke form carries.
-    pub id: String,
-    /// The day it was approved, `YYYY-MM-DD`.
-    pub created: String,
+/// Where one active session lives.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SettingsSessionKind {
+    /// A browser cookie.
+    Web,
+    /// A desktop refresh chain. The editor and the player's launcher share one chain per machine.
+    Device,
 }
 
-/// The storage numbers the settings page shows.
-#[derive(Clone, Copy, Debug)]
-pub struct SettingsStorage {
-    /// Committed bytes.
-    pub committed: i64,
-    /// Bytes claimed by an upload that has not committed.
-    pub reserved: i64,
-    /// How many experiences the account has.
-    pub experiences: i64,
+/// One active session in the settings list.
+#[derive(Clone, Debug)]
+pub struct SettingsSession {
+    /// Browser or desktop.
+    pub kind: SettingsSessionKind,
+    /// The day it began, `YYYY-MM-DD`.
+    pub created: String,
+    /// True for the browser rendering this page.
+    pub current: bool,
+    /// The chain id, which the revoke form carries; absent for browser sessions.
+    pub id: Option<String>,
 }
 
 /// Everything the settings page renders.
 #[derive(Clone, Debug)]
 pub struct SettingsView {
-    /// The public pseudonym, which is what the account actually is.
-    pub pseudonym: String,
     /// The creator-visible handle, when one is set.
     pub handle: Option<String>,
-    /// Storage numbers, absent when this host has no ledger.
-    pub storage: Option<SettingsStorage>,
-    /// Signed-in editors.
-    pub devices: Vec<SettingsDevice>,
+    /// Everything signed in to the account right now.
+    pub sessions: Vec<SettingsSession>,
     /// Whether this account has a password credential. A Discord-only account has none, and a password form it
     /// cannot use is worse than saying so once.
     pub has_password: bool,
     /// Session-bound CSRF token for every form on the page.
     pub csrf: String,
+    /// A refused erase confirmation, shown beside the form that produced it.
+    pub delete_message: Option<String>,
 }
 
 /// One day on the analytics table.
@@ -2242,55 +2244,13 @@ pub fn security_page(
 /// The account's own facts. Rendered inside the settings page's Account tab; the facts are rows, not a page.
 fn account_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
     html! {
-        dl class="game-facts settings-facts" {
-            @if let Some(handle) = &view.handle {
+        @if let Some(handle) = &view.handle {
+            dl class="game-facts settings-facts" {
                 div class="game-fact" {
                     dt { (i18n.t(locale, "settings.handle")) }
                     dd { (handle) }
                 }
             }
-            div class="game-fact" {
-                dt { (i18n.t(locale, "settings.pseudonym")) }
-                dd { (view.pseudonym) }
-            }
-        }
-    }
-}
-
-/// What the ledger holds for this account, inside the Storage tab.
-fn storage_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
-    let mib = |bytes: i64| bytes.div_euclid(1_048_576).to_string();
-    let committed = mib(view.storage.map_or(0, |storage| storage.committed));
-    let reserved = mib(view.storage.map_or(0, |storage| storage.reserved));
-    let experiences = view
-        .storage
-        .map_or(0, |storage| storage.experiences)
-        .to_string();
-    let used = i18n.format(locale, "settings.storage_value", &[("used", &committed)]);
-    let pending = i18n.format(locale, "settings.storage_reserved", &[("bytes", &reserved)]);
-    let count = i18n.format(
-        locale,
-        "settings.storage_experiences_value",
-        &[("count", &experiences)],
-    );
-    html! {
-        @if view.storage.is_some() {
-            dl class="game-facts settings-facts" {
-                div class="game-fact" {
-                    dt { (i18n.t(locale, "settings.storage_bytes")) }
-                    dd { (used) }
-                }
-                div class="game-fact" {
-                    dt { (i18n.t(locale, "settings.storage_pending")) }
-                    dd { (pending) }
-                }
-                div class="game-fact" {
-                    dt { (i18n.t(locale, "settings.storage_experiences")) }
-                    dd { (count) }
-                }
-            }
-        } @else {
-            p { (i18n.t(locale, "settings.storage_unavailable")) }
         }
     }
 }
@@ -2310,9 +2270,10 @@ pub fn settings_page(
         .as_deref()
         .and_then(|handle| handle.chars().next())
         .map(|first| first.to_ascii_uppercase().to_string());
-    let signed_in = view.handle.as_deref().map(|handle| {
-        i18n.format(locale, "settings.signed_in_as", &[("handle", handle)])
-    });
+    let signed_in = view
+        .handle
+        .as_deref()
+        .map(|handle| i18n.format(locale, "settings.signed_in_as", &[("handle", handle)]));
     let content = html! {
         header class="page-head settings-head" {
             div { h1 class="page-title" { (i18n.t(locale, "settings.heading")) } }
@@ -2323,7 +2284,7 @@ pub fn settings_page(
             nav class="settings-nav" aria-label=(i18n.t(locale, "settings.sections")) {
                 p class="settings-nav__label" { (i18n.t(locale, "settings.sections")) }
                 label class="settings-option" {
-                    input class="settings-radio" type="radio" name="settings-section" id="settings-account" checked="";
+                    input class="settings-radio" type="radio" name="settings-section" id="settings-account" checked[view.delete_message.is_none()];
                     span { (i18n.t(locale, "settings.account")) }
                 }
                 label class="settings-option" {
@@ -2331,15 +2292,7 @@ pub fn settings_page(
                     span { (i18n.t(locale, "settings.security")) }
                 }
                 label class="settings-option" {
-                    input class="settings-radio" type="radio" name="settings-section" id="settings-sessions";
-                    span { (i18n.t(locale, "settings.devices")) }
-                }
-                label class="settings-option" {
-                    input class="settings-radio" type="radio" name="settings-section" id="settings-storage";
-                    span { (i18n.t(locale, "settings.storage")) }
-                }
-                label class="settings-option" {
-                    input class="settings-radio" type="radio" name="settings-section" id="settings-danger";
+                    input class="settings-radio" type="radio" name="settings-section" id="settings-danger" checked[view.delete_message.is_some()];
                     span { (i18n.t(locale, "settings.danger")) }
                 }
             }
@@ -2369,29 +2322,47 @@ pub fn settings_page(
                     } @else {
                         p { (i18n.t(locale, "settings.security_discord")) }
                     }
-                }
-                section class="settings-section" id="settings-panel-sessions" {
-                    h2 { (i18n.t(locale, "settings.devices")) }
-                    @if view.devices.is_empty() {
-                        p { (i18n.t(locale, "settings.devices_empty")) }
+                    h3 class="settings-subheading" { (i18n.t(locale, "settings.sessions")) }
+                    @if view.sessions.is_empty() {
+                        p { (i18n.t(locale, "settings.sessions_empty")) }
                     } @else {
-                        table class="settings-devices" {
+                        table class="settings-devices settings-sessions" {
                             thead {
                                 tr {
-                                    th scope="col" { (i18n.t(locale, "settings.device_created")) }
-                                    th scope="col" { (i18n.t(locale, "settings.device_action")) }
+                                    th scope="col" { (i18n.t(locale, "settings.session_kind")) }
+                                    th scope="col" { (i18n.t(locale, "settings.session_started")) }
+                                    th scope="col" { (i18n.t(locale, "settings.session_action")) }
                                 }
                             }
                             tbody {
-                                @for device in &view.devices {
+                                @for session in &view.sessions {
                                     tr {
-                                        td { (device.created) }
                                         td {
-                                            form method="post" action="/settings/devices/revoke" {
-                                                (csrf_field(&view.csrf))
-                                                input type="hidden" name="chain" value=(device.id);
-                                                button type="submit" class="button" {
-                                                    (i18n.t(locale, "settings.device_revoke"))
+                                            span class="settings-session__kind" {
+                                                @match session.kind {
+                                                    SettingsSessionKind::Web => (i18n.t(locale, "settings.session_web")),
+                                                    SettingsSessionKind::Device => (i18n.t(locale, "settings.session_device")),
+                                                }
+                                            }
+                                            @if session.current {
+                                                span class="settings-session__current" {
+                                                    (i18n.t(locale, "settings.session_current"))
+                                                }
+                                            }
+                                        }
+                                        td { (session.created) }
+                                        td {
+                                            @if let Some(id) = &session.id {
+                                                form method="post" action="/settings/devices/revoke" {
+                                                    (csrf_field(&view.csrf))
+                                                    input type="hidden" name="chain" value=(id);
+                                                    button type="submit" class="button" {
+                                                        (i18n.t(locale, "settings.device_revoke"))
+                                                    }
+                                                }
+                                            } @else {
+                                                span class="settings-session__none" {
+                                                    (i18n.t(locale, "settings.session_none"))
                                                 }
                                             }
                                         }
@@ -2406,14 +2377,33 @@ pub fn settings_page(
                         button type="submit" class="button" { (i18n.t(locale, "settings.signout_all")) }
                     }
                 }
-                section class="settings-section" id="settings-panel-storage" {
-                    h2 { (i18n.t(locale, "settings.storage")) }
-                    (storage_section(locale, i18n, view))
-                }
                 section class="settings-section" id="settings-panel-danger" {
                     h2 { (i18n.t(locale, "settings.danger")) }
-                    p { (i18n.t(locale, "settings.danger_hint")) }
-                    p { a class="button button--danger" href="/settings/delete" { (i18n.t(locale, "settings.delete_link")) } }
+                    p class="settings-danger__lede" { (i18n.t(locale, "settings.delete_lede")) }
+                    @if let Some(account) = &signed_in {
+                        p class="settings-danger__account" { (account) }
+                    }
+                    @if let Some(message) = &view.delete_message {
+                        p class="settings-message" role="alert" { (message) }
+                    }
+                    div class="settings-danger__box" {
+                        h3 { (i18n.t(locale, "settings.delete_what")) }
+                        ul class="settings-danger__list" {
+                            li { (i18n.t(locale, "settings.delete_what_profile")) }
+                            li { (i18n.t(locale, "settings.delete_what_sessions")) }
+                            li { (i18n.t(locale, "settings.delete_what_data")) }
+                            li { (i18n.t(locale, "settings.delete_what_identity")) }
+                        }
+                        p { (i18n.t(locale, "settings.delete_what_keeps")) }
+                    }
+                    form method="post" action="/settings/delete" class="settings-form settings-danger__form" {
+                        (csrf_field(&view.csrf))
+                        label for="delete-confirm" { (i18n.t(locale, "settings.delete_confirm_label")) }
+                        div class="settings-danger__confirm" {
+                            input class="textfield" id="delete-confirm" type="text" name="confirm" required autocomplete="off" autocapitalize="none" spellcheck="false";
+                            button type="submit" class="button button--danger" { (i18n.t(locale, "settings.delete_submit")) }
+                        }
+                    }
                 }
             }
         }
@@ -2424,55 +2414,6 @@ pub fn settings_page(
         assets,
         "settings.title",
         Some("/settings"),
-        content,
-    )
-}
-
-/// The erase page (`/settings/delete`). A page of its own so the destructive form is never one stray click away from
-/// the settings list, and so the copy can say exactly what goes and what stays.
-#[must_use]
-pub fn delete_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    csrf: &str,
-    handle: &str,
-    message: &str,
-) -> Markup {
-    let content = html! {
-        header class="page-head" {
-            div { h1 class="page-title" { (i18n.t(locale, "settings.delete_title")) } }
-        }
-        p class="lede" { (i18n.t(locale, "settings.delete_lede")) }
-        @if !handle.is_empty() {
-            p class="settings-note" { strong { (handle) } }
-        }
-        @if !message.is_empty() {
-            p class="settings-note" { (message) }
-        }
-        section class="settings-section" aria-labelledby="delete-what" {
-            h2 id="delete-what" { (i18n.t(locale, "settings.delete_what")) }
-            ul class="settings-links" {
-                li { (i18n.t(locale, "settings.delete_what_profile")) }
-                li { (i18n.t(locale, "settings.delete_what_sessions")) }
-                li { (i18n.t(locale, "settings.delete_what_data")) }
-                li { (i18n.t(locale, "settings.delete_what_identity")) }
-            }
-            p { (i18n.t(locale, "settings.delete_what_keeps")) }
-        }
-        form method="post" action="/settings/delete" class="settings-form" {
-            (csrf_field(csrf))
-            label for="delete-confirm" { (i18n.t(locale, "settings.delete_confirm_label")) }
-            input id="delete-confirm" type="text" name="confirm" required autocomplete="off" autocapitalize="none" spellcheck="false";
-            button type="submit" class="button" { (i18n.t(locale, "settings.delete_submit")) }
-        }
-    };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "settings.delete_title",
-        Some("/settings/delete"),
         content,
     )
 }
@@ -2748,7 +2689,8 @@ const PAYPAL_MARK: &str = "M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C
 const PAYPAL_MARK_BACK: &str = "M21.222 6.917a3.35 3.35 0 0 0-.607-.541c-.013.076-.026.175-.041.254-.93 4.778-4.005 7.201-9.138 7.201h-2.19a.563.563 0 0 0-.556.479l-1.187 7.527h-.506l-.24 1.516a.56.56 0 0 0 .554.647h3.882c.46 0 .85-.334.922-.788.06-.26.76-4.852.816-5.09a.932.932 0 0 1 .923-.788h.58c3.76 0 6.705-1.528 7.565-5.946.36-1.847.174-3.388-.777-4.471z";
 
 /// The heart above the donation button.
-const HEART_MARK: &str = "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z";
+const HEART_MARK: &str =
+    "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z";
 
 /// The provider button. Its look is the reference's: the mark on the provider's own gradient, with a ghost of the mark
 /// bleeding off the top-right. The drawing lives in CSS so the mark and the colour have one definition.
@@ -2779,7 +2721,6 @@ pub fn signin_page(
 ) -> Markup {
     let content = html! {
         h1 class="auth-title" { (i18n.t(locale, "auth.signin.heading")) }
-        p class="auth-sub" { (i18n.t(locale, "auth.signin.lede")) }
         @if let Some(text) = message {
             p class="auth-alert" role="alert" { (text) }
         }
@@ -2804,7 +2745,6 @@ pub fn signup_page(
 ) -> Markup {
     let content = html! {
         h1 class="auth-title" { (i18n.t(locale, "auth.signup.heading")) }
-        p class="auth-sub" { (i18n.t(locale, "auth.signup.lede")) }
         @if let Some(text) = message {
             p class="auth-alert" role="alert" { (text) }
         }
@@ -3119,10 +3059,14 @@ mod tests {
             page.find("id=\"welcome-heading\"").unwrap()
                 < page.find("id=\"favourites-heading\"").unwrap()
         );
-        assert_eq!(page.matches("class=\"welcome__heart ").count(), 3);
-        assert!(page.contains("https://discord.gg/UF79bfXVN\" target=\"_blank\" rel=\"noopener noreferrer\""));
+        assert_eq!(page.matches("class=\"support-card__heart ").count(), 3);
+        assert!(page.contains(
+            "https://discord.gg/UF79bfXVN\" target=\"_blank\" rel=\"noopener noreferrer\""
+        ));
         assert!(page.contains("hosted_button_id=QK29CCSAUN82A"));
-        assert!(page.contains("Where donations go"));
+        assert!(page.contains("Help us grow!"));
+        assert!(page.contains("Support on PayPal"));
+        assert!(page.contains("class=\"support-card__art\""));
         assert!(page.contains("href=\"/discover/trending\""));
         assert!(page.contains("\u{00a9} 2026 Decay. All rights reserved."));
         assert!(!page.contains("href=\"#\""));
@@ -3657,7 +3601,6 @@ mod tests {
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
         let page = error_page(
-            404,
             Locale::En,
             &i18n,
             &assets,
@@ -3667,7 +3610,10 @@ mod tests {
         )
         .into_string();
         assert!(page.contains("href=\"/users/me\" aria-current=\"page\""));
-        assert!(page.contains("HTTP 404"));
+        assert!(page.contains("Uhm, this is awkward"));
+        assert!(page.contains("We can't find the page you're looking for."));
+        assert!(page.contains("not-found__art"));
+        assert!(!page.contains("HTTP 404"));
     }
 
     #[test]
@@ -3676,7 +3622,6 @@ mod tests {
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
         let page = error_page(
-            404,
             Locale::En,
             &i18n,
             &assets,
@@ -3686,42 +3631,50 @@ mod tests {
         )
         .into_string();
         assert!(!page.contains("aria-current=\"page\""));
-        assert!(page.contains("HTTP 404"));
+        assert!(page.contains("Uhm, this is awkward"));
+        assert!(page.contains("We can't find the page you're looking for."));
+        assert!(page.contains("not-found__art"));
+        assert!(!page.contains("HTTP 404"));
     }
 
     #[test]
-    fn settings_page_shows_only_stored_numbers_and_carries_a_token() {
+    fn settings_page_lists_sessions_and_never_shows_the_account_id() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
         let view = SettingsView {
-            pseudonym: "acct_000000000000000000000000".to_owned(),
             handle: Some("<script>".to_owned()),
-            storage: Some(SettingsStorage {
-                committed: 2 * 1_048_576,
-                reserved: 0,
-                experiences: 3,
-            }),
-            devices: vec![SettingsDevice {
-                id: "00000000-0000-0000-0000-000000000000".to_owned(),
-                created: "2026-11-21".to_owned(),
-            }],
+            sessions: vec![
+                SettingsSession {
+                    kind: SettingsSessionKind::Web,
+                    created: "2026-11-22".to_owned(),
+                    current: true,
+                    id: None,
+                },
+                SettingsSession {
+                    kind: SettingsSessionKind::Device,
+                    created: "2026-11-21".to_owned(),
+                    current: false,
+                    id: Some("00000000-0000-0000-0000-000000000000".to_owned()),
+                },
+            ],
             has_password: true,
             csrf: "token".to_owned(),
+            delete_message: None,
         };
         let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
         assert!(page.contains("id=\"settings-panel-account\""));
-        assert!(page.contains("id=\"settings-panel-storage\""));
+        assert!(page.contains("id=\"settings-panel-security\""));
         assert!(page.contains("id=\"settings-panel-danger\""));
-        assert!(
-            page.contains("href=\"/settings/delete\""),
-            "the delete tab carries the way to erase the account"
-        );
+        assert!(!page.contains("settings-panel-storage"));
+        assert!(!page.contains("settings-panel-sessions"));
+        assert!(page.contains("Active sessions"));
+        assert!(page.contains("Editor / player"));
+        assert!(page.contains("This browser"));
+        assert!(page.contains("method=\"post\" action=\"/settings/delete\""));
+        assert!(page.contains("name=\"confirm\""));
+        assert!(page.contains("Type delete to confirm"));
         assert!(page.contains("type=\"radio\" name=\"settings-section\""));
-        assert!(
-            page.contains("MiB stored"),
-            "the ledger numbers are on the settings page itself"
-        );
         assert!(page.contains("name=\"csrf_token\" value=\"token\""));
         assert!(page.contains("/settings/devices/revoke"));
         assert!(page.contains("/settings/signout-all"));
@@ -3730,8 +3683,12 @@ mod tests {
             "an account that has a password keeps the form that changes it"
         );
         assert!(
-            page.contains("href=\"/settings/delete\""),
-            "the erase page is reachable from settings, and only from there"
+            !page.contains("href=\"/settings/delete\""),
+            "erasure is a form in settings, not a separate page"
+        );
+        assert!(
+            !page.contains("acct_"),
+            "the internal account id stays internal"
         );
         assert!(
             !page.contains("<script>"),
@@ -3739,16 +3696,14 @@ mod tests {
         );
 
         let empty = SettingsView {
-            pseudonym: "acct_000000000000000000000000".to_owned(),
             handle: None,
-            storage: None,
-            devices: Vec::new(),
+            sessions: Vec::new(),
             has_password: false,
             csrf: "token".to_owned(),
+            delete_message: None,
         };
         let page = settings_page(Locale::En, &i18n, &assets, &empty).into_string();
-        assert!(page.contains("No editors are signed in."));
-        assert!(page.contains("Storage is not recorded on this host."));
+        assert!(page.contains("No active sessions."));
         assert!(
             page.contains("This account signs in through a connected provider"),
             "an account without a password is told why there is no password form"
@@ -3757,7 +3712,7 @@ mod tests {
             !page.contains("href=\"/settings/security\""),
             "a form that cannot succeed is not offered"
         );
-        assert!(!page.contains("MiB stored"), "no number without a ledger");
+        assert!(!page.contains("acct_"));
     }
 
     #[test]
@@ -3807,31 +3762,29 @@ mod tests {
     }
 
     #[test]
-    fn the_erase_page_is_a_form_and_says_what_stays() {
+    fn settings_erase_panel_is_an_inline_form_and_says_what_stays() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
-        let page = delete_page(Locale::En, &i18n, &assets, "token", "moon", "").into_string();
+        let view = SettingsView {
+            handle: Some("moon".to_owned()),
+            sessions: Vec::new(),
+            has_password: false,
+            csrf: "token".to_owned(),
+            delete_message: Some("Type delete exactly to confirm.".to_owned()),
+        };
+        let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
         assert!(page.contains("method=\"post\" action=\"/settings/delete\""));
         assert!(page.contains("name=\"csrf_token\" value=\"token\""));
         assert!(page.contains("name=\"confirm\""));
         assert!(page.contains("Type delete to confirm"));
-        assert!(page.contains("moon"), "the page names the account it erases");
+        assert!(page.contains("Type delete exactly to confirm."));
+        assert!(page.contains("Signed in as @moon"));
         assert!(
             page.contains("The audit log keeps one entry"),
-            "the page says what erasure cannot remove"
+            "the panel says what erasure cannot remove"
         );
-
-        let refused = delete_page(
-            Locale::En,
-            &i18n,
-            &assets,
-            "token",
-            "",
-            "Type delete exactly to confirm.",
-        )
-        .into_string();
-        assert!(refused.contains("Type delete exactly to confirm."));
+        assert!(!page.contains("Account erased"));
     }
 
     #[test]

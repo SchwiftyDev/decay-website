@@ -194,7 +194,12 @@ def main() -> int:
     page_titles("store", "Store")
 
     not_found = (EDGE / "404.html").read_text(encoding="utf-8")
-    for required in ("Uhm, this is awkward", "not-found__art", "Back to Decay"):
+    for required in (
+        "Uhm, this is awkward",
+        "We can't find the page you're looking for.",
+        "not-found__art",
+        "Back to Decay",
+    ):
         if required not in not_found:
             fail(f"404.html is missing {required!r}")
 
