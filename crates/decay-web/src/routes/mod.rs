@@ -55,6 +55,12 @@ pub fn router(state: AppState) -> Router {
         .route(PublicSurface::Root.path(), get(home::root))
         .route(PublicSurface::Home.path(), get(home::home))
         .route(PublicSurface::Listings.path(), get(home::listings))
+        // The topbar search form has posted here since the shell was drawn; the catalog's query reader is the
+        // honest answer, so a search is the same read as `/catalog?q=`.
+        .route(
+            PublicSurface::Search.path(),
+            get(catalog_pages::catalog_page_endpoint),
+        )
         .route(PublicSurface::Recent.path(), get(discover::recent))
         .route(PublicSurface::Favourites.path(), get(discover::favourites))
         .route(PublicSurface::Popular.path(), get(discover::popular))

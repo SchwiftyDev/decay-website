@@ -7,8 +7,8 @@ version = 1
 direct_dependencies = 40          # workspace.dependencies entries
 languages = 1                     # Rust only for first-party code
 deployable_roles = 3              # all, web, admin
-mounted_surfaces = 57             # measured today in routes/surfaces.rs; a new surface raises this deliberately
-                                  # 57 after friends, follows and favourites became real mounted writes
+mounted_surfaces = 58             # measured today in routes/surfaces.rs; a new surface raises this deliberately
+                                  # 57 after friends, follows and favourites; 58 when /search got a real mount
                                   # page families and state-changing routes are counted separately once methods
                                   # are declared per surface; until then this line is the honest one, not the old 32
 feature_flags = 24

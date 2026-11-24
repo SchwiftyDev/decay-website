@@ -16,6 +16,8 @@ pub enum PublicSurface {
     Home,
     /// Stacked listing rails.
     Listings,
+    /// Site-wide search over the catalog, reached from the topbar form.
+    Search,
     /// Recent standalone Recommended wall.
     Recent,
     /// Favourites standalone Recommended wall.
@@ -128,10 +130,11 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 57] = [
+    pub const ALL: [Self; 58] = [
         Self::Root,
         Self::Home,
         Self::Listings,
+        Self::Search,
         Self::Recent,
         Self::Favourites,
         Self::Popular,
@@ -195,6 +198,7 @@ impl PublicSurface {
             Self::Root => "/",
             Self::Home => "/home",
             Self::Listings => "/listings",
+            Self::Search => "/search",
             Self::Recent => "/recent",
             Self::Favourites => "/discover/favourites",
             Self::Popular => "/discover/popular",
@@ -288,7 +292,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 57);
+        assert_eq!(PublicSurface::ALL.len(), 58);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

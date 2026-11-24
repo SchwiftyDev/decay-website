@@ -290,9 +290,11 @@ modes if the interaction changes.
 ## Content and navigation
 
 **The topbar labels live in `crates/decay-web/i18n/en.toml`; the templates consume key names.**
-The catalog link is “Catalog” (`nav.catalog`) and points at `/catalog`. `/exchange` is a permanent
-redirect to `/catalog`, not a second storefront, and the old exchange pages are deleted. `/listings`
-is mounted and says what it does not have. `/games/{id}` answers a real 404 rather than redirecting
+The catalog link is “Catalog” (`nav.catalog`) and points at `/catalog`. The topbar search form
+submits to `/search`, which is mounted to the same catalog query reader as `/catalog?q=`: there is
+one search implementation, not a second index. `/exchange` is a permanent redirect to `/catalog`,
+not a second storefront, and the old exchange pages are deleted. `/listings` is mounted and says
+what it does not have. `/games/{id}` answers a real 404 rather than redirecting
 to a placeholder name.
 
 **The user profile is account data, not a placeholder shell.** `/users/{number}/{handle}` reads the
