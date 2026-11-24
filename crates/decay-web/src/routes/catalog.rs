@@ -31,6 +31,8 @@ pub struct CatalogParams {
     pub owner: Option<Uuid>,
     /// Where the previous page stopped.
     pub cursor: Option<String>,
+    /// A case-insensitive substring of a title or slug.
+    pub q: Option<String>,
     /// How many to return, at most [`MAX_PAGE_LIMIT`].
     pub limit: Option<usize>,
 }
@@ -68,6 +70,10 @@ pub async fn catalog_endpoint(
     let limit = params.limit.unwrap_or(PAGE_LIMIT).clamp(1, MAX_PAGE_LIMIT);
     let query = CatalogQuery {
         kind: params.kind,
+        search: params
+            .q
+            .map(|q| q.trim().to_owned())
+            .filter(|q| !q.is_empty()),
         owner: params.owner,
         viewer: viewer_account(&state, &headers).await,
         after: params.cursor.as_deref().and_then(CatalogCursor::parse),

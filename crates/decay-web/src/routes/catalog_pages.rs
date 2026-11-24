@@ -37,6 +37,8 @@ pub struct BrowseParams {
     cursor: Option<String>,
     /// `recent` puts the newest first and needs no cursor, because that order has no stable page boundary.
     sort: Option<String>,
+    /// A case-insensitive substring of a title or slug.
+    q: Option<String>,
 }
 
 /// `GET /catalog`: every visible asset, one page at a time.
@@ -52,8 +54,15 @@ pub async fn catalog_page_endpoint(
         .as_deref()
         .map(|kind| kind.trim().to_lowercase())
         .filter(|kind| !kind.is_empty());
+    let search = params
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(str::to_owned);
     let query = CatalogQuery {
         kind: kind.clone(),
+        search: search.clone(),
         owner: None,
         viewer,
         after: params.cursor.as_deref().and_then(CatalogCursor::parse),
@@ -96,9 +105,10 @@ pub async fn catalog_page_endpoint(
     let next = page
         .next
         .as_ref()
-        .map(|cursor| next_href(query.kind.as_deref(), cursor));
+        .map(|cursor| next_href(query.kind.as_deref(), search.as_deref(), cursor));
     let view = CatalogPageView {
         kind,
+        query: search,
         cards,
         next,
         recent: newest_first,
@@ -277,11 +287,22 @@ fn owner_link(account: &AccountRow) -> CatalogOwner {
     }
 }
 
-fn next_href(kind: Option<&str>, cursor: &CatalogCursor) -> String {
-    match kind {
-        Some(kind) => format!("/catalog?kind={kind}&cursor={}", cursor.encode()),
-        None => format!("/catalog?cursor={}", cursor.encode()),
+fn next_href(kind: Option<&str>, query: Option<&str>, cursor: &CatalogCursor) -> String {
+    let mut href = format!("/catalog?cursor={}", cursor.encode());
+    if let Some(kind) = kind {
+        href.push_str("&kind=");
+        href.push_str(&encode(kind));
     }
+    if let Some(query) = query {
+        href.push_str("&q=");
+        href.push_str(&encode(query));
+    }
+    href
+}
+
+/// Percent-encode a query value, so a search for `a&b` survives the next page link.
+fn encode(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
 /// The catalog stores unix seconds; the page names a civil day.

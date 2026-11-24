@@ -379,6 +379,8 @@ pub struct NewAsset<'a> {
 pub struct CatalogQuery {
     /// Restrict to one kind.
     pub kind: Option<String>,
+    /// A case-insensitive substring of a title or slug.
+    pub search: Option<String>,
     /// Restrict to one owner.
     pub owner: Option<Uuid>,
     /// Who is reading; an owner sees their own hidden assets.
@@ -808,6 +810,7 @@ impl Catalog {
             &self.order
         };
 
+        let needle = query.search.as_deref().map(str::to_lowercase);
         let start = query
             .after
             .as_ref()
@@ -823,6 +826,12 @@ impl Catalog {
             }
             if let Some(kind) = query.kind.as_deref()
                 && asset.kind != kind
+            {
+                continue;
+            }
+            if let Some(needle) = needle.as_deref()
+                && !asset.title.to_lowercase().contains(needle)
+                && !asset.slug.contains(needle)
             {
                 continue;
             }
@@ -1030,6 +1039,9 @@ impl PgCatalog {
                 AND ($2::UUID IS NULL OR a.account_id = $2) \
                 AND (a.moderation = 'visible' OR a.account_id = $3::UUID) \
                 AND ($4::TEXT IS NULL OR (a.slug, a.id) > ($4::TEXT, $5::UUID)) \
+                AND ($7::TEXT IS NULL \
+                     OR strpos(lower(a.title), lower($7)) > 0 \
+                     OR strpos(a.slug, lower($7)) > 0) \
               ORDER BY a.slug, a.id \
               LIMIT $6",
         )
@@ -1039,6 +1051,7 @@ impl PgCatalog {
         .bind(after_slug)
         .bind(after_id)
         .bind(limit)
+        .bind(query.search.as_deref())
         .fetch_all(&self.pool)
         .await?;
 
@@ -1302,5 +1315,28 @@ mod tests {
             .expect("second");
         assert_eq!(second.items[0].slug, "asset-00010");
         assert_ne!(first.items[0].id, second.items[0].id);
+    }
+
+    #[test]
+    fn f25_search_matches_a_title_substring_and_ignores_case() {
+        let catalog = seeded(5);
+        let hits = catalog
+            .page(&CatalogQuery {
+                search: Some("ASSET-00002".to_owned()),
+                limit: PAGE_LIMIT,
+                ..CatalogQuery::default()
+            })
+            .expect("search");
+        assert_eq!(hits.items.len(), 1);
+        assert_eq!(hits.items[0].slug, "asset-00002");
+
+        let missing = catalog
+            .page(&CatalogQuery {
+                search: Some("nothing-here".to_owned()),
+                limit: PAGE_LIMIT,
+                ..CatalogQuery::default()
+            })
+            .expect("empty search");
+        assert!(missing.items.is_empty());
     }
 }

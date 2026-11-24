@@ -226,6 +226,7 @@ async fn account_by_pseudonym(
 async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> Vec<ProfileAsset> {
     let query = CatalogQuery {
         kind: None,
+        search: None,
         owner: Some(owner),
         viewer,
         after: None,

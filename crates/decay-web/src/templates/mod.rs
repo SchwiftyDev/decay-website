@@ -2683,6 +2683,8 @@ pub struct CatalogCard {
 pub struct CatalogPageView {
     /// The one kind being shown, when the reader narrowed the list.
     pub kind: Option<String>,
+    /// The search the reader typed, when the list is a search result.
+    pub query: Option<String>,
     /// One page of assets.
     pub cards: Vec<CatalogCard>,
     /// The next page's address, when there is one.
@@ -2794,6 +2796,30 @@ pub fn catalog_page(
             div {
                 h1 class="page-title" { (&heading) }
                 p class="page-lede" { (&lede) }
+            }
+            form class="search" role="search" action="/catalog" method="get" {
+                label class="visually-hidden" for="catalog-search" {
+                    (i18n.t(locale, "catalog.search_label"))
+                }
+                input
+                    class="search__input"
+                    id="catalog-search"
+                    type="search"
+                    name="q"
+                    value=(view.query.as_deref().unwrap_or_default())
+                    placeholder=(i18n.t(locale, "nav.search_placeholder"))
+                    autocomplete="off"
+                    spellcheck="false";
+                button class="search__submit" type="submit" {
+                    (i18n.t(locale, "catalog.search_submit"))
+                }
+            }
+        }
+        @if let Some(query) = &view.query {
+            p class="catalog__filter" {
+                (i18n.format(locale, "catalog.search_results", &[("query", query)]))
+                " "
+                a href="/catalog" { (i18n.t(locale, "catalog.search_clear")) }
             }
         }
         @if view.recent {
@@ -3743,6 +3769,7 @@ mod tests {
             &assets,
             &CatalogPageView {
                 kind: Some("hair".to_owned()),
+                query: Some("wool".to_owned()),
                 cards: vec![CatalogCard {
                     href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
                     title: "Wool Cap".to_owned(),
@@ -3761,6 +3788,8 @@ mod tests {
         )
         .into_string();
         assert!(list.contains("Showing only hair"));
+        assert!(list.contains("Results for \u{201c}wool\u{201d}"));
+        assert!(list.contains("name=\"q\" value=\"wool\""));
         assert!(list.contains("Wool Cap"));
         assert!(list.contains("href=\"/users/1/moon\""));
         assert!(list.contains("Commercial licence"));
