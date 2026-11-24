@@ -73,11 +73,11 @@ first-party JavaScript island (`carousel.js`, at most 10 KiB) are allowed. The p
 JavaScript, and whole-tree byte limits are enforced during startup, so an oversized asset fails
 the server rather than a later check. The minified script is currently 9258 bytes, leaving
 982 bytes of JavaScript headroom; the whole static tree is about 492 KB of the 512 KiB limit.
-`build_pages.py` ships `carousel.js` only to pages with one of its hooks (`data-carousel`,
-`data-friends-list`, `data-profile-bio`, `data-profile-select`, `data-recommended-list`,
-`data-search`) and
-`drag.js` only to pages with `data-drag`; `check_pages.py` rejects either mismatch. That also
-repairs a page whose markup needs a script its head never loaded.
+The edge tree is checked in; the legacy page generator is retired, so the
+pages that ship are the files under `deploy/cloudflare/edge/`. `check_pages.py` rejects a page
+whose markup needs a script its head never loaded, or a script loaded without a hook
+(`data-carousel`, `data-friends-list`, `data-profile-bio`, `data-profile-select`,
+`data-recommended-list`, `data-search`, `data-drag`).
 Edit the readable source at `crates/decay-web/scripts/carousel.js`, not `static/carousel.js`, then
 regenerate it from the website directory with `npx terser crates/decay-web/scripts/carousel.js --compress --mangle
 --format comments=false -o static/carousel.js`. The served file keeps a source-path header comment.
@@ -501,17 +501,18 @@ fails after about seven seconds with `failed to remove file ... Access is denied
 binary to `tmp/ship/`, stops only the origin (then `data.bat start` skips the running database and tunnel),
 rebuilds, restarts and puts the copy back if the build fails. It never uses a second target directory: a cold
 `target/test-run` rebuild is the five-minute build, and that directory exists only for tests that must run while
-the origin holds `target/debug`. `ship.bat static` rebuilds the edge tree and publishes through
-`deploy_pages.sh`; `ship.bat status` compares live bytes with the tree, because a stale Pages deployment still
-answers 200.
+the origin holds `target/debug`. `ship.bat static` publishes the checked-in edge tree through
+`deploy_pages.sh`; no page generator runs in that path. `ship.bat status` compares live bytes with the tree,
+because a stale Pages deployment still answers 200.
 
 **Pages overrides `Cache-Control` on every static file.** `_headers` gets 60 seconds on HTML, but Cloudflare Pages
 serves each asset with `public, max-age=14400` (four hours) no matter what the file says, so an unversioned
 `/site.css`, `/focused.css` or `/viewer.js` keeps the previous deploy's bytes in browsers and at the edge. A deploy
 then looks half-applied: the old stylesheet hides a settings tab, the old `viewer.js` leaves a signed-in visitor with
-the signed-out bar. `build_pages.py` appends `?v=<sha8>` to those URLs in every edge document, and the origin serves
-`focused.css` and `product-theme.css` from the content-addressed asset store, so a deploy changes the URL. Add a new
-shared stylesheet or script to `VERSIONED` and to the `static/` copies, never to a page as a bare path.
+the signed-out bar. The checked-in edge documents carry `?v=<sha8>` on those URLs, and the origin serves
+`focused.css` and `product-theme.css` from the content-addressed asset store, so a deploy changes the URL. When a
+shared stylesheet or script changes, update its `static/` source, the edge copy, and the `?v=` in every document that
+loads it; `check_pages.py` fails a copy that differs from its source.
 
 **A refresh chain only says "signed out" when something presents it.** `POST /v1/editor/device/refresh` is that
 place: it rotates the chain and answers 401 once the chain is revoked, reused or past its 90 days. Without it the
@@ -524,8 +525,8 @@ chains, so an expired one is not reported as a signed-in editor.
 signed-in visitor used to see "Sign in" on every navigation and watch it swap. `viewer-hint.js` reads the readable
 `decay_viewer` hint before the body paints and sets `data-viewer="pending"`, which hides the chip; `viewer.js` reveals
 it when `/v1/me` answers, or after three seconds so a dead origin leaves the honest signed-out chip instead of an empty
-slot. The hint script is inserted before the chip by `build_pages.py` and must stay versioned; a signed-out visitor has
-no hint, so nothing is hidden and no request is made.
+slot. The hint script is inserted before the chip in every checked-in edge document and must stay versioned; a
+signed-out visitor has no hint, so nothing is hidden and no request is made.
 
 **Profiles are the account, not a shell.** `/users/{number}/{handle}` is rendered from the `account` row, with the
 number assigned by `0011_user_number.sql` in creation order and never re-used; `/users/{number}` and a stale handle

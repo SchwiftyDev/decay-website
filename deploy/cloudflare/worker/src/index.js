@@ -24,6 +24,14 @@ const DYNAMIC_PREFIXES = [
   "/welcome",
   // Settings read and write account state, so the signed-in origin owns them, not a static shell.
   "/settings",
+  // The product pages read the catalog, saved assets, the look record or the friendship table.
+  "/catalog",
+  "/listings",
+  "/recent",
+  "/discover",
+  "/search",
+  "/character",
+  "/friends",
   "/auth/",
   "/v1/",
   "/admin/",

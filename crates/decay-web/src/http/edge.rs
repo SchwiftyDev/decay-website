@@ -47,6 +47,15 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
     "/welcome",
     // Settings are session-scoped account state; the static site has no copy of them.
     "/settings",
+    // The product pages read the catalog, the account's saved assets, the look record or the friendship table. The
+    // static tree holds copy pages only, so these come from the origin even though they render HTML.
+    "/catalog",
+    "/listings",
+    "/recent",
+    "/discover",
+    "/search",
+    "/character",
+    "/friends",
     "/auth/",
     "/v1/",
     "/admin/",
@@ -289,6 +298,11 @@ mod tests {
         // The origin's own stylesheets live here, so the edge signs and forwards them too.
         assert!(is_dynamic("/static/abc/site.css"));
         assert!(is_dynamic("/users/1/placeholder-username"));
+        assert!(is_dynamic("/catalog"));
+        assert!(is_dynamic("/catalog/00000000-0000-0000-0000-000000000000"));
+        assert!(is_dynamic("/search"));
+        assert!(is_dynamic("/friends/requests"));
+        assert!(!is_dynamic("/catalogue"));
         // The platform's own health checks reach the origin directly (D4's exception).
         assert!(!is_dynamic("/healthz"));
         assert!(!is_dynamic("/readyz"));

@@ -9,7 +9,10 @@ The Rust/Axum origin is a separate long-lived process with Postgres.
 - Workers subdomain: `kennyrobert2007-g1`
 - Pages project: `decay-website` (production branch `main`)
 - Live product shell: `https://decay-website.pages.dev/`
-- Static product shell: `deploy/cloudflare/edge/`
+- Static copy pages: `deploy/cloudflare/edge/`
+- The static tree holds no product catalogue. `/catalog`, `/search`, `/character`, `/friends`, `/listings`,
+  `/recent` and `/discover` are proxied to the origin; the old fabricated game, discovery and store pages are
+  gone, and their URLs redirect to `/catalog`.
 - R2 endpoint: `https://1b350116b48c07287b027af86fb3802e.r2.cloudflarestorage.com`
 
 R2 is enabled. Three Standard buckets exist, all empty at setup time:
@@ -89,7 +92,8 @@ scripts/deploy_pages.sh
 The wrapper runs `scripts/cloudflare_guard.py --local --cloudflare` first. It refuses when R2 has
 any object, public `r2.dev` access is enabled, a bucket is missing its retention rules, or a
 subscription has a positive fixed price. It then calls `wrangler pages deploy` with the project and
-production branch.
+production branch. The edge tree is checked in; no page generator runs in the deploy path, and
+`scripts/check_pages.py` checks the files that are actually about to ship.
 
 The fallback is intentionally `noindex, nofollow`, has no JavaScript, no cookies and no
 third-party requests. It is the edge rung that stays available when the origin is down. Do not
@@ -157,7 +161,9 @@ joined by a named Cloudflare Tunnel and the `decay-router` Worker:
    immediate peer. `config/production.example.toml` is the template; secrets stay in the environment
    (`DECAY_DATABASE_URL`, `DECAY_CSRF_KEY`, `DECAY_EDGE_HMAC_KEY`).
 3. Worker routes: `/login`, `/login/*`, `/signup`, `/signup/*`, `/signout`, `/signout/*`, `/auth/*`,
-   `/v1/*`, `/admin/*`, `/static/*`, `/users/*`. Everything else, including `/assets/`, stays on Pages.
+   `/v1/*`, `/admin/*`, `/static/*`, `/users/*`, `/settings/*`, `/welcome`, `/catalog/*`, `/search`,
+   `/character/*`, `/friends/*`, `/listings`, `/recent`, `/discover/*`. Everything else, including
+   `/assets/` and the copy pages, stays on Pages.
 4. `ORIGIN` and `ORIGIN_SECRET` on the Worker; `ORIGIN_SECRET` must be the same base64url value as
    `DECAY_EDGE_HMAC_KEY`, because both sides decode it to the 32 bytes they key HMAC-SHA256 with.
 

@@ -3,8 +3,30 @@
 /connections/ /friends/ 301
 /connections/* /friends/ 301
 /friends /friends/ 308
-/games/1/untitled-experience/ /games/1/untitled/ 301
-/games/1/untitled-experience/* /games/1/untitled/ 301
+
+# The catalog is the one asset surface. These old pages painted games, products
+# and discovery rows that do not exist, so their URLs now land on real assets.
+/listings /catalog/ 301
+/listings/ /catalog/ 301
+/recent /catalog/ 301
+/recent/ /catalog/ 301
+/discover /catalog/ 301
+/discover/ /catalog/ 301
+/discover/* /catalog/ 301
+/games /catalog/ 301
+/games/ /catalog/ 301
+/games/* /catalog/ 301
+/store /catalog/ 301
+/store/ /catalog/ 301
+/store/* /catalog/ 301
+/shop /catalog/ 301
+/shop/ /catalog/ 301
+/fandoms /home/ 301
+/fandoms/ /home/ 301
+/disputes /home/ 301
+/disputes/ /home/ 301
+/transactions /settings/ 301
+/transactions/ /settings/ 301
 
 # Design is its own host now.
 /design https://design.d8.ie/ 301

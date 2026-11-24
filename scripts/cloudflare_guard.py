@@ -82,6 +82,8 @@ def fail(message: str) -> None:
 EXTERNAL_LINKS = {
     "https://discord.gg/UF79bfXVN",
     "https://www.paypal.com/donate/?hosted_button_id=QK29CCSAUN82A",
+    # Design is a separate host; the copy pages may link to it but never load from it.
+    "https://design.d8.ie/",
 }
 
 
@@ -100,8 +102,20 @@ def check_links(page: Path, text: str) -> None:
         target_path = urllib.parse.unquote(parsed.path)
         # The origin owns these paths (see http::edge::DYNAMIC_PREFIXES); the static tree never holds them, so a
         # link to one is not a dead link.
-        if target_path.rstrip("/") in ("/login", "/signup", "/signout", "/settings") or target_path.startswith(
-            ("/auth/", "/v1/", "/admin/", "/static/", "/users/")
+        if target_path.rstrip("/") in (
+            "/login",
+            "/signup",
+            "/signout",
+            "/settings",
+            "/catalog",
+            "/listings",
+            "/recent",
+            "/discover",
+            "/search",
+            "/character",
+            "/friends",
+        ) or target_path.startswith(
+            ("/auth/", "/v1/", "/admin/", "/static/", "/users/", "/catalog/", "/discover/", "/friends/")
         ):
             continue
         if target_path.startswith("/"):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assert the refinement contract across the built edge tree.
 
-Run after scripts/build_pages.py and before the deploy gate. Every assertion
+Run before the deploy gate. Every assertion
 here is one that a revert of the refinement would break.
 """
 
@@ -103,8 +103,29 @@ def main() -> int:
             if not path:
                 continue
             # Session-scoped pages come from the origin (http::edge::DYNAMIC_PREFIXES), not from this tree.
-            if path.rstrip("/") in ("/login", "/signup", "/signout", "/settings") or path.startswith(
-                ("/auth/", "/v1/", "/admin/", "/static/", "/users/")
+            if path.rstrip("/") in (
+                "/login",
+                "/signup",
+                "/signout",
+                "/settings",
+                "/catalog",
+                "/listings",
+                "/recent",
+                "/discover",
+                "/search",
+                "/character",
+                "/friends",
+            ) or path.startswith(
+                (
+                    "/auth/",
+                    "/v1/",
+                    "/admin/",
+                    "/static/",
+                    "/users/",
+                    "/catalog/",
+                    "/discover/",
+                    "/friends/",
+                )
             ):
                 continue
             if any(path == source or path.startswith(source) for source in redirects):
@@ -156,9 +177,6 @@ def main() -> int:
         if needs_drag != has_drag:
             fail(f"{relative}: drag.js {'missing' if needs_drag else 'loaded without a hook'}")
 
-    if drag_surfaces < 10:
-        fail(f"only {drag_surfaces} drag surfaces; expected the lists and markets")
-
     home_h1 = re.search(r"<h1[^>]*>", home)
     if not home_h1 or "visually-hidden" not in home_h1.group(0):
         fail("home title is painted instead of hidden")
@@ -189,9 +207,6 @@ def main() -> int:
                 fail(f"{page}: no tab name above the search")
             if current and tab and text_of(tab.group(1)) != text_of(current.group(1)):
                 fail(f"{page}: search title {text_of(tab.group(1))!r} does not match tab {text_of(current.group(1))!r}")
-
-    page_titles("exchange", "The Exchange")
-    page_titles("store", "Store")
 
     not_found = (EDGE / "404.html").read_text(encoding="utf-8")
     for required in (
@@ -224,13 +239,6 @@ def main() -> int:
             if retired in markup:
                 fail(f"{name}: retired chrome still present: {retired}")
 
-    if not re.search(
-        r"\.exchange-filter__menu\[popover\]\s*\{[^}]*position-anchor:\s*auto",
-        focused,
-        re.S,
-    ):
-        fail("filter menus do not opt into their invoker as the anchor")
-
     def assert_copy(source: Path, deployed: Path, label: str) -> None:
         if not source.is_file() or not deployed.is_file():
             fail(f"{label}: source or deployed copy missing")
@@ -250,8 +258,6 @@ def main() -> int:
     if list((EDGE / "assets").glob("*/site.css")):
         fail("site.css must be served at /site.css, not under a hashed path")
 
-    if not (EDGE / "shop/index.html").is_file():
-        fail("shop page missing")
     if not (EDGE / "_redirects").is_file():
         fail("_redirects missing")
 

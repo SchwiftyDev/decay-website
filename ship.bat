@@ -187,14 +187,7 @@ REM Static tree
 REM ---------------------------------------------------------------------------
 :ship_static
 echo.
-echo   [static] rebuilding the edge tree
-python scripts\build_pages.py > "%SHIP%\pages.log" 2>&1
-if errorlevel 1 (
-  echo   [static] build failed:
-  type "%SHIP%\pages.log"
-  exit /b 1
-)
-
+echo   [static] the edge tree is checked in; no generator runs here
 echo   [static] publishing through the zero-spend gate
 set "BASH="
 for %%b in (bash.exe) do if not defined BASH set "BASH=%%~$PATH:b"
