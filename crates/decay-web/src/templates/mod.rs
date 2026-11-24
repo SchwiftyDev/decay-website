@@ -813,7 +813,7 @@ pub fn character_editor_page(
                             value=(colour);
                     }
                 }
-                button type="submit" { (i18n.t(locale, "character.editor.save")) }
+                button type="submit" class="button button--primary" { (i18n.t(locale, "character.editor.save")) }
             }
         } @else {
             p { a href="/login" { (i18n.t(locale, "character.editor.signed_out")) } }

@@ -1168,6 +1168,81 @@ svg {
   color: var(--color-muted, #9aa0a8);
 }
 
+/* The editor form: one labelled control per row, and two grouped fieldsets. The native controls are the fallback
+ * every browser applies when nothing is declared, which left the labels colliding with their inputs. */
+.character__form {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 44rem;
+  margin-block-start: var(--space-5);
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.character__form label {
+  display: block;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.character__form select,
+.character__form input {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--size-tap);
+  margin-block-start: var(--space-1);
+  padding-block: var(--space-1);
+  padding-inline: var(--space-2);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.character__form select:focus-visible,
+.character__form input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.character__fit,
+.character__tint {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.character__fit legend,
+.character__tint legend {
+  padding-inline: var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.character__form .button {
+  inline-size: fit-content;
+}
+
+@media (max-width: 40rem) {
+  .character__form {
+    padding: var(--space-4);
+  }
+
+  .character__fit,
+  .character__tint {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .character__stage {
   position: relative;
   flex: 1;
