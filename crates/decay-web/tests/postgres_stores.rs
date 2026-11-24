@@ -32,6 +32,7 @@ use decay_web::data::accounts::{
 };
 use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
 use decay_web::data::avatar::{AssetPin, AvatarStore, Look, PgAvatars, SaveOutcome};
+use decay_web::data::friends::{AcceptOutcome, Friends, RequestOutcome};
 use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
 use decay_web::data::storage::Storage;
 use decay_web::ids::{ExperienceId, Pseudonym};
@@ -972,5 +973,150 @@ async fn f04_profiles_are_numbered_in_creation_order() {
             .expect("lookup after erase")
             .is_none(),
         "the number no longer resolves to a live account"
+    );
+}
+
+async fn handle_of(pool: &PgPool, id: Uuid) -> String {
+    sqlx::query_scalar("SELECT handle FROM account WHERE id = $1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .expect("read handle")
+}
+
+#[tokio::test]
+async fn d9_a_reciprocal_request_is_an_acceptance() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (first, _) = account(&accounts, at).await;
+    let (second, _) = account(&accounts, at + 1).await;
+    let first_handle = handle_of(&pool, first).await;
+    let second_handle = handle_of(&pool, second).await;
+    let friends = Friends::new(pool.clone());
+
+    assert_eq!(
+        friends
+            .request(first, &second_handle, at + 2)
+            .await
+            .expect("request"),
+        RequestOutcome::Pending,
+        "the first ask is pending"
+    );
+    assert_eq!(
+        friends
+            .request(first, &second_handle, at + 3)
+            .await
+            .expect("ask twice"),
+        RequestOutcome::AlreadyPending,
+        "asking again changes nothing and says so"
+    );
+    assert_eq!(
+        friends
+            .request(second, &first_handle, at + 4)
+            .await
+            .expect("ask back"),
+        RequestOutcome::Accepted,
+        "the person who was asked asking back makes them friends"
+    );
+    assert_eq!(
+        friends
+            .request(first, &second_handle, at + 5)
+            .await
+            .expect("ask a friend"),
+        RequestOutcome::AlreadyFriends
+    );
+
+    let list = friends.friends(first).await.expect("friends of first");
+    assert_eq!(list.len(), 1, "one row, one friend");
+    assert_eq!(list[0].account, second);
+    assert!(
+        friends.incoming(first).await.expect("incoming").is_empty(),
+        "an accepted request is no longer waiting"
+    );
+}
+
+#[tokio::test]
+async fn d9_a_request_names_its_refusal() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (mine, _) = account(&accounts, at).await;
+    let my_handle = handle_of(&pool, mine).await;
+    let friends = Friends::new(pool.clone());
+
+    assert_eq!(
+        friends
+            .request(mine, &my_handle, at + 1)
+            .await
+            .expect("ask myself"),
+        RequestOutcome::SelfRequest
+    );
+    assert_eq!(
+        friends
+            .request(mine, "nobody-has-this", at + 2)
+            .await
+            .expect("ask nobody"),
+        RequestOutcome::UnknownHandle,
+        "a handle that names no live account is refused by name, not written"
+    );
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM friendship WHERE requester = $1")
+        .bind(mine)
+        .fetch_one(&pool)
+        .await
+        .expect("count rows");
+    assert_eq!(rows, 0, "no refused request left a row behind");
+}
+
+#[tokio::test]
+async fn d9_accept_and_remove_are_mutual_and_leave_nothing_behind() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (first, _) = account(&accounts, at).await;
+    let (second, _) = account(&accounts, at + 1).await;
+    let second_handle = handle_of(&pool, second).await;
+    let friends = Friends::new(pool.clone());
+
+    friends
+        .request(first, &second_handle, at + 2)
+        .await
+        .expect("request");
+    assert_eq!(
+        friends.accept(second, first, at + 3).await.expect("accept"),
+        AcceptOutcome::Accepted
+    );
+    assert_eq!(
+        friends
+            .accept(second, first, at + 4)
+            .await
+            .expect("accept again"),
+        AcceptOutcome::Nothing,
+        "accepting twice does not create a second friendship"
+    );
+    assert_eq!(
+        friends.friends(second).await.expect("their list").len(),
+        1,
+        "the friendship is visible from both sides"
+    );
+
+    assert!(friends.remove(second, first).await.expect("remove"));
+    assert!(
+        friends
+            .friends(first)
+            .await
+            .expect("first after removal")
+            .is_empty(),
+        "removing from one side removes it from the other"
+    );
+    assert!(
+        !friends.remove(second, first).await.expect("remove twice"),
+        "removing what is not there reports that nothing was removed"
     );
 }

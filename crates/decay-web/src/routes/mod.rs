@@ -18,6 +18,7 @@ pub mod device;
 pub mod discord;
 pub mod discover;
 pub mod exchange;
+pub mod friends;
 pub mod home;
 pub mod me;
 pub mod not_found;
@@ -92,7 +93,7 @@ pub fn router(state: AppState) -> Router {
         // The origin's own pages link this prefix: `/assets/` is the static site's, with its own hashes.
         .route("/static/{hash}/{*path}", get(assets::asset))
         .route(PublicSurface::Robots.path(), get(home::robots));
-    account_routes(router)
+    friends_routes(account_routes(router))
         .fallback(not_found::not_found)
         .layer(axum::middleware::from_fn(http::trim_trailing_slash))
         .layer(DefaultBodyLimit::max(max_body))
@@ -226,6 +227,32 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         .route(
             PublicSurface::SettingsSecurity.path(),
             get(settings::security_page_endpoint).post(settings::change_password_endpoint),
+        )
+}
+
+/// The friends page and its three writes. Split out for the same reason as [`account_routes`]: the public router stays
+/// a list of mounts rather than a wall of them.
+fn friends_routes(router: Router<AppState>) -> Router<AppState> {
+    router
+        .route(
+            PublicSurface::Friends.path(),
+            get(friends::friends_endpoint),
+        )
+        .route(
+            PublicSurface::FriendRequests.path(),
+            get(friends::requests_endpoint),
+        )
+        .route(
+            PublicSurface::FriendRequest.path(),
+            post(friends::request_endpoint),
+        )
+        .route(
+            PublicSurface::FriendAccept.path(),
+            post(friends::accept_endpoint),
+        )
+        .route(
+            PublicSurface::FriendRemove.path(),
+            post(friends::remove_endpoint),
         )
 }
 

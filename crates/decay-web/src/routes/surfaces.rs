@@ -106,11 +106,21 @@ pub enum PublicSurface {
     UploadReserve,
     /// The asset catalog read API (D1).
     Catalog,
+    /// The friends list and the form that sends a request.
+    Friends,
+    /// Incoming friend requests, which is the same page.
+    FriendRequests,
+    /// Send a friend request by handle.
+    FriendRequest,
+    /// Accept a pending request.
+    FriendAccept,
+    /// Remove a friend, withdraw a request or decline one.
+    FriendRemove,
 }
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 53] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -159,6 +169,11 @@ impl PublicSurface {
         Self::PublishTicket,
         Self::UploadReserve,
         Self::Catalog,
+        Self::Friends,
+        Self::FriendRequests,
+        Self::FriendRequest,
+        Self::FriendAccept,
+        Self::FriendRemove,
     ];
 
     /// Route path registered on the public listener.
@@ -213,6 +228,11 @@ impl PublicSurface {
             Self::PublishTicket => "/v1/publish/ticket",
             Self::UploadReserve => "/v1/upload/reserve",
             Self::Catalog => "/v1/catalog",
+            Self::Friends => "/friends",
+            Self::FriendRequests => "/friends/requests",
+            Self::FriendRequest => "/friends/request",
+            Self::FriendAccept => "/friends/accept",
+            Self::FriendRemove => "/friends/remove",
         }
     }
 }
@@ -252,7 +272,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 48);
+        assert_eq!(PublicSurface::ALL.len(), 53);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

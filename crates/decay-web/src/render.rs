@@ -21,8 +21,8 @@ use crate::data::catalogue::{Catalogue, Moderation};
 use crate::error::{Error, Result};
 use crate::i18n::{I18n, Locale};
 use crate::templates::{
-    CharacterTab, ExchangeCategory, GameFacts, character_page, error_page, exchange_page,
-    experience_page, home_page, listings_page, recommended_page,
+    CharacterBody, CharacterView, ExchangeCategory, GameFacts, character_editor_page, error_page,
+    exchange_page, experience_page, home_page, listings_page, recommended_page,
 };
 use serde::{Deserialize, Serialize};
 
@@ -326,10 +326,34 @@ fn discovery_walls(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(Stri
 
 /// The character editor, the exchange categories and the two placeholder profiles.
 fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String, u16, String)> {
+    // The static capture has no session, so it is the signed-out form: the first body and the neutral proportions.
+    let (body_value, body_label) = crate::cli::first_party_bodies().first().map_or_else(
+        || (String::new(), String::new()),
+        |(id, title)| (format!("{id}@1"), (*title).to_owned()),
+    );
+    let character_view = CharacterView {
+        csrf: None,
+        body: body_value.clone(),
+        bodies: vec![CharacterBody {
+            value: body_value,
+            label: body_label,
+        }],
+        fit: crate::data::avatar::FIT_CHANNELS
+            .iter()
+            .map(|channel| ((*channel).to_owned(), 1_000))
+            .collect(),
+        tint: crate::data::avatar::TINT_CHANNELS
+            .iter()
+            .map(|channel| ((*channel).to_owned(), String::new()))
+            .collect(),
+        revision: 0,
+        message: None,
+        saved: false,
+    };
     let mut pages = vec![(
         "/character/".to_owned(),
         200,
-        character_page(locale, i18n, assets, CharacterTab::Hair).into_string(),
+        character_editor_page(locale, i18n, assets, &character_view).into_string(),
     )];
 
     for category in ExchangeCategory::ALL {

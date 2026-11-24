@@ -329,8 +329,6 @@ fn mobile_footer(locale: Locale, i18n: &I18n) -> Markup {
 
 const HOME_FRIEND_LIMIT: usize = 14;
 const HOME_RECENT_LIMIT: usize = 8;
-const CHARACTER_SLOT_LIMIT: usize = 5;
-const CHARACTER_ITEM_LIMIT: usize = 50;
 const PROFILE_BIO_LIMIT: usize = 300;
 const PROFILE_BIO_FONTS: [(&str, &str); 8] = [
     ("roboto", "Roboto"),
@@ -1089,129 +1087,114 @@ pub fn recommended_page(
     layout(locale, i18n, assets, title_key, Some(path), content)
 }
 
-/// The selected character catalog tab.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CharacterTab {
-    /// Hair options.
-    Hair,
-    /// Shirt options.
-    Shirts,
-    /// Pants options.
-    Pants,
-    /// Body options.
-    Body,
-    /// Animation options.
-    Animations,
+/// One person in the friends page.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FriendRow {
+    /// The account id, which the accept and remove forms carry.
+    pub account: String,
+    /// Their handle, which is also their profile path.
+    pub handle: String,
+    /// What to call them.
+    pub display_name: String,
+    /// Their number, for a profile link that survives a rename.
+    pub user_number: String,
 }
 
-impl CharacterTab {
-    /// Every tab, in display order.
-    pub const ALL: [Self; 5] = [
-        Self::Hair,
-        Self::Shirts,
-        Self::Pants,
-        Self::Body,
-        Self::Animations,
-    ];
-
-    /// Parse the optional `tab` query value, defaulting to Hair.
-    #[must_use]
-    pub fn from_query(value: Option<&str>) -> Self {
-        match value {
-            Some("shirts") => Self::Shirts,
-            Some("pants") => Self::Pants,
-            Some("body") => Self::Body,
-            Some("animations") => Self::Animations,
-            _ => Self::Hair,
-        }
-    }
-
-    const fn slug(self) -> &'static str {
-        match self {
-            Self::Hair => "hair",
-            Self::Shirts => "shirts",
-            Self::Pants => "pants",
-            Self::Body => "body",
-            Self::Animations => "animations",
-        }
-    }
-
-    const fn label_key(self) -> &'static str {
-        match self {
-            Self::Hair => "character.tab.hair",
-            Self::Shirts => "character.tab.shirts",
-            Self::Pants => "character.tab.pants",
-            Self::Body => "character.tab.body",
-            Self::Animations => "character.tab.animations",
-        }
-    }
+/// Everything the friends page renders.
+#[derive(Clone, Debug)]
+pub struct FriendsView {
+    /// Session-bound CSRF token.
+    pub csrf: String,
+    /// Accepted friends.
+    pub friends: Vec<FriendRow>,
+    /// Requests waiting on this account.
+    pub incoming: Vec<FriendRow>,
+    /// What the last write did, or why it did nothing.
+    pub message: Option<String>,
 }
 
-/// The character customization shell.
+/// The friends page: the list, the waiting requests and the form that adds one.
 #[must_use]
-pub fn character_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    tab: CharacterTab,
-) -> Markup {
-    let heading = i18n.t(locale, "shell.character.heading");
-    let slots_label = i18n.t(locale, "character.slots_label");
-    let preview_label = i18n.t(locale, "character.preview_label");
-    let catalog_label = i18n.t(locale, "character.catalog_label");
-    let tabs_label = i18n.t(locale, "character.tabs_label");
-    let items_label = i18n.t(locale, "character.items_label");
-    let item_label = i18n.t(locale, "catalog.item_label");
+pub fn friends_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &FriendsView) -> Markup {
+    let heading = i18n.t(locale, "friends.heading");
+    let lede = i18n.t(locale, "friends.lede");
+    let add_label = i18n.t(locale, "friends.add_label");
+    let add_placeholder = i18n.t(locale, "friends.add_placeholder");
+    let add_submit = i18n.t(locale, "friends.add_submit");
+    let list_heading = i18n.t(locale, "friends.list_heading");
+    let requests_heading = i18n.t(locale, "friends.requests_heading");
+    let remove_label = i18n.t(locale, "friends.remove");
+    let accept_label = i18n.t(locale, "friends.accept");
     let content = html! {
-        h1 class="visually-hidden" { (&heading) }
-        div class="character" {
-            aside class="character__slots" aria-label=(&slots_label) {
-                ul class="character__slot-list" {
-                    @for index in 0..CHARACTER_SLOT_LIMIT {
-                        li class="character__slot" {
-                            button
-                                class="character__slot-select"
-                                type="button"
-                                aria-label=(i18n.format(
-                                    locale,
-                                    "character.slot_select",
-                                    &[("index", &(index + 1).to_string())],
-                                )) {
-                                span class="character__slot-art" aria-hidden="true" {}
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (&heading) }
+                p class="page-lede" { (&lede) }
+            }
+        }
+        @if let Some(message) = &view.message {
+            p class="form-message" role="status" { (message) }
+        }
+        form class="friends__add" method="post" action="/friends/request" {
+            input type="hidden" name="csrf_token" value=(&view.csrf);
+            label for="friend-handle" { (&add_label) }
+            input
+                id="friend-handle"
+                type="text"
+                name="handle"
+                placeholder=(&add_placeholder)
+                autocomplete="off"
+                required="";
+            button type="submit" { (&add_submit) }
+        }
+        section class="friends" aria-labelledby="friends-heading" {
+            h2 class="section-heading" id="friends-heading" { (&list_heading) }
+            @if view.friends.is_empty() {
+                p class="friends__empty" { (i18n.t(locale, "friends.empty")) }
+            } @else {
+                ul class="friends__list" {
+                    @for friend in &view.friends {
+                        li class="friends__item" {
+                            a
+                                class="friend"
+                                href=(format!("/users/{}/{}", friend.user_number, friend.handle)) {
+                                span class="friend__avatar" aria-hidden="true" {}
+                                span class="friend__name" { (&friend.display_name) }
                             }
-                            button
-                                class="character__slot-remove"
-                                type="button"
-                                aria-label=(i18n.format(
-                                    locale,
-                                    "character.slot_remove",
-                                    &[("index", &(index + 1).to_string())],
-                                )) {
-                                (icon(IconName::X, "character__slot-remove-icon"))
+                            form method="post" action="/friends/remove" {
+                                input type="hidden" name="csrf_token" value=(&view.csrf);
+                                input type="hidden" name="account" value=(&friend.account);
+                                button class="friend__action" type="submit" { (&remove_label) }
                             }
                         }
                     }
                 }
             }
-            section class="character__preview" aria-label=(&preview_label) {
-                div class="character__stage" aria-hidden="true" {}
-            }
-            section class="character__catalog" aria-label=(&catalog_label) {
-                nav class="character__tabs" aria-label=(&tabs_label) {
-                    @for item in CharacterTab::ALL {
-                        a
-                            class="character__tab"
-                            href=(format!("?tab={}", item.slug()))
-                            aria-current=(if item == tab { "page" } else { "false" }) {
-                            (i18n.t(locale, item.label_key()))
-                        }
-                    }
-                }
-                div class="character__items" tabindex="0" aria-label=(&items_label) {
-                    @for _ in 0..CHARACTER_ITEM_LIMIT {
-                        div class="character__item" aria-hidden="true" {
-                            span class="character__item-art" {}
-                            span class="character__item-label" { (&item_label) }
+        }
+        section class="friends" aria-labelledby="requests-heading" {
+            h2 class="section-heading" id="requests-heading" { (&requests_heading) }
+            @if view.incoming.is_empty() {
+                p class="friends__empty" { (i18n.t(locale, "friends.requests_empty")) }
+            } @else {
+                ul class="friends__list" {
+                    @for request in &view.incoming {
+                        li class="friends__item" {
+                            a
+                                class="friend"
+                                href=(format!("/users/{}/{}", request.user_number, request.handle)) {
+                                span class="friend__avatar" aria-hidden="true" {}
+                                span class="friend__name" { (&request.display_name) }
+                            }
+                            form method="post" action="/friends/accept" {
+                                input type="hidden" name="csrf_token" value=(&view.csrf);
+                                input type="hidden" name="account" value=(&request.account);
+                                button class="friend__action" type="submit" { (&accept_label) }
+                            }
+                            form method="post" action="/friends/remove" {
+                                input type="hidden" name="csrf_token" value=(&view.csrf);
+                                input type="hidden" name="account" value=(&request.account);
+                                button class="friend__action" type="submit" { (&remove_label) }
+                            }
                         }
                     }
                 }
@@ -1222,8 +1205,8 @@ pub fn character_page(
         locale,
         i18n,
         assets,
-        "shell.character.title",
-        Some("/character"),
+        "friends.title",
+        Some("/friends"),
         content,
     )
 }
@@ -3286,58 +3269,6 @@ mod tests {
         assert!(page.contains("selected"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
-    }
-
-    #[test]
-    fn f19_character_page_is_a_loading_editor_shell() {
-        let (_directory, store) = fixture();
-        let assets = AssetUrls::from_store(&store).unwrap();
-        let i18n = I18n::builtin("en", false).unwrap();
-        let page = character_page(Locale::En, &i18n, &assets, CharacterTab::Shirts).into_string();
-        assert!(page.len() < 100_000);
-        assert!(page.contains("lang=\"en\""));
-        assert!(page.contains("<h1 class=\"visually-hidden\">Your character</h1>"));
-        assert!(page.contains("class=\"rail__link\" href=\"/character\" aria-current=\"page\""));
-        assert_eq!(
-            page.matches("class=\"character__slot\"").count(),
-            CHARACTER_SLOT_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"character__slot-remove\"").count(),
-            CHARACTER_SLOT_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"character__slot-art\"").count(),
-            CHARACTER_SLOT_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"character__tab\"").count(),
-            CharacterTab::ALL.len()
-        );
-        assert!(page.contains("href=\"?tab=shirts\" aria-current=\"page\""));
-        assert_eq!(
-            page.matches("class=\"character__item\"").count(),
-            CHARACTER_ITEM_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"character__item-art\"").count(),
-            CHARACTER_ITEM_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"character__item-label\">Item name</span>")
-                .count(),
-            CHARACTER_ITEM_LIMIT
-        );
-        assert!(page.contains("class=\"character__stage\""));
-        assert!(!page.contains("href=\"#\""));
-        assert_eq!(
-            CharacterTab::from_query(Some("animations")),
-            CharacterTab::Animations
-        );
-        assert_eq!(
-            CharacterTab::from_query(Some("missing")),
-            CharacterTab::Hair
-        );
     }
 
     #[test]

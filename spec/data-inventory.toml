@@ -718,3 +718,23 @@ purpose = "Private, unlisted or public: sharing a preset shares a pointer, not a
 [[table.column]]
 name = "created_at"
 purpose = "When the outfit was saved."
+
+[[table]]
+name = "friendship"
+retention = "Until either person removes it or an account is erased"
+deletion = "Either side may remove the row; erasing an account cascades both directions. There is no removed state."
+[[table.column]]
+name = "requester"
+purpose = "The account that asked, so a request can say who it came from."
+[[table.column]]
+name = "addressee"
+purpose = "The account that was asked."
+[[table.column]]
+name = "state"
+purpose = "Pending until the addressee answers, accepted once they do."
+[[table.column]]
+name = "created_at"
+purpose = "When the request was sent."
+[[table.column]]
+name = "updated_at"
+purpose = "When the row last changed: requested or accepted."
