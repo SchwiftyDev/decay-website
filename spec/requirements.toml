@@ -223,9 +223,8 @@ target_tier = "D"
 modules = ["templates/mod.rs", "templates/icons.rs", "routes/home.rs", "assets.rs"]
 tests = [
   "f19_home_page_stays_within_budget",
-  "f19_recommended_feed_batches_are_bounded",
-  "f19_friends_section_shows_only_requests_without_friends",
-  "f19_friends_section_is_capped_at_fourteen",
+  "f19_discover_and_recent_pages_are_standalone_recommended_walls",
+  "f19_home_friends_are_real_rows_or_a_sentence",
   "f19_icons_are_inline_and_decorative",
   "f19_javascript_is_allowlisted_and_served",
   "f19_javascript_over_budget_is_rejected",
