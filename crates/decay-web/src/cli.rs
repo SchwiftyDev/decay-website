@@ -220,6 +220,39 @@ async fn account(settings: &Settings, handle: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// The two first-party bodies. The ids are `UUIDv5` of `decay.body.a` and `decay.body.b` under the DNS namespace, so the
+/// engine's `assets/catalog/bodies.txt` and this table name the same pair without either side generating anything.
+struct FirstPartyBody {
+    id: Uuid,
+    slug: &'static str,
+    title: &'static str,
+    path: &'static str,
+    rig: &'static str,
+    hash: &'static str,
+    bytes: i64,
+}
+
+const FIRST_PARTY_BODIES: [FirstPartyBody; 2] = [
+    FirstPartyBody {
+        id: Uuid::from_u128(0xa490_f43d_da33_5de0_b034_77db_16c7_8a71),
+        slug: "body-a",
+        title: "Body A",
+        path: "assets/models/player/body_a.glb",
+        rig: "decay.humanoid.v2",
+        hash: "06766791a9a958e863dcabb0e4d1e88b1c5ef3b2b0b3cf51cb5f8b94bf88e910",
+        bytes: 529_704,
+    },
+    FirstPartyBody {
+        id: Uuid::from_u128(0x5daf_bb55_5f2f_51be_a6b5_bde3_1b85_3685),
+        slug: "body-b",
+        title: "Body B",
+        path: "assets/models/player/body_b.glb",
+        rig: "decay.humanoid.v2",
+        hash: "10ed0b025920faf2499698e245541dba73878d2d81cd132e7fe74cc7bc25f99f",
+        bytes: 529_700,
+    },
+];
+
 /// The chosen, not generated, platform identity. Every environment agrees on this row.
 const PLATFORM_ID: Uuid = Uuid::from_u128(1);
 
@@ -417,8 +450,79 @@ async fn flush_apply(pool: &PgPool, report: &FlushReport) -> Result<(u64, u64, b
     )
     .execute(&mut *transaction)
     .await?;
+
+    // The platform account owns the first-party bodies, so the catalogue is written here, in the same transaction,
+    // rather than in a migration that runs before the account exists.
+    let now_ms: i64 = sqlx::query_scalar("SELECT (EXTRACT(EPOCH FROM now()) * 1000)::bigint")
+        .fetch_one(&mut *transaction)
+        .await?;
+    seed_first_party_bodies(&mut transaction, now_ms).await?;
+
     transaction.commit().await?;
     Ok((removed, closed, created))
+}
+
+/// The two bodies the platform owns, written with the account that owns them.
+///
+/// Idempotent by construction: each row is an `ON CONFLICT DO NOTHING`, so a second apply finds the catalogue it made
+/// and writes nothing, and a dry run never reaches here. The manifest is the same tuple the engine's catalog file pins,
+/// so a body whose bytes change needs a new version rather than an edited row.
+async fn seed_first_party_bodies(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    now_ms: i64,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO asset_kind (kind, capabilities, manifest_schema, validation_profile, runtime_policy, created_at) \
+         VALUES ('body', ARRAY['skin', 'fit-surface'], 'decay.body.v1', 'rig.v2', 'resident', $1) \
+         ON CONFLICT (kind) DO NOTHING",
+    )
+    .bind(now_ms)
+    .execute(&mut **transaction)
+    .await?;
+
+    for body in &FIRST_PARTY_BODIES {
+        sqlx::query(
+            "INSERT INTO content_object (hash, bytes, refcount, committed_at) \
+             VALUES ($1, $2, 1, $3) ON CONFLICT (hash) DO NOTHING",
+        )
+        .bind(body.hash)
+        .bind(body.bytes)
+        .bind(now_ms)
+        .execute(&mut **transaction)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO asset \
+               (id, account_id, slug, title, kind, moderation, custody, license, current_version, \
+                created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, 'body', 'visible', 'platform', 'personal', 1, $5, $5) \
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(body.id)
+        .bind(PLATFORM_ID)
+        .bind(body.slug)
+        .bind(body.title)
+        .bind(now_ms)
+        .execute(&mut **transaction)
+        .await?;
+
+        let manifest = format!(
+            "{{\"path\":\"{}\",\"rig\":\"{}\",\"sha256\":\"{}\",\"bytes\":{}}}",
+            body.path, body.rig, body.hash, body.bytes
+        );
+        sqlx::query(
+            "INSERT INTO asset_version (asset_id, version, content_hash, bytes, manifest, created_at) \
+             VALUES ($1, 1, $2, $3, $4::jsonb, $5) ON CONFLICT (asset_id, version) DO NOTHING",
+        )
+        .bind(body.id)
+        .bind(body.hash)
+        .bind(body.bytes)
+        .bind(manifest)
+        .bind(now_ms)
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(())
 }
 
 /// The one-shot maintenance command behind "flush the user ids".
