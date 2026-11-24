@@ -340,8 +340,6 @@ const PROFILE_BIO_FONTS: [(&str, &str); 8] = [
     ("atkinson", "Atkinson Hyperlegible"),
     ("mono", "JetBrains Mono"),
 ];
-const EXCHANGE_FILTER_LIMIT: usize = 4;
-const EXCHANGE_ITEM_LIMIT: usize = 48;
 /// A rail is a list of what exists, never a fixed-length shape. While nothing is published the rail is one sentence,
 /// so a reader is never shown a card that goes nowhere.
 const HOME_RAIL_LIMIT: usize = 12;
@@ -977,182 +975,6 @@ pub fn character_editor_page(
     )
 }
 
-/// The selected exchange category.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ExchangeCategory {
-    /// Digital assets.
-    Assets,
-    /// Inventory items.
-    Items,
-    /// Character parts.
-    Character,
-    /// Studio plugins.
-    Plugins,
-    /// Games.
-    Games,
-    /// Work listings.
-    Jobs,
-}
-
-impl ExchangeCategory {
-    /// Every category, in display order.
-    pub const ALL: [Self; 6] = [
-        Self::Assets,
-        Self::Items,
-        Self::Character,
-        Self::Plugins,
-        Self::Games,
-        Self::Jobs,
-    ];
-
-    /// Parse the optional `category` query value, defaulting to Assets.
-    #[must_use]
-    pub fn from_query(value: Option<&str>) -> Self {
-        match value {
-            Some("items") => Self::Items,
-            Some("character") => Self::Character,
-            Some("plugins") => Self::Plugins,
-            Some("games") => Self::Games,
-            Some("jobs") => Self::Jobs,
-            _ => Self::Assets,
-        }
-    }
-
-    const fn slug(self) -> &'static str {
-        match self {
-            Self::Assets => "assets",
-            Self::Items => "items",
-            Self::Character => "character",
-            Self::Plugins => "plugins",
-            Self::Games => "games",
-            Self::Jobs => "jobs",
-        }
-    }
-
-    const fn label_key(self) -> &'static str {
-        match self {
-            Self::Assets => "exchange.category.assets",
-            Self::Items => "exchange.category.items",
-            Self::Character => "exchange.category.character",
-            Self::Plugins => "exchange.category.plugins",
-            Self::Games => "exchange.category.games",
-            Self::Jobs => "exchange.category.jobs",
-        }
-    }
-}
-
-fn exchange_filter(locale: Locale, i18n: &I18n, index: usize) -> Markup {
-    let label = i18n.t(locale, "exchange.filter");
-    let placeholder = i18n.t(locale, "exchange.filter_placeholder");
-    let menu_id = format!("exchange-filter-menu-{index}");
-    html! {
-        div class="exchange-filter" {
-            button
-                class="exchange-filter__summary"
-                type="button"
-                popovertarget=(&menu_id)
-                aria-controls=(&menu_id) {
-                span class="exchange-filter__label" { (&label) }
-                (icon(IconName::CaretDown, "exchange-filter__icon"))
-            }
-            div
-                class="exchange-filter__menu"
-                id=(&menu_id)
-                popover=""
-                role="group"
-                aria-label=(&label) {
-                span class="exchange-filter__item" aria-disabled="true" { (&placeholder) }
-            }
-        }
-    }
-}
-
-/// The exchange loading shell.
-#[must_use]
-pub fn exchange_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    category: ExchangeCategory,
-) -> Markup {
-    let heading = i18n.t(locale, "shell.exchange.heading");
-    let categories_label = i18n.t(locale, "exchange.categories_label");
-    let items_label = i18n.t(locale, "exchange.items_label");
-    let item_label = i18n.t(locale, "catalog.item_label");
-    let search_label = i18n.t(locale, "exchange.search_label");
-    let search_placeholder = i18n.t(locale, "nav.search_placeholder");
-    let clear_search = i18n.t(locale, "nav.search_clear");
-    let content = html! {
-        h1 class="visually-hidden" { (&heading) }
-        div class="exchange" {
-            aside class="exchange__sidebar" aria-label=(&categories_label) {
-                nav aria-label=(&categories_label) {
-                    ul class="exchange__categories" {
-                        @for item in ExchangeCategory::ALL {
-                            li class="exchange__category-item" {
-                                a
-                                    class="exchange__category"
-                                    href=(format!("?category={}", item.slug()))
-                                    aria-current=(if item == category { "page" } else { "false" }) {
-                                    (i18n.t(locale, item.label_key()))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            section class="exchange__main" aria-labelledby="exchange-title" {
-                div class="exchange__toolbar" {
-                    h2 class="exchange__title" id="exchange-title" {
-                        (i18n.t(locale, category.label_key()))
-                    }
-                    @for index in 0..EXCHANGE_FILTER_LIMIT {
-                        (exchange_filter(locale, i18n, index))
-                    }
-                    form class="search exchange__search" role="search" action="/exchange" method="get" data-search="" {
-                        label class="visually-hidden" for="exchange-search" { (&search_label) }
-                        button class="search__submit" type="submit" aria-label=(&search_label) {
-                            (icon(IconName::Search, "search__icon"))
-                        }
-                        input
-                            class="search__input"
-                            id="exchange-search"
-                            type="search"
-                            name="q"
-                            placeholder=(&search_placeholder)
-                            autocomplete="off"
-                            spellcheck="false";
-                        button class="search__clear" type="button" aria-label=(&clear_search) data-search-clear="" {
-                            (icon(IconName::X, "search__clear-icon"))
-                        }
-                        input type="hidden" name="category" value=(category.slug());
-                    }
-                    @for index in EXCHANGE_FILTER_LIMIT..EXCHANGE_FILTER_LIMIT * 2 {
-                        (exchange_filter(locale, i18n, index))
-                    }
-                }
-                div class="exchange__items" tabindex="0" aria-label=(&items_label) {
-                    @for _ in 0..EXCHANGE_ITEM_LIMIT {
-                        div class="exchange__item" aria-hidden="true" {
-                            span class="exchange__item-art" {}
-                            span class="exchange__item-label" { (&item_label) }
-                        }
-                    }
-                }
-            }
-        }
-    };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "shell.exchange.title",
-        Some("/exchange"),
-        content,
-    )
-}
-
-/// Placeholder handle shown in profile content until accounts are wired.
 /// The selected profile tab.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProfileTab {
@@ -2354,7 +2176,7 @@ fn account_chip(locale: Locale, i18n: &I18n) -> Markup {
     html! {
         div class="topbar__account" {
             @if viewer.signed_in() {
-                a class="topbar__link" href="/exchange" { (i18n.t(locale, "nav.exchange")) }
+                a class="topbar__link" href="/catalog" { (i18n.t(locale, "nav.catalog")) }
                 div class="settings-menu" {
                     button
                         class="icon-button"
@@ -3212,63 +3034,6 @@ mod tests {
         assert!(page.contains("selected"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
-    }
-
-    #[test]
-    fn f19_exchange_page_is_a_categorized_loading_shell() {
-        let (_directory, store) = fixture();
-        let assets = AssetUrls::from_store(&store).unwrap();
-        let i18n = I18n::builtin("en", false).unwrap();
-        let page = exchange_page(Locale::En, &i18n, &assets, ExchangeCategory::Items).into_string();
-        assert!(page.len() < 100_000);
-        assert!(page.contains("lang=\"en\""));
-        assert!(page.contains("<title>The Exchange \u{00b7} Decay</title>"));
-        assert!(page.contains("<h1 class=\"visually-hidden\">The Exchange</h1>"));
-        assert!(page.contains("<h2 class=\"exchange__title\" id=\"exchange-title\">Items</h2>"));
-        assert_eq!(
-            page.matches("class=\"exchange__category\"").count(),
-            ExchangeCategory::ALL.len()
-        );
-        assert!(page.contains("href=\"?category=items\" aria-current=\"page\""));
-        assert_eq!(
-            page.matches("class=\"exchange-filter\"").count(),
-            EXCHANGE_FILTER_LIMIT * 2
-        );
-        assert_eq!(
-            page.matches("class=\"exchange-filter__item\"").count(),
-            EXCHANGE_FILTER_LIMIT * 2
-        );
-        assert_eq!(
-            page.matches("id=\"exchange-filter-menu-").count(),
-            EXCHANGE_FILTER_LIMIT * 2
-        );
-        assert!(page.contains("popovertarget=\"exchange-filter-menu-0\""));
-        assert!(page.contains("id=\"exchange-filter-menu-7\""));
-        assert!(page.contains("class=\"search exchange__search\""));
-        assert!(page.contains("name=\"category\" value=\"items\""));
-        assert_eq!(
-            page.matches("class=\"exchange__item\"").count(),
-            EXCHANGE_ITEM_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"exchange__item-art\"").count(),
-            EXCHANGE_ITEM_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"exchange__item-label\">Item name</span>")
-                .count(),
-            EXCHANGE_ITEM_LIMIT
-        );
-        assert!(!page.contains("<select"));
-        assert!(!page.contains("href=\"#\""));
-        assert_eq!(
-            ExchangeCategory::from_query(Some("jobs")),
-            ExchangeCategory::Jobs
-        );
-        assert_eq!(
-            ExchangeCategory::from_query(Some("missing")),
-            ExchangeCategory::Assets
-        );
     }
 
     #[test]

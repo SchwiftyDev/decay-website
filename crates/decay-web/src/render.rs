@@ -21,8 +21,8 @@ use crate::data::catalogue::{Catalogue, Moderation};
 use crate::error::{Error, Result};
 use crate::i18n::{I18n, Locale};
 use crate::templates::{
-    CharacterBody, CharacterView, ExchangeCategory, GameFacts, HomeView, character_editor_page,
-    error_page, exchange_page, experience_page, home_page, listings_page, recommended_page,
+    CharacterBody, CharacterView, GameFacts, HomeView, character_editor_page, error_page,
+    experience_page, home_page, listings_page, recommended_page,
 };
 use serde::{Deserialize, Serialize};
 
@@ -324,7 +324,7 @@ fn discovery_walls(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(Stri
     pages
 }
 
-/// The character editor, the exchange categories and the two placeholder profiles.
+/// The character editor.
 fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String, u16, String)> {
     // The static capture has no session, so it is the signed-out form: the first body and the neutral proportions.
     let (body_value, body_label) = crate::cli::first_party_bodies().first().map_or_else(
@@ -350,28 +350,13 @@ fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String
         message: None,
         saved: false,
     };
-    let mut pages = vec![(
+    let pages = vec![(
         "/character/".to_owned(),
         200,
         character_editor_page(locale, i18n, assets, &character_view).into_string(),
     )];
 
-    for category in ExchangeCategory::ALL {
-        let path = match category {
-            ExchangeCategory::Assets => "/exchange/".to_owned(),
-            ExchangeCategory::Items => "/exchange/items/".to_owned(),
-            ExchangeCategory::Character => "/exchange/character/".to_owned(),
-            ExchangeCategory::Plugins => "/exchange/plugins/".to_owned(),
-            ExchangeCategory::Games => "/exchange/games/".to_owned(),
-            ExchangeCategory::Jobs => "/exchange/jobs/".to_owned(),
-        };
-        pages.push((
-            path,
-            200,
-            exchange_page(locale, i18n, assets, category).into_string(),
-        ));
-    }
-    // Profiles are rendered from real account rows, so there is no static copy to snapshot.
+    // Profiles and the catalog are rendered from real rows, so there is no static copy to snapshot.
     pages
 }
 

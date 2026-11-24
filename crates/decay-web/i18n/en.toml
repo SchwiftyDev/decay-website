@@ -368,6 +368,7 @@
 "friends.accept" = "Accept"
 "friends.remove" = "Remove"
 "security.weak" = "The new password is too short or contains a control character."
+"nav.catalog" = "Catalog"
 "catalog.title" = "Catalog"
 "catalog.asset.title" = "Asset"
 "catalog.heading" = "Catalog"
