@@ -1228,6 +1228,112 @@ pub fn character_page(
     )
 }
 
+/// One body a look can wear, as the form offers it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CharacterBody {
+    /// The `uuid@version` value the record stores.
+    pub value: String,
+    /// What the person sees.
+    pub label: String,
+}
+
+/// Everything the character editor renders.
+#[derive(Clone, Debug)]
+pub struct CharacterView {
+    /// Session-bound CSRF token. Absent when nobody is signed in, and then the page offers sign-in instead of a form.
+    pub csrf: Option<String>,
+    /// The body the record wears, as `uuid@version`.
+    pub body: String,
+    /// Every body the form offers; the worn one is always among them.
+    pub bodies: Vec<CharacterBody>,
+    /// Each declared fit channel and its current per-mille value.
+    pub fit: Vec<(String, u32)>,
+    /// Each tint channel and its current `#rrggbb`, empty when it has none.
+    pub tint: Vec<(String, String)>,
+    /// The revision this form was rendered from; the save carries it back.
+    pub revision: u32,
+    /// A refusal or a conflict, shown above the form that produced it.
+    pub message: Option<String>,
+    /// Set after a successful save and redirect.
+    pub saved: bool,
+}
+
+/// The character editor: a form the server validates and the browser submits without JavaScript.
+#[must_use]
+pub fn character_editor_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &CharacterView,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div { h1 class="page-title" { (i18n.t(locale, "shell.character.heading")) } }
+        }
+        p class="lede" { (i18n.t(locale, "character.editor.lede")) }
+        @if let Some(text) = &view.message {
+            p class="settings-message" role="alert" { (text) }
+        }
+        @if view.saved {
+            p class="settings-message" role="status" { (i18n.t(locale, "character.editor.saved")) }
+        }
+        @if let Some(csrf) = view.csrf.as_deref() {
+            form method="post" action="/character" class="settings-form character__form" {
+                (csrf_field(csrf))
+                input type="hidden" name="expected_revision" value=(view.revision);
+                label for="character-body" { (i18n.t(locale, "character.editor.body")) }
+                select id="character-body" name="body" {
+                    @for body in &view.bodies {
+                        option value=(&body.value) selected[body.value == view.body] { (&body.label) }
+                    }
+                }
+                fieldset class="character__fit" {
+                    legend { (i18n.t(locale, "character.editor.fit")) }
+                    @for (channel, value) in &view.fit {
+                        label for=(format!("fit-{channel}")) {
+                            (i18n.format(locale, "character.fit.label", &[("channel", channel.as_str())]))
+                        }
+                        input
+                            id=(format!("fit-{channel}"))
+                            name=(format!("fit.{channel}"))
+                            type="number"
+                            min="900"
+                            max="1100"
+                            step="1"
+                            value=(value);
+                    }
+                }
+                fieldset class="character__tint" {
+                    legend { (i18n.t(locale, "character.editor.tint")) }
+                    @for (channel, colour) in &view.tint {
+                        label for=(format!("tint-{channel}")) {
+                            (i18n.format(locale, "character.tint.label", &[("channel", channel.as_str())]))
+                        }
+                        input
+                            id=(format!("tint-{channel}"))
+                            name=(format!("tint.{channel}"))
+                            type="text"
+                            maxlength="7"
+                            pattern="#[0-9a-f]{6}"
+                            value=(colour);
+                    }
+                }
+                button type="submit" { (i18n.t(locale, "character.editor.save")) }
+            }
+        } @else {
+            p { a href="/login" { (i18n.t(locale, "character.editor.signed_out")) } }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "shell.character.title",
+        Some("/character"),
+        content,
+    )
+}
+
 /// The selected exchange category.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExchangeCategory {
@@ -3149,6 +3255,37 @@ mod tests {
         assert!(!page.contains("[nav."));
         assert!(!page.contains("[rail."));
         assert!(!page.contains("[footer."));
+    }
+
+    #[test]
+    fn f19_the_character_editor_is_a_server_rendered_form() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let view = CharacterView {
+            csrf: Some("token".to_owned()),
+            body: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+            bodies: vec![CharacterBody {
+                value: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+                label: "Body A".to_owned(),
+            }],
+            fit: vec![("height".to_owned(), 1_020)],
+            tint: vec![("skin".to_owned(), "#e0b090".to_owned())],
+            revision: 3,
+            message: None,
+            saved: false,
+        };
+        let page = character_editor_page(Locale::En, &i18n, &assets, &view).into_string();
+        assert!(page.contains("method=\"post\" action=\"/character\""));
+        assert!(page.contains("name=\"csrf_token\""));
+        assert!(page.contains("name=\"expected_revision\" value=\"3\""));
+        assert!(page.contains("name=\"fit.height\""));
+        assert!(page.contains("value=\"1020\""));
+        assert!(page.contains("name=\"tint.skin\""));
+        assert!(page.contains("value=\"#e0b090\""));
+        assert!(page.contains("selected"));
+        assert!(!page.contains("<script>"));
+        assert!(!page.contains("onclick="));
     }
 
     #[test]

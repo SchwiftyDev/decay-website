@@ -68,7 +68,10 @@ pub fn router(state: AppState) -> Router {
         .route(PublicSurface::User.path(), get(profile::user))
         .route(PublicSurface::MyProfile.path(), get(profile::me))
         .route(PublicSurface::Profile.path(), get(profile::profile))
-        .route(PublicSurface::Character.path(), get(character::character))
+        .route(
+            PublicSurface::Character.path(),
+            get(character::character).post(character::character_save_endpoint),
+        )
         .route(
             PublicSurface::CharacterRecord.path(),
             get(character::record_endpoint).post(character::save_endpoint),

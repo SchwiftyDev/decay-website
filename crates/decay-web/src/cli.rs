@@ -232,6 +232,15 @@ struct FirstPartyBody {
     bytes: i64,
 }
 
+/// The bodies a look may wear, for the character form: id and display title.
+#[must_use]
+pub fn first_party_bodies() -> Vec<(Uuid, &'static str)> {
+    FIRST_PARTY_BODIES
+        .iter()
+        .map(|body| (body.id, body.title))
+        .collect()
+}
+
 const FIRST_PARTY_BODIES: [FirstPartyBody; 2] = [
     FirstPartyBody {
         id: Uuid::from_u128(0xa490_f43d_da33_5de0_b034_77db_16c7_8a71),
