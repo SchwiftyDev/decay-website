@@ -133,6 +133,13 @@ npx wrangler secret put ORIGIN_SECRET
 Routing is deliberately not flipped yet: `d8.ie` and `www.d8.ie` are still the Pages custom domains (D45), and the
 `[[routes]]` block in `wrangler.toml` stays commented until the origin answers.
 
+The zone routes are account configuration, not a deployment file. `scripts/sync_worker_routes.py --check` reads the
+canonical `DYNAMIC_PREFIXES` from `http/edge.rs` and exits non-zero when a prefix has no `d8.ie<prefix>*` route;
+`deploy_pages.sh` runs that check before uploading. After adding a dynamic surface, create its route with
+`python scripts/sync_worker_routes.py --apply` (Workers Routes edit access), then deploy the Worker with
+`npx wrangler deploy` from `worker/`. A route that is missing does not fail the upload; it silently falls through to
+Pages and answers the static 404, which is why the check is part of the static deploy.
+
 ## Discord sign-in
 
 The button on `/login` and `/signup` is the origin's `/auth/discord/start`, so it only works once the origin answers and

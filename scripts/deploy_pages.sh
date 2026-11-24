@@ -13,6 +13,9 @@ set +a
 
 "${PYTHON:-python}" scripts/cloudflare_guard.py --local --cloudflare
 "${PYTHON:-python}" scripts/check_pages.py
+# The Worker is deployed separately; a dynamic prefix with no zone route falls
+# through to Pages and 404s, so refuse to publish the static half in that state.
+"${PYTHON:-python}" scripts/sync_worker_routes.py --check
 
 exec npx wrangler pages deploy deploy/cloudflare/edge \
   --project-name decay-website \
