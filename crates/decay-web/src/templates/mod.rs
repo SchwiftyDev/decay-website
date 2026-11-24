@@ -1713,6 +1713,12 @@ fn account_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
                     dd { (handle) }
                 }
             }
+            p class="settings-export" {
+                a class="button" href="/settings/export" download="" {
+                    (i18n.t(locale, "settings.export"))
+                }
+            }
+            p class="settings-hint" { (i18n.t(locale, "settings.export_hint")) }
         }
     }
 }
@@ -3606,6 +3612,8 @@ mod tests {
         assert!(page.contains("type=\"radio\" name=\"settings-section\""));
         assert!(page.contains("name=\"csrf_token\" value=\"token\""));
         assert!(page.contains("/settings/devices/revoke"));
+        assert!(page.contains("href=\"/settings/export\""));
+        assert!(page.contains("Download your data"));
         assert!(page.contains("/settings/signout-all"));
         assert!(
             page.contains("href=\"/settings/security\""),

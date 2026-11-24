@@ -76,6 +76,8 @@ pub enum PublicSurface {
     DeviceApprove,
     /// Account, storage, sessions and erasure, as one page with tabs (A3).
     Settings,
+    /// Download the account-owned data as one JSON snapshot (F-23).
+    SettingsExport,
     /// The erase write, posted from Settings (A3).
     SettingsDelete,
     /// The signed-in account's own row (A5).
@@ -130,7 +132,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -164,6 +166,7 @@ impl PublicSurface {
         Self::DeviceRevoke,
         Self::DeviceApprove,
         Self::Settings,
+        Self::SettingsExport,
         Self::SettingsDelete,
         Self::Me,
         Self::DiscordStart,
@@ -228,6 +231,7 @@ impl PublicSurface {
             Self::DeviceRevoke => "/v1/editor/device/revoke",
             Self::DeviceApprove => "/auth/device",
             Self::Settings => "/settings",
+            Self::SettingsExport => "/settings/export",
             Self::SettingsDelete => "/settings/delete",
             Self::Me => "/v1/me",
             Self::DiscordStart => "/auth/discord/start",
@@ -292,7 +296,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 58);
+        assert_eq!(PublicSurface::ALL.len(), 59);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

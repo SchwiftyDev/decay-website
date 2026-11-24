@@ -519,6 +519,20 @@ every code the account approved but never collected - otherwise the editor's nex
 chain for an approval that was supposed to die with the sign-out. The settings list and `/v1/me` count only live
 chains, so an expired one is not reported as a signed-in editor.
 
+**The account export is one query and one attachment.** `/settings/export` is a GET on the signed-in session that
+returns `decay-export-<user_number>-v1.json` with `Content-Disposition: attachment`, `no-store` and `nosniff`, and a
+303 to `/login` when there is no session, so it needs no CSRF token. `data/export.rs` builds the document in a single
+parameterized `jsonb_build_object` read, so no table is queried through string arithmetic and the parts cannot
+disagree about which account they describe. It carries only what the account owns: the account row, identities, the
+avatar look with every retained revision, presets, published assets with versions and dependencies, favourites,
+friendship and follow edges in both directions, experiences, storage objects and reservations, and browser sessions
+and desktop chains by their public fields. Credential hashes, session hashes, recovery-code hashes, device request
+codes, audit rows and the budget/idempotency tables are deliberately absent, and
+`an_account_export_carries_owned_rows_and_no_credentials` asserts those strings never appear in the document. The
+other person in a social edge is named by handle and number, never by internal id. `EXPORT_VERSION` is part of the
+envelope so a reader can refuse a version it does not know. Asset bytes stay in the content store: a version carries
+its content hash, size and manifest rather than a copy of the file.
+
 **A static page must not paint the account chip it cannot know.** Pages documents ship the signed-out chip, so a
 signed-in visitor used to see "Sign in" on every navigation and watch it swap. `viewer-hint.js` reads the readable
 `decay_viewer` hint before the body paints and sets `data-viewer="pending"`, which hides the chip; `viewer.js` reveals

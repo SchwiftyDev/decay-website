@@ -271,9 +271,12 @@ directives = ["W23"]
 status = "foundation"
 tier = "D"
 target_tier = "D"
-modules = ["data/inventory.rs"]
-tests = ["f23_every_table_column_is_inventoried"]
-notes = "The inventory is checked against migrations. Export and hard-erasure drills are operational pre-launch gates."
+modules = ["data/inventory.rs", "data/export.rs"]
+tests = [
+  "f23_every_table_column_is_inventoried",
+  "an_account_export_carries_owned_rows_and_no_credentials",
+]
+notes = "The inventory is checked against migrations. `/settings/export` reads the account's owned rows in one parameterized query and excludes credentials, session hashes, device codes and audit rows; the Postgres case asserts those strings are absent. Asset bytes stay in the content store. Hard-erasure drills, backup-window propagation and the five-minute export budget on a real account remain operational gates."
 
 [[requirement]]
 id = "F-24"

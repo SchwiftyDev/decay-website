@@ -223,6 +223,10 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             get(settings::settings_endpoint),
         )
         .route(
+            PublicSurface::SettingsExport.path(),
+            get(settings::export_endpoint),
+        )
+        .route(
             PublicSurface::SettingsDelete.path(),
             post(settings::delete_account_endpoint),
         )

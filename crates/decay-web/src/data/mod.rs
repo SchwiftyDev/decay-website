@@ -14,6 +14,7 @@ pub mod budget;
 pub mod catalog;
 pub mod catalogue;
 pub mod db;
+pub mod export;
 pub mod favourites;
 pub mod follows;
 pub mod friends;

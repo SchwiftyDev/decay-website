@@ -10,6 +10,7 @@
 //!
 //! @requirements F-04, F-05, F-10
 
+use axum::body::Body;
 use axum::extract::{Form, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
@@ -23,6 +24,7 @@ use crate::auth::password::{
 use crate::auth::session::{Session, SessionToken, clear_session_cookie, clear_viewer_hint_cookie};
 use crate::data::accounts::Accounts;
 use crate::data::catalog::PgCatalog;
+use crate::data::export::{EXPORT_VERSION, export_account};
 use crate::data::storage::Storage;
 use crate::error::AppError;
 use crate::render::civil_date;
@@ -96,6 +98,60 @@ pub async fn settings_endpoint(State(state): State<AppState>, headers: HeaderMap
         StatusCode::OK,
     )
     .await
+}
+
+/// Download the signed-in account's owned data as one JSON document. This is a read, so it is a GET with no CSRF
+/// token; the response is never cached, and the filename is the public number rather than the internal id.
+pub async fn export_endpoint(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let (_token, session) = match current_settings_session(&state, &headers).await {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let Some(db) = state.db.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let accounts = Accounts::new(db.pool().clone());
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return cleared(redirect("/login")),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for export");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let export = match export_account(db.pool(), account.id, state.now()).await {
+        Ok(export) => export,
+        Err(error) => {
+            tracing::error!(error = %error, "account export could not be read");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let body = match serde_json::to_vec_pretty(&export) {
+        Ok(body) => body,
+        Err(error) => {
+            tracing::error!(error = %error, "account export could not be encoded");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let filename = format!(
+        "attachment; filename=\"decay-export-{}-v{}.json\"",
+        account.user_number, EXPORT_VERSION
+    );
+    let mut response = Response::new(Body::from(body));
+    let response_headers = response.headers_mut();
+    response_headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    if let Ok(value) = HeaderValue::from_str(&filename) {
+        response_headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    response_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response_headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    response
 }
 
 /// Render Settings, optionally carrying a refused erase message in the danger panel.

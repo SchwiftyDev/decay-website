@@ -33,6 +33,7 @@ use decay_web::data::accounts::{
 };
 use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
 use decay_web::data::avatar::{AssetPin, AvatarStore, Look, PgAvatars, SaveOutcome};
+use decay_web::data::export::export_account;
 use decay_web::data::favourites::Favourites;
 use decay_web::data::follows::Follows;
 use decay_web::data::friends::{AcceptOutcome, Friends, RequestOutcome};
@@ -137,6 +138,32 @@ async fn accounts_round_trip_and_a_password_change_replaces_the_credential() {
             .is_none(),
         "a deleted account is not found by its pseudonym"
     );
+}
+
+#[tokio::test]
+async fn an_account_export_carries_owned_rows_and_no_credentials() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (id, _pseudonym) = account(&accounts, 1_000).await;
+    let export = export_account(&pool, id, 2_000)
+        .await
+        .expect("export the account");
+    assert_eq!(export["version"], 1);
+    let account_id = id.to_string();
+    assert_eq!(export["account"]["id"].as_str(), Some(account_id.as_str()));
+    assert!(export["account"]["handle"].is_string());
+    assert!(export["avatar"].is_null());
+    assert_eq!(export["assets"].as_array().map(Vec::len), Some(0));
+    assert_eq!(export["favourites"].as_array().map(Vec::len), Some(0));
+    assert_eq!(export["friendships"].as_array().map(Vec::len), Some(0));
+    let text = export.to_string();
+    assert!(!text.contains("$argon2id$"));
+    assert!(!text.contains("session_hash"));
+    assert!(!text.contains("recovery_code"));
+    assert!(!text.contains("account_credential"));
 }
 
 #[tokio::test]
