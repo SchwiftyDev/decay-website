@@ -2667,6 +2667,32 @@ pub struct AssetVersionRow {
     pub published: String,
 }
 
+/// The kind registry contract an asset inherits, as its page shows it.
+#[derive(Clone, Debug)]
+pub struct AssetKindContractView {
+    /// What the kind can take part in, such as `fit-surface`.
+    pub capabilities: Vec<String>,
+    /// The schema its manifest is validated against.
+    pub manifest_schema: String,
+    /// The validation profile the cooker or Insert applies.
+    pub validation_profile: String,
+    /// Where the runtime may keep it.
+    pub runtime_policy: String,
+}
+
+/// One asset this item requires.
+#[derive(Clone, Debug)]
+pub struct AssetDependencyRow {
+    /// The required asset's public name.
+    pub title: String,
+    /// Its page.
+    pub href: String,
+    /// Whether it follows new versions rather than pinning the bytes.
+    pub linked: bool,
+    /// The version range the kind allows.
+    pub version_range: String,
+}
+
 /// The save form an asset page offers a signed-in reader.
 #[derive(Clone, Debug)]
 pub struct FavouriteAction {
@@ -2705,6 +2731,12 @@ pub struct AssetView {
     pub versions: Vec<AssetVersionRow>,
     /// The save form, when the reader is signed in and a store can answer.
     pub favourite: Option<FavouriteAction>,
+    /// The kind's registry contract, when a store has one.
+    pub contract: Option<AssetKindContractView>,
+    /// The body fit channels a fit-surface kind supports.
+    pub fit: Vec<String>,
+    /// Every asset this item requires.
+    pub dependencies: Vec<AssetDependencyRow>,
 }
 
 fn kind_href(kind: &str) -> String {
@@ -2756,7 +2788,7 @@ fn custodian_key(custody: Custody) -> &'static str {
 
 fn moderation_key(moderation: Moderation) -> &'static str {
     match moderation {
-        Moderation::Visible => "catalog.custody.creator",
+        Moderation::Visible => "catalog.moderation.visible",
         Moderation::Hidden => "catalog.moderation.hidden",
         Moderation::Removed => "catalog.moderation.removed",
     }
@@ -2860,7 +2892,6 @@ pub fn catalog_page(
 /// One asset: its facts, its licence, and every version it has published.
 #[must_use]
 pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetView) -> Markup {
-    let facts_label = i18n.t(locale, "catalog.facts_label");
     let versions_label = i18n.t(locale, "catalog.versions");
     let content = html! {
         header class="page-head" {
@@ -2896,6 +2927,52 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
         @if view.custody == Custody::Platform {
             p class="page-lede" { (i18n.t(locale, "catalog.platform_note")) }
         }
+        (asset_facts(locale, i18n, view))
+        section class="asset__versions" aria-labelledby="asset-versions-heading" {
+            h2 class="section-heading" id="asset-versions-heading" { (&versions_label) }
+            @if view.versions.is_empty() {
+                p class="catalog__empty" { (i18n.t(locale, "catalog.versions_empty")) }
+            } @else {
+                table class="table" {
+                    thead {
+                        tr {
+                            th scope="col" { (i18n.t(locale, "catalog.version_number")) }
+                            th scope="col" { (i18n.t(locale, "catalog.hash")) }
+                            th scope="col" { (i18n.t(locale, "catalog.bytes_label")) }
+                            th scope="col" { (i18n.t(locale, "catalog.published")) }
+                        }
+                    }
+                    tbody {
+                        @for row in &view.versions {
+                            tr {
+                                td { (format!("v{}", row.version)) }
+                                td { code class="asset__hash" { (&row.hash) } }
+                                td {
+                                    (i18n.format(locale, "catalog.bytes", &[("bytes", &row.bytes)]))
+                                }
+                                td { (&row.published) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        @if let Some(contract) = &view.contract {
+            (asset_contract_section(locale, i18n, contract))
+        }
+        @if !view.fit.is_empty() {
+            (asset_fit_section(locale, i18n, &view.fit))
+        }
+        @if !view.dependencies.is_empty() {
+            (asset_dependencies_section(locale, i18n, &view.dependencies))
+        }
+    };
+    layout(locale, i18n, assets, "catalog.asset.title", None, content)
+}
+
+fn asset_facts(locale: Locale, i18n: &I18n, view: &AssetView) -> Markup {
+    let facts_label = i18n.t(locale, "catalog.facts_label");
+    html! {
         dl class="asset__facts" aria-label=(&facts_label) {
             dt { (i18n.t(locale, "catalog.owner")) }
             dd {
@@ -2926,37 +3003,81 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
             dt { (i18n.t(locale, "catalog.updated")) }
             dd { (&view.updated) }
         }
-        section class="asset__versions" aria-labelledby="asset-versions-heading" {
-            h2 class="section-heading" id="asset-versions-heading" { (&versions_label) }
-            @if view.versions.is_empty() {
-                p class="catalog__empty" { (i18n.t(locale, "catalog.versions_empty")) }
-            } @else {
-                table class="table" {
-                    thead {
-                        tr {
-                            th scope="col" { (i18n.t(locale, "catalog.version_number")) }
-                            th scope="col" { (i18n.t(locale, "catalog.hash")) }
-                            th scope="col" { (i18n.t(locale, "catalog.bytes_label")) }
-                            th scope="col" { (i18n.t(locale, "catalog.published")) }
-                        }
-                    }
-                    tbody {
-                        @for row in &view.versions {
-                            tr {
-                                td { (format!("v{}", row.version)) }
-                                td { code class="asset__hash" { (&row.hash) } }
-                                td {
-                                    (i18n.format(locale, "catalog.bytes", &[("bytes", &row.bytes)]))
-                                }
-                                td { (&row.published) }
+    }
+}
+
+fn asset_contract_section(locale: Locale, i18n: &I18n, contract: &AssetKindContractView) -> Markup {
+    html! {
+        section class="asset__contract" aria-labelledby="asset-contract-heading" {
+            h2 class="section-heading" id="asset-contract-heading" {
+                (i18n.t(locale, "catalog.contract"))
+            }
+            dl class="asset__facts" {
+                dt { (i18n.t(locale, "catalog.manifest_schema")) }
+                dd { code { (&contract.manifest_schema) } }
+                dt { (i18n.t(locale, "catalog.validation_profile")) }
+                dd { code { (&contract.validation_profile) } }
+                dt { (i18n.t(locale, "catalog.runtime_policy")) }
+                dd { code { (&contract.runtime_policy) } }
+                @if !contract.capabilities.is_empty() {
+                    dt { (i18n.t(locale, "catalog.capabilities")) }
+                    dd {
+                        ul class="asset__tags" {
+                            @for capability in &contract.capabilities {
+                                li { (capability) }
                             }
                         }
                     }
                 }
             }
         }
-    };
-    layout(locale, i18n, assets, "catalog.asset.title", None, content)
+    }
+}
+
+fn asset_fit_section(locale: Locale, i18n: &I18n, fit: &[String]) -> Markup {
+    html! {
+        section class="asset__fit" aria-labelledby="asset-fit-heading" {
+            h2 class="section-heading" id="asset-fit-heading" {
+                (i18n.t(locale, "catalog.fit_channels"))
+            }
+            ul class="asset__tags" {
+                @for channel in fit {
+                    li { (channel) }
+                }
+            }
+        }
+    }
+}
+
+fn asset_dependencies_section(
+    locale: Locale,
+    i18n: &I18n,
+    dependencies: &[AssetDependencyRow],
+) -> Markup {
+    html! {
+        section class="asset__dependencies" aria-labelledby="asset-dependencies-heading" {
+            h2 class="section-heading" id="asset-dependencies-heading" {
+                (i18n.t(locale, "catalog.dependencies"))
+            }
+            ul class="catalog__grid" {
+                @for dependency in dependencies {
+                    li class="catalog__card" {
+                        a class="catalog__link" href=(&dependency.href) {
+                            (&dependency.title)
+                        }
+                        p class="catalog__meta" {
+                            @if dependency.linked {
+                                (i18n.t(locale, "catalog.dependency_linked"))
+                            } @else {
+                                (i18n.t(locale, "catalog.dependency_fork"))
+                            }
+                            span { (&dependency.version_range) }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Everything the favourites page renders.
@@ -3863,7 +3984,13 @@ mod tests {
         let empty =
             catalog_page(Locale::En, &i18n, &assets, &CatalogPageView::default()).into_string();
         assert!(empty.contains("Nothing is published yet."));
+    }
 
+    #[test]
+    fn asset_page_names_its_contract_and_dependencies() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
         let asset = asset_page(
             Locale::En,
             &i18n,
@@ -3890,6 +4017,19 @@ mod tests {
                     csrf: "token".to_owned(),
                     is_favourite: true,
                 }),
+                contract: Some(AssetKindContractView {
+                    capabilities: vec!["fit-surface".to_owned()],
+                    manifest_schema: "decay.outfit.v1".to_owned(),
+                    validation_profile: "rig.v2".to_owned(),
+                    runtime_policy: "resident".to_owned(),
+                }),
+                fit: vec!["height".to_owned(), "width".to_owned()],
+                dependencies: vec![AssetDependencyRow {
+                    title: "Base Body".to_owned(),
+                    href: "/catalog/11111111-1111-1111-1111-111111111111".to_owned(),
+                    linked: true,
+                    version_range: "^1".to_owned(),
+                }],
             },
         )
         .into_string();
@@ -3901,6 +4041,12 @@ mod tests {
         assert!(asset.contains("4096 bytes"));
         assert!(asset.contains("Free"));
         assert!(asset.contains("Remove from favourites"));
+        assert!(asset.contains("decay.outfit.v1"));
+        assert!(asset.contains("fit-surface"));
+        assert!(asset.contains("Fit channels"));
+        assert!(asset.contains(">height<"));
+        assert!(asset.contains("Base Body"));
+        assert!(asset.contains("Follows the latest version"));
         assert!(!asset.contains("Nothing has been published yet"));
     }
 

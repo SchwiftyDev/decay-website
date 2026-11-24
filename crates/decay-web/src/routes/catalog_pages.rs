@@ -25,8 +25,8 @@ use crate::render::civil_date;
 use crate::routes::catalog::viewer_account;
 use crate::routes::device::{current_session_checked, locale};
 use crate::templates::{
-    AssetVersionRow, AssetView, CatalogCard, CatalogOwner, CatalogPageView, FavouriteAction,
-    asset_page, catalog_page,
+    AssetDependencyRow, AssetKindContractView, AssetVersionRow, AssetView, CatalogCard,
+    CatalogOwner, CatalogPageView, FavouriteAction, asset_page, catalog_page,
 };
 
 /// The query string `/catalog` accepts.
@@ -157,6 +157,21 @@ pub async fn asset_page_endpoint(
         },
         None => None,
     };
+    let contract = contract_of(&state, &asset.kind).await;
+    let fit = if contract.as_ref().is_some_and(|contract| {
+        contract
+            .capabilities
+            .iter()
+            .any(|capability| capability == "fit-surface")
+    }) {
+        crate::data::avatar::FIT_CHANNELS
+            .iter()
+            .map(|channel| (*channel).to_owned())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let dependencies = dependencies_of(&state, asset.id, viewer).await;
     let view = AssetView {
         id: asset.id.to_string(),
         title: asset.title.clone(),
@@ -180,6 +195,14 @@ pub async fn asset_page_endpoint(
             })
             .collect(),
         favourite: favourite_action(&state, &headers, viewer, asset.id).await,
+        contract: contract.map(|contract| AssetKindContractView {
+            capabilities: contract.capabilities,
+            manifest_schema: contract.manifest_schema,
+            validation_profile: contract.validation_profile,
+            runtime_policy: contract.runtime_policy,
+        }),
+        fit,
+        dependencies,
     };
     respond(
         locale,
@@ -329,6 +352,47 @@ async fn read_recent(
             .map_err(PageFailure::Unavailable)
     } else {
         Ok(state.catalog.recent(viewer, limit))
+    }
+}
+
+/// The kind registry contract, when a database has the row. A page still renders when the registry cannot answer.
+async fn contract_of(state: &AppState, kind: &str) -> Option<crate::data::catalog::KindContract> {
+    let db = state.db.as_ref()?;
+    match PgCatalog::new(db.pool().clone()).kind_contract(kind).await {
+        Ok(contract) => contract,
+        Err(error) => {
+            tracing::error!(error = %error, "asset kind contract could not be read");
+            None
+        }
+    }
+}
+
+/// The dependency closure one level out, under the catalog's visibility rule.
+async fn dependencies_of(
+    state: &AppState,
+    asset: Uuid,
+    viewer: Option<Uuid>,
+) -> Vec<AssetDependencyRow> {
+    let Some(db) = state.db.as_ref() else {
+        return Vec::new();
+    };
+    match PgCatalog::new(db.pool().clone())
+        .dependencies(asset, viewer)
+        .await
+    {
+        Ok(rows) => rows
+            .into_iter()
+            .map(|dependency| AssetDependencyRow {
+                title: dependency.title,
+                href: format!("/catalog/{}", dependency.depends_on),
+                linked: dependency.mode == "linked",
+                version_range: dependency.version_range,
+            })
+            .collect(),
+        Err(error) => {
+            tracing::error!(error = %error, "asset dependencies could not be read");
+            Vec::new()
+        }
     }
 }
 

@@ -152,6 +152,36 @@ pub struct AssetVersion {
     pub created_at: i64,
 }
 
+/// One kind registry entry's contract: what the kind allows and which schema its manifest follows.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KindContract {
+    /// The registry key.
+    pub kind: String,
+    /// What the kind can take part in, such as `fit-surface`.
+    pub capabilities: Vec<String>,
+    /// The schema its manifest is validated against.
+    pub manifest_schema: String,
+    /// The validation profile the cooker or Insert applies.
+    pub validation_profile: String,
+    /// Where the runtime may keep it.
+    pub runtime_policy: String,
+}
+
+/// One asset another asset requires, resolved to the name a reader can follow.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Dependency {
+    /// The required asset's identity.
+    pub depends_on: Uuid,
+    /// Its public name.
+    pub title: String,
+    /// Its owner-scoped address.
+    pub slug: String,
+    /// `linked` follows new versions; `fork` pins the bytes it was published with.
+    pub mode: String,
+    /// The version range the kind allows.
+    pub version_range: String,
+}
+
 /// One authored asset.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Asset {
@@ -1041,6 +1071,63 @@ impl PgCatalog {
             versions,
             retired_slugs: Vec::new(),
         }))
+    }
+
+    /// One kind's contract, or `None` when the registry has no such row.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database error.
+    pub async fn kind_contract(&self, kind: &str) -> Result<Option<KindContract>> {
+        let row = sqlx::query(
+            "SELECT kind, capabilities, manifest_schema, validation_profile, runtime_policy \
+               FROM asset_kind WHERE kind = $1",
+        )
+        .bind(kind)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| {
+            Ok(KindContract {
+                kind: row.try_get("kind")?,
+                capabilities: row.try_get("capabilities")?,
+                manifest_schema: row.try_get("manifest_schema")?,
+                validation_profile: row.try_get("validation_profile")?,
+                runtime_policy: row.try_get("runtime_policy")?,
+            })
+        })
+        .transpose()
+    }
+
+    /// The assets one asset requires, under the catalog's visibility rule: a hidden dependency is not named to a
+    /// stranger, while its owner still sees it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database error.
+    pub async fn dependencies(&self, asset: Uuid, viewer: Option<Uuid>) -> Result<Vec<Dependency>> {
+        let rows = sqlx::query(
+            "SELECT d.depends_on, a.title, a.slug, d.mode, d.version_range \
+               FROM asset_dependency d \
+               JOIN asset a ON a.id = d.depends_on \
+              WHERE d.asset_id = $1 \
+                AND (a.moderation = 'visible' OR a.account_id = $2::UUID) \
+              ORDER BY a.title, d.depends_on",
+        )
+        .bind(asset)
+        .bind(viewer)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(Dependency {
+                    depends_on: row.try_get("depends_on")?,
+                    title: row.try_get("title")?,
+                    slug: row.try_get("slug")?,
+                    mode: row.try_get("mode")?,
+                    version_range: row.try_get("version_range")?,
+                })
+            })
+            .collect()
     }
 
     /// Read one page, with the same visibility and cursor rules as [`Catalog::page`].

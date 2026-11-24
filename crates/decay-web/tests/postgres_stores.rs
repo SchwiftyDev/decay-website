@@ -27,6 +27,7 @@ use decay_web::auth::device::{Approval, DeviceRequest, DeviceStore, Poll, Refres
 use decay_web::auth::session::{AuthLevel, AuthMethod, Session, SessionHash, SessionStore};
 use decay_web::auth::{DeviceFlow, PgDeviceStore, PgSessionStore};
 use decay_web::crypto::{LocalKey, hash_password, verify_password};
+use decay_web::data::PgCatalog;
 use decay_web::data::accounts::{
     AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
 };
@@ -1225,11 +1226,17 @@ async fn d9_following_is_one_edge_and_the_counts_are_real() {
 
 /// Create one published-looking asset owned by `owner`, so a favourite has something real to point at.
 async fn published_asset(pool: &PgPool, owner: Uuid, at: i64) -> Uuid {
+    published_asset_of_kind(pool, owner, at, "hair").await
+}
+
+/// The same, in a named kind, so a dependency can cross kinds.
+async fn published_asset_of_kind(pool: &PgPool, owner: Uuid, at: i64, kind: &str) -> Uuid {
     sqlx::query(
         "INSERT INTO asset_kind (kind, manifest_schema, validation_profile, runtime_policy, created_at) \
-         VALUES ('hair', 'manifest.schema.json', 'wearable', 'static', $1) \
+         VALUES ($1, 'manifest.schema.json', 'wearable', 'static', $2) \
          ON CONFLICT (kind) DO NOTHING",
     )
+    .bind(kind)
     .bind(at)
     .execute(pool)
     .await
@@ -1238,16 +1245,99 @@ async fn published_asset(pool: &PgPool, owner: Uuid, at: i64) -> Uuid {
     let slug = format!("a{}", &id.simple().to_string()[..8]);
     sqlx::query(
         "INSERT INTO asset (id, account_id, slug, title, kind, created_at, updated_at) \
-         VALUES ($1, $2, $3, 'Wool Cap', 'hair', $4, $4)",
+         VALUES ($1, $2, $3, 'Wool Cap', $4, $5, $5)",
     )
     .bind(id)
     .bind(owner)
     .bind(slug)
+    .bind(kind)
     .bind(at)
     .execute(pool)
     .await
     .expect("asset");
     id
+}
+
+#[tokio::test]
+async fn d10b_an_asset_names_its_kind_contract_and_its_dependencies() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (owner, _) = account(&accounts, at).await;
+    let (stranger, _) = account(&accounts, at + 1).await;
+    sqlx::query(
+        "INSERT INTO asset_kind \
+           (kind, capabilities, manifest_schema, validation_profile, runtime_policy, created_at) \
+         VALUES ('outfit', ARRAY['fit-surface', 'texture'], 'decay.outfit.v1', 'rig.v2', 'resident', $1) \
+         ON CONFLICT (kind) DO UPDATE SET capabilities = EXCLUDED.capabilities",
+    )
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("outfit kind");
+    let outfit = published_asset_of_kind(&pool, owner, at + 2, "outfit").await;
+    let body = published_asset_of_kind(&pool, owner, at + 3, "hair").await;
+    sqlx::query(
+        "INSERT INTO asset_dependency (asset_id, depends_on, mode, version_range, created_at) \
+         VALUES ($1, $2, 'linked', '^1', $3)",
+    )
+    .bind(outfit)
+    .bind(body)
+    .bind(at + 4)
+    .execute(&pool)
+    .await
+    .expect("dependency");
+    let catalog = PgCatalog::new(pool.clone());
+
+    let contract = catalog
+        .kind_contract("outfit")
+        .await
+        .expect("kind contract")
+        .expect("outfit row");
+    assert_eq!(contract.manifest_schema, "decay.outfit.v1");
+    assert!(contract.capabilities.iter().any(|cap| cap == "fit-surface"));
+    assert!(
+        catalog
+            .kind_contract("absent")
+            .await
+            .expect("absent kind")
+            .is_none(),
+        "an unregistered kind is named, not invented"
+    );
+
+    let dependencies = catalog
+        .dependencies(outfit, Some(owner))
+        .await
+        .expect("dependencies");
+    assert_eq!(dependencies.len(), 1);
+    assert_eq!(dependencies[0].depends_on, body);
+    assert_eq!(dependencies[0].mode, "linked");
+    assert_eq!(dependencies[0].version_range, "^1");
+
+    sqlx::query("UPDATE asset SET moderation = 'hidden' WHERE id = $1")
+        .bind(body)
+        .execute(&pool)
+        .await
+        .expect("hide");
+    assert_eq!(
+        catalog
+            .dependencies(outfit, Some(owner))
+            .await
+            .expect("owner view")
+            .len(),
+        1,
+        "the owner still sees their hidden dependency"
+    );
+    assert!(
+        catalog
+            .dependencies(outfit, Some(stranger))
+            .await
+            .expect("stranger view")
+            .is_empty(),
+        "a hidden dependency is not named to a stranger"
+    );
 }
 
 #[tokio::test]
