@@ -533,6 +533,18 @@ other person in a social edge is named by handle and number, never by internal i
 envelope so a reader can refuse a version it does not know. Asset bytes stay in the content store: a version carries
 its content hash, size and manifest rather than a copy of the file.
 
+**Erasure is one delete, and a drill proves the cascades.** `Accounts::erase` removes `web_session` rows first, because
+`subject_pseudonym` is text rather than a reference, then deletes the `account` row; every other owned row leaves
+through `ON DELETE CASCADE`. `f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans` populates every
+account-owned table through the real schema, erases, and then asks the catalogue itself for each single-column foreign
+key pointing at `account`, asserting no row still names the id. It finishes by checking every foreign key in the
+schema for orphans, so a table added later without a delete rule fails the drill instead of leaking. The one exception
+was `user_number_redirect`, whose reference was `NO ACTION`, which made erasure fail outright for any account that had
+ever moved number; `0019_erasure_integrity.sql` gives it the cascade the rest already had. Content-addressed rows are
+released rather than deleted: deleting the last reference to an `avatar_look` sets `reclaim_after` seven days out, and
+a look another account still wears keeps it at `NULL`. `audit_log` rows stay, because the chain is append-only and
+carries no account foreign key; the caller appends one entry naming the pseudonym instead.
+
 **A static page must not paint the account chip it cannot know.** Pages documents ship the signed-out chip, so a
 signed-in visitor used to see "Sign in" on every navigation and watch it swap. `viewer-hint.js` reads the readable
 `decay_viewer` hint before the body paints and sets `data-viewer="pending"`, which hides the chip; `viewer.js` reveals

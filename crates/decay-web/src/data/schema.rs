@@ -134,6 +134,13 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0018_favourite.sql"
         )),
     ),
+    (
+        "0019_erasure_integrity.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0019_erasure_integrity.sql"
+        )),
+    ),
 ];
 
 /// Concatenated migration SQL for structural checks.

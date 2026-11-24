@@ -157,8 +157,8 @@ purpose = "Private 60-bit engine key derived from the UUID; 0 is the platform on
 
 [[table]]
 name = "user_number_redirect"
-retention = "Forever; one row per number move"
-deletion = "Never deleted: a move that happened must keep redirecting."
+retention = "Until the account is erased; one row per number move"
+deletion = "Deleted with the account (0019): a redirect only means something while the account it names exists."
 [[table.column]]
 name = "old_number"
 purpose = "The number the account used to hold, and the path that must 301."

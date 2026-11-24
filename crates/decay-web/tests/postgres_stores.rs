@@ -960,6 +960,372 @@ async fn erasing_an_account_removes_its_rows_and_releases_the_provider_subject()
     );
 }
 
+/// Every single-column foreign key in the schema, as `(child, column, parent, parent column)`. Asking the catalogue
+/// rather than a hand-written list is what makes the erasure drill a gate: a table added later with no delete rule is
+/// covered without editing this file.
+async fn foreign_keys(pool: &PgPool) -> Vec<(String, String, String, String)> {
+    sqlx::query_as::<_, (String, String, String, String)>(
+        "SELECT con.conrelid::regclass::text, a.attname, con.confrelid::regclass::text, p.attname \
+           FROM pg_constraint con \
+           JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[1] \
+           JOIN pg_attribute p ON p.attrelid = con.confrelid AND p.attnum = con.confkey[1] \
+          WHERE con.contype = 'f' AND array_length(con.conkey, 1) = 1 \
+          ORDER BY 1, 2",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("read the schema's foreign keys")
+}
+
+#[tokio::test]
+async fn f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000_i64;
+    let (id, pseudonym) = account(&accounts, at).await;
+    let (other, _) = account(&accounts, at).await;
+    let handle = handle_of(&pool, id).await;
+
+    // A look only this account wears, and one the surviving account also wears: erasing must release the first and
+    // leave the second alone, because the bytes are shared rather than owned.
+    let private_look = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let shared_look = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    for hash in [&private_look, &shared_look] {
+        sqlx::query("INSERT INTO avatar_look (hash, bytes, created_at) VALUES ($1, '{}', $2)")
+            .bind(hash)
+            .bind(at)
+            .execute(&pool)
+            .await
+            .expect("look row");
+    }
+    for (owner, hash) in [(&id, &private_look), (&other, &shared_look)] {
+        sqlx::query(
+            "INSERT INTO avatar (account_id, look_hash, revision, updated_at) VALUES ($1, $2, 1, $3)",
+        )
+        .bind(*owner)
+        .bind(hash)
+        .bind(at)
+        .execute(&pool)
+        .await
+        .expect("avatar row");
+    }
+    sqlx::query(
+        "INSERT INTO avatar_revision (account_id, revision, look_hash, created_at) \
+         VALUES ($1, 2, $2, $3)",
+    )
+    .bind(id)
+    .bind(&shared_look)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("avatar revision");
+    sqlx::query(
+        "INSERT INTO avatar_preset (id, account_id, name, look_hash, visibility, created_at) \
+         VALUES ($1, $2, 'Saved', $3, 'private', $4)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(id)
+    .bind(&shared_look)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("avatar preset");
+
+    let subject = format!("discord-{}", Uuid::new_v4().simple());
+    sqlx::query(
+        "INSERT INTO account_identity (provider, subject, account_id, created_at) \
+         VALUES ('discord', $1, $2, $3)",
+    )
+    .bind(&subject)
+    .bind(id)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("identity");
+
+    // The asset spine: one content object, two assets, a version, a dependency and a retired slug.
+    let content = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    sqlx::query(
+        "INSERT INTO content_object (hash, bytes, refcount, committed_at) VALUES ($1, 1024, 1, $2)",
+    )
+    .bind(&content)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("content object");
+    let asset = published_asset(&pool, id, at).await;
+    let dependency = published_asset(&pool, id, at + 1).await;
+    sqlx::query(
+        "INSERT INTO asset_version (asset_id, version, content_hash, bytes, created_at) \
+         VALUES ($1, 1, $2, 1024, $3)",
+    )
+    .bind(asset)
+    .bind(&content)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("asset version");
+    sqlx::query(
+        "INSERT INTO asset_dependency (asset_id, depends_on, mode, version_range, created_at) \
+         VALUES ($1, $2, 'linked', '^1', $3)",
+    )
+    .bind(asset)
+    .bind(dependency)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("dependency");
+    sqlx::query(
+        "INSERT INTO asset_slug_history (account_id, slug, asset_id, retired_at) \
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(id)
+    .bind(format!("old-{}", &Uuid::new_v4().simple().to_string()[..8]))
+    .bind(asset)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("slug history");
+
+    // An experience, its stored object and an uncommitted reservation against it.
+    let experience = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(experience)
+    .bind(id)
+    .bind(&handle)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("experience");
+    sqlx::query(
+        "INSERT INTO storage_object (experience_id, hash, bytes, committed_at) VALUES ($1, $2, 2048, $3)",
+    )
+    .bind(experience)
+    .bind(&content)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("storage object");
+    sqlx::query(
+        "INSERT INTO storage_reservation \
+           (id, account_id, experience_id, hash, bytes, window_start, created_at) \
+         VALUES ($1, $2, $3, $4, 512, $5, $5)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(id)
+    .bind(experience)
+    .bind(&content)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("reservation");
+
+    // Both directions of the social graph, plus one favourite.
+    sqlx::query(
+        "INSERT INTO friendship (requester, addressee, state, created_at, updated_at) \
+         VALUES ($1, $2, 'pending', $3, $3)",
+    )
+    .bind(id)
+    .bind(other)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("friendship");
+    sqlx::query("INSERT INTO follow (follower, followed, created_at) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(other)
+        .bind(at)
+        .execute(&pool)
+        .await
+        .expect("follow");
+    sqlx::query("INSERT INTO favourite (account, asset, created_at) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(dependency)
+        .bind(at)
+        .execute(&pool)
+        .await
+        .expect("favourite");
+
+    // The text-referenced rows (session, chains, codes, presence) and the number move that used to block erasure.
+    let mut session_hash = [0_u8; 32];
+    session_hash[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+    session_hash[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+    sqlx::query(
+        "INSERT INTO web_session \
+           (session_hash, subject_pseudonym, auth_level, issued_at, expires_at) \
+         VALUES ($1, $2, 'authenticated', $3, $4)",
+    )
+    .bind(session_hash.as_slice())
+    .bind(pseudonym.as_str())
+    .bind(at)
+    .bind(at + 3_600)
+    .execute(&pool)
+    .await
+    .expect("session");
+    sqlx::query(
+        "INSERT INTO device_chain (id, account_pseudonym, created_at, last_rotation) \
+         VALUES ($1, $2, $3, $3)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(pseudonym.as_str())
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("device chain");
+    sqlx::query(
+        "INSERT INTO device_code \
+           (id, code_hash, user_code, device_name, platform, created_at, expires_at, \
+            approved_account, approved_at) \
+         VALUES ($1, $2, $3, 'Editor', 'windows', $4, $5, $6, $4)",
+    )
+    .bind(Uuid::new_v4())
+    .bind([7_u8; 32].as_slice())
+    .bind(Uuid::new_v4().simple().to_string()[..8].to_uppercase())
+    .bind(at)
+    .bind(at + 600)
+    .bind(pseudonym.as_str())
+    .execute(&pool)
+    .await
+    .expect("device code");
+    sqlx::query(
+        "INSERT INTO launch_code \
+           (code_hash, account_pseudonym, experience, origin, jti, created_at, expires_at) \
+         VALUES ($1, $2, $3, 'https://d8.ie', $4, $5, $6)",
+    )
+    .bind([9_u8; 32].as_slice())
+    .bind(pseudonym.as_str())
+    .bind(experience)
+    .bind(Uuid::new_v4())
+    .bind(at)
+    .bind(at + 600)
+    .execute(&pool)
+    .await
+    .expect("launch code");
+    sqlx::query(
+        "INSERT INTO presence \
+           (account_pseudonym, experience, session, region, is_editor, joined_ms, expires_at) \
+         VALUES ($1, $2, $3, 'local', false, $4, $5)",
+    )
+    .bind(pseudonym.as_str())
+    .bind(experience)
+    .bind(Uuid::new_v4())
+    .bind(at * 1_000)
+    .bind(at + 60)
+    .execute(&pool)
+    .await
+    .expect("presence");
+    let old_number: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(old_number), 8000000000) + 1 FROM user_number_redirect",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("pick an unused number");
+    sqlx::query(
+        "INSERT INTO user_number_redirect \
+           (old_number, old_handle, new_number, account_id, moved_at) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(old_number)
+    .bind(format!("old{old_number}"))
+    .bind(old_number + 1)
+    .bind(id)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("number redirect");
+
+    assert!(
+        accounts.erase(id, at + 10).await.expect("erase"),
+        "an account that moved number is erased like any other"
+    );
+
+    let keys = foreign_keys(&pool).await;
+    assert!(
+        keys.len() >= 15,
+        "the catalogue must name the account's references, not an empty list"
+    );
+    for (table, column, _, _) in &keys {
+        let named: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM \"{table}\" WHERE \"{column}\"::text = $1"
+        ))
+        .bind(id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("count rows naming the erased account");
+        assert_eq!(named, 0, "{table}.{column} still names the erased account");
+    }
+    let sessions: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM web_session WHERE subject_pseudonym = $1")
+            .bind(pseudonym.as_str())
+            .fetch_one(&pool)
+            .await
+            .expect("count sessions");
+    assert_eq!(sessions, 0, "the session text is not left behind");
+
+    // Content-addressed rows are released, not deleted: the erasure starts a window rather than destroying bytes.
+    let released: Option<i64> =
+        sqlx::query_scalar("SELECT reclaim_after FROM content_object WHERE hash = $1")
+            .bind(&content)
+            .fetch_one(&pool)
+            .await
+            .expect("read the content window");
+    let released = released.expect("the erased account's content object is released");
+    let private_released: Option<i64> =
+        sqlx::query_scalar("SELECT reclaim_after FROM avatar_look WHERE hash = $1")
+            .bind(&private_look)
+            .fetch_one(&pool)
+            .await
+            .expect("read the private look window");
+    assert!(
+        private_released.is_some(),
+        "the look only this account wore is releasable"
+    );
+    let shared_released: Option<i64> =
+        sqlx::query_scalar("SELECT reclaim_after FROM avatar_look WHERE hash = $1")
+            .bind(&shared_look)
+            .fetch_one(&pool)
+            .await
+            .expect("read the shared look window");
+    assert!(
+        shared_released.is_none(),
+        "a look another account still wears is not scheduled for deletion"
+    );
+
+    let swept: i64 = sqlx::query_scalar("SELECT content_object_sweep($1)")
+        .bind(released)
+        .fetch_one(&pool)
+        .await
+        .expect("sweep the content object");
+    assert!(swept >= 1, "the row is gone once its window closes");
+    let content_left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM content_object WHERE hash = $1")
+            .bind(&content)
+            .fetch_one(&pool)
+            .await
+            .expect("count content objects");
+    assert_eq!(content_left, 0);
+
+    // Nothing in the schema may be left pointing at a row that no longer exists.
+    for (child, column, parent, parent_column) in foreign_keys(&pool).await {
+        let orphans: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM \"{child}\" c WHERE c.\"{column}\" IS NOT NULL \
+             AND NOT EXISTS (SELECT 1 FROM \"{parent}\" p WHERE p.\"{parent_column}\" = c.\"{column}\")"
+        ))
+        .fetch_one(&pool)
+        .await
+        .expect("count orphans");
+        assert_eq!(
+            orphans, 0,
+            "{child}.{column} -> {parent}.{parent_column} is left with orphans"
+        );
+    }
+}
+
 #[tokio::test]
 async fn f04_profiles_are_numbered_in_creation_order() {
     let Some(pool) = database().await else {
