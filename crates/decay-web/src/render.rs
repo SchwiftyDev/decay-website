@@ -294,7 +294,6 @@ fn discovery_walls(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(Stri
             "discover.promising.title",
             "promising-heading",
         ),
-        ("/recent/", "home.recent.heading", "recent-heading"),
     ] {
         pages.push((
             path.to_owned(),

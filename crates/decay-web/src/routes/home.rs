@@ -12,9 +12,14 @@ use uuid::Uuid;
 use crate::app::AppState;
 use crate::auth::session::Session;
 use crate::data::accounts::Accounts;
+use crate::data::catalog::PgCatalog;
 use crate::data::friends::Friends;
+use crate::routes::catalog::viewer_account;
+use crate::routes::catalog_pages::{card, owners_of};
 use crate::routes::device::current_session_checked;
-use crate::templates::{FriendRow, HOME_FRIEND_LIMIT, HomeView, home_page, listings_page};
+use crate::templates::{
+    CatalogCard, FriendRow, HOME_FRIEND_LIMIT, HOME_RAIL_LIMIT, HomeView, home_page, listings_page,
+};
 
 /// Redirect the bare origin to the canonical home path.
 pub async fn root() -> Redirect {
@@ -45,7 +50,10 @@ pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Response
 
 /// The real part of the home page: friends and waiting requests, when somebody is signed in and a database exists.
 async fn home_view(state: &AppState, headers: &HeaderMap) -> HomeView {
-    let mut view = HomeView::default();
+    let mut view = HomeView {
+        assets: recent_assets(state, viewer_account(state, headers).await).await,
+        ..HomeView::default()
+    };
     let Ok(Some((_token, session))) = current_session_checked(state, headers).await else {
         return view;
     };
@@ -72,6 +80,26 @@ async fn home_view(state: &AppState, headers: &HeaderMap) -> HomeView {
         Err(error) => tracing::error!(error = %error, "requests could not be read for /home"),
     }
     view
+}
+
+/// The newest published assets, which is what the Recent rail can honestly show.
+async fn recent_assets(state: &AppState, viewer: Option<Uuid>) -> Vec<CatalogCard> {
+    let assets = if let Some(db) = state.db.as_ref() {
+        match PgCatalog::new(db.pool().clone())
+            .recent(viewer, HOME_RAIL_LIMIT)
+            .await
+        {
+            Ok(assets) => assets,
+            Err(error) => {
+                tracing::error!(error = %error, "recent assets could not be read for /home");
+                return Vec::new();
+            }
+        }
+    } else {
+        state.catalog.recent(viewer, HOME_RAIL_LIMIT)
+    };
+    let owners = owners_of(state, &assets).await;
+    assets.iter().map(|asset| card(asset, &owners)).collect()
 }
 
 async fn account_of(session: &Session, db: &crate::data::Db) -> Option<Uuid> {

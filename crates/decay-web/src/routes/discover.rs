@@ -2,7 +2,7 @@
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use crate::app::AppState;
 use crate::routes::not_found;
@@ -115,15 +115,10 @@ pub async fn recommended(State(state): State<AppState>, headers: HeaderMap) -> R
     )
 }
 
-/// The recent Recommended wall.
-pub async fn recent(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    render(
-        &state,
-        &headers,
-        "home.recent.heading",
-        "recent-heading",
-        "/recent",
-    )
+/// Recent work is the catalog's newest view, so the old wall redirects to it rather than showing a sentence in front
+/// of assets that exist.
+pub async fn recent() -> Redirect {
+    Redirect::permanent("/catalog?sort=recent")
 }
 
 /// The favourites Recommended wall.

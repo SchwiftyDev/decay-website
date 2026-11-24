@@ -35,6 +35,8 @@ pub struct BrowseParams {
     kind: Option<String>,
     /// Where the previous page stopped.
     cursor: Option<String>,
+    /// `recent` puts the newest first and needs no cursor, because that order has no stable page boundary.
+    sort: Option<String>,
 }
 
 /// `GET /catalog`: every visible asset, one page at a time.
@@ -57,20 +59,35 @@ pub async fn catalog_page_endpoint(
         after: params.cursor.as_deref().and_then(CatalogCursor::parse),
         limit: PAGE_LIMIT,
     };
+    let newest_first = params.sort.as_deref() == Some("recent");
 
-    let page = match read_page(&state, &query).await {
-        Ok(page) => page,
-        Err(PageFailure::Refused(error)) => {
-            tracing::warn!(error = %error, "catalog page refused");
-            return AppError::BadRequest.into_response();
+    let page = if newest_first {
+        match read_recent(&state, viewer, PAGE_LIMIT).await {
+            Ok(items) => CatalogPage { items, next: None },
+            Err(PageFailure::Refused(error)) => {
+                tracing::warn!(error = %error, "the recent catalog was refused");
+                return AppError::BadRequest.into_response();
+            }
+            Err(PageFailure::Unavailable(error)) => {
+                tracing::error!(error = %error, "the recent catalog could not be read");
+                return AppError::Unavailable.into_response();
+            }
         }
-        Err(PageFailure::Unavailable(error)) => {
-            tracing::error!(error = %error, "catalog could not be read");
-            return AppError::Unavailable.into_response();
+    } else {
+        match read_page(&state, &query).await {
+            Ok(page) => page,
+            Err(PageFailure::Refused(error)) => {
+                tracing::warn!(error = %error, "catalog page refused");
+                return AppError::BadRequest.into_response();
+            }
+            Err(PageFailure::Unavailable(error)) => {
+                tracing::error!(error = %error, "catalog could not be read");
+                return AppError::Unavailable.into_response();
+            }
         }
     };
 
-    let owners = owners_of(&state, &page).await;
+    let owners = owners_of(&state, &page.items).await;
     let cards = page
         .items
         .iter()
@@ -80,7 +97,12 @@ pub async fn catalog_page_endpoint(
         .next
         .as_ref()
         .map(|cursor| next_href(query.kind.as_deref(), cursor));
-    let view = CatalogPageView { kind, cards, next };
+    let view = CatalogPageView {
+        kind,
+        cards,
+        next,
+        recent: newest_first,
+    };
     respond(
         locale,
         catalog_page(locale, &state.i18n, &state.asset_urls, &view),
@@ -174,6 +196,21 @@ async fn read_page(
     }
 }
 
+async fn read_recent(
+    state: &AppState,
+    viewer: Option<Uuid>,
+    limit: usize,
+) -> std::result::Result<Vec<Asset>, PageFailure> {
+    if let Some(db) = state.db.as_ref() {
+        PgCatalog::new(db.pool().clone())
+            .recent(viewer, limit)
+            .await
+            .map_err(PageFailure::Unavailable)
+    } else {
+        Ok(state.catalog.recent(viewer, limit))
+    }
+}
+
 async fn read_asset(
     state: &AppState,
     id: Uuid,
@@ -191,11 +228,11 @@ async fn read_asset(
 }
 
 /// The distinct owners of one page, in one query rather than one per card.
-async fn owners_of(state: &AppState, page: &CatalogPage) -> HashMap<Uuid, AccountRow> {
+pub(crate) async fn owners_of(state: &AppState, items: &[Asset]) -> HashMap<Uuid, AccountRow> {
     let Some(db) = state.db.as_ref() else {
         return HashMap::new();
     };
-    let mut ids: Vec<Uuid> = page.items.iter().map(|asset| asset.account_id).collect();
+    let mut ids: Vec<Uuid> = items.iter().map(|asset| asset.account_id).collect();
     ids.sort_unstable();
     ids.dedup();
     match Accounts::new(db.pool().clone()).find_by_ids(&ids).await {
@@ -210,7 +247,7 @@ async fn owners_of(state: &AppState, page: &CatalogPage) -> HashMap<Uuid, Accoun
     }
 }
 
-fn card(asset: &Asset, owners: &HashMap<Uuid, AccountRow>) -> CatalogCard {
+pub(crate) fn card(asset: &Asset, owners: &HashMap<Uuid, AccountRow>) -> CatalogCard {
     CatalogCard {
         href: format!("/catalog/{}", asset.id),
         title: asset.title.clone(),

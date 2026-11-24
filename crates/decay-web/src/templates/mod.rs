@@ -342,7 +342,7 @@ const PROFILE_BIO_FONTS: [(&str, &str); 8] = [
 ];
 /// A rail is a list of what exists, never a fixed-length shape. While nothing is published the rail is one sentence,
 /// so a reader is never shown a card that goes nowhere.
-const HOME_RAIL_LIMIT: usize = 12;
+pub const HOME_RAIL_LIMIT: usize = 12;
 
 const LISTING_SECTIONS: [(&str, &str, &str); 8] = [
     (
@@ -424,6 +424,8 @@ pub struct HomeView {
     pub signed_in: bool,
     /// Whether a request is waiting, which the friends header shows as a link.
     pub has_requests: bool,
+    /// The newest published assets, which the Recent rail shows.
+    pub assets: Vec<CatalogCard>,
 }
 
 fn game_card(card: &HomeCard, tier_label: &str, playing_label: &str) -> Markup {
@@ -488,6 +490,34 @@ fn home_rail(
                                 ),
                             ))
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn asset_rail(
+    slug: &str,
+    heading_key: &str,
+    href: &str,
+    cards: &[CatalogCard],
+    locale: Locale,
+    i18n: &I18n,
+) -> Markup {
+    let heading = i18n.t(locale, heading_key);
+    let heading_id = format!("{slug}-heading");
+    html! {
+        section class="carousel" aria-labelledby=(&heading_id) {
+            div class="section-header" {
+                (section_heading(&heading_id, href, &heading))
+            }
+            @if cards.is_empty() {
+                p class="rail__empty" { (i18n.t(locale, "home.empty.assets")) }
+            } @else {
+                ul class="catalog__grid" {
+                    @for card in cards.iter().take(HOME_RAIL_LIMIT) {
+                        (catalog_card(card, locale, i18n))
                     }
                 }
             }
@@ -646,11 +676,11 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeVie
                 i18n,
             ))
             (friends_section(locale, i18n, view))
-            (home_rail(
+            (asset_rail(
                 "recent",
                 "home.recent.heading",
-                "/recent",
-                &view.recent,
+                "/catalog?sort=recent",
+                &view.assets,
                 locale,
                 i18n,
             ))
@@ -2628,6 +2658,8 @@ pub struct CatalogPageView {
     pub cards: Vec<CatalogCard>,
     /// The next page's address, when there is one.
     pub next: Option<String>,
+    /// True when the list is newest-first rather than in slug order.
+    pub recent: bool,
 }
 
 /// One retained version, already formatted as the page shows it.
@@ -2670,6 +2702,31 @@ pub struct AssetView {
     pub versions: Vec<AssetVersionRow>,
 }
 
+fn catalog_card(card: &CatalogCard, locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        li class="catalog__card" {
+            a class="catalog__link" href=(&card.href) {
+                span class="catalog__title" { (&card.title) }
+                span class="catalog__kind" { (&card.kind) }
+            }
+            p class="catalog__meta" {
+                @if let Some(owner) = &card.owner {
+                    @if let Some(href) = &owner.href {
+                        a class="catalog__owner" href=(href) { (&owner.name) }
+                    } @else {
+                        span class="catalog__owner" { (&owner.name) }
+                    }
+                }
+                span { (i18n.t(locale, license_key(card.license))) }
+                span { (i18n.format(locale, "catalog.version", &[("version", &card.version.to_string())])) }
+                @if let Some(price) = card.price {
+                    span { (i18n.format(locale, "catalog.price", &[("price", &price.to_string())])) }
+                }
+            }
+        }
+    }
+}
+
 fn license_key(license: License) -> &'static str {
     match license {
         License::Personal => "catalog.license.personal",
@@ -2710,6 +2767,13 @@ pub fn catalog_page(
                 p class="page-lede" { (&lede) }
             }
         }
+        @if view.recent {
+            p class="catalog__filter" {
+                (i18n.t(locale, "catalog.sort_recent"))
+                " "
+                a href="/catalog" { (i18n.t(locale, "catalog.sort_all")) }
+            }
+        }
         @if let Some(kind) = &view.kind {
             p class="catalog__filter" {
                 (i18n.format(locale, "catalog.kind_filter", &[("kind", kind)]))
@@ -2722,28 +2786,7 @@ pub fn catalog_page(
         } @else {
             ul class="catalog__grid" {
                 @for card in &view.cards {
-                    li class="catalog__card" {
-                        a class="catalog__link" href=(&card.href) {
-                            span class="catalog__title" { (&card.title) }
-                            span class="catalog__kind" { (&card.kind) }
-                        }
-                        p class="catalog__meta" {
-                            @if let Some(owner) = &card.owner {
-                                @if let Some(href) = &owner.href {
-                                    a class="catalog__owner" href=(href) { (&owner.name) }
-                                } @else {
-                                    span class="catalog__owner" { (&owner.name) }
-                                }
-                            }
-                            span { (i18n.t(locale, license_key(card.license))) }
-                            span { (i18n.format(locale, "catalog.version", &[("version", &card.version.to_string())])) }
-                            @if let Some(price) = card.price {
-                                span {
-                                    (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
-                                }
-                            }
-                        }
-                    }
+                    (catalog_card(card, locale, i18n))
                 }
             }
         }
@@ -2978,7 +3021,7 @@ mod tests {
                 < page.find("id=\"recent-heading\"").unwrap()
         );
         assert!(page.contains(" id=\"recent-heading\""));
-        assert!(page.contains("class=\"section-heading__link\" href=\"/recent\""));
+        assert!(page.contains("class=\"section-heading__link\" href=\"/catalog?sort=recent\""));
         assert!(
             page.contains(
                 "<h2 class=\"section-heading\" id=\"recommended-heading\">Recommended</h2>"
@@ -3656,6 +3699,7 @@ mod tests {
                     price: Some(250),
                 }],
                 next: Some("/catalog?cursor=wool-cap:x".to_owned()),
+                recent: false,
             },
         )
         .into_string();
@@ -3736,5 +3780,34 @@ mod tests {
         assert!(page.contains("v2"));
         assert!(page.contains("75 Debucks"));
         assert!(!page.contains("No published assets yet."));
+    }
+
+    #[test]
+    fn home_recent_rail_shows_published_assets() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let view = HomeView {
+            assets: vec![CatalogCard {
+                href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+                title: "Wool Cap".to_owned(),
+                kind: "hair".to_owned(),
+                owner: Some(CatalogOwner {
+                    name: "Moon".to_owned(),
+                    href: Some("/users/1/moon".to_owned()),
+                }),
+                license: License::Personal,
+                version: 1,
+                price: None,
+            }],
+            ..HomeView::default()
+        };
+        let page = home_page(Locale::En, &i18n, &assets, &view).into_string();
+        assert!(page.contains("Wool Cap"));
+        assert!(page.contains("href=\"/catalog/00000000-0000-0000-0000-000000000000\""));
+        assert!(
+            page.contains("href=\"/catalog?sort=recent\""),
+            "the Recent heading leads to the newest-first catalog"
+        );
     }
 }

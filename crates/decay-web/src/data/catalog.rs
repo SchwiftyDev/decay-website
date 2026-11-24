@@ -585,6 +585,22 @@ impl Catalog {
         self.assets.iter().find(|asset| asset.id == id)
     }
 
+    /// The newest visible assets, most recently changed first.
+    #[must_use]
+    pub fn recent(&self, viewer: Option<Uuid>, limit: usize) -> Vec<Asset> {
+        let mut items: Vec<&Asset> = self
+            .assets
+            .iter()
+            .filter(|asset| asset.visible_to(viewer))
+            .collect();
+        items.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        items.into_iter().take(limit).cloned().collect()
+    }
+
     /// Create an asset with no versions yet.
     ///
     /// # Errors
@@ -836,6 +852,41 @@ pub struct OwnerUsage {
     pub bytes: i64,
 }
 
+/// One asset row with its current version's hash and size, as every `PostgreSQL` read shapes it.
+fn row_asset(row: &sqlx::postgres::PgRow) -> Result<Asset> {
+    let moderation: String = row.try_get("moderation")?;
+    let custody: String = row.try_get("custody")?;
+    let license: String = row.try_get("license")?;
+    let current_version: i32 = row.try_get("current_version")?;
+    let content_hash: Option<String> = row.try_get("content_hash")?;
+    let bytes: Option<i64> = row.try_get("bytes")?;
+    let mut versions = Vec::new();
+    if let (Some(content_hash), Some(bytes)) = (content_hash, bytes) {
+        versions.push(AssetVersion {
+            version: u32::try_from(current_version).unwrap_or(0),
+            content_hash,
+            bytes,
+            created_at: row.try_get("updated_at")?,
+        });
+    }
+    Ok(Asset {
+        id: row.try_get("id")?,
+        account_id: row.try_get("account_id")?,
+        slug: row.try_get("slug")?,
+        title: row.try_get("title")?,
+        kind: row.try_get("kind")?,
+        moderation: Moderation::parse(&moderation).unwrap_or(Moderation::Hidden),
+        custody: Custody::parse(&custody).unwrap_or(Custody::Creator),
+        price_debucks: row.try_get("price_debucks")?,
+        license: License::parse(&license).unwrap_or(License::Personal),
+        current_version: u32::try_from(current_version).unwrap_or(0),
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+        versions,
+        retired_slugs: Vec::new(),
+    })
+}
+
 /// The same read against `PostgreSQL`.
 #[derive(Clone, Debug)]
 pub struct PgCatalog {
@@ -847,6 +898,29 @@ impl PgCatalog {
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// The newest visible assets, most recently changed first.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database error.
+    pub async fn recent(&self, viewer: Option<Uuid>, limit: usize) -> Result<Vec<Asset>> {
+        let rows = sqlx::query(
+            "SELECT a.id, a.account_id, a.slug, a.title, a.kind, a.moderation, a.custody, \
+                    a.price_debucks, a.license, a.current_version, a.created_at, a.updated_at, \
+                    v.content_hash, v.bytes \
+               FROM asset a \
+               LEFT JOIN asset_version v ON v.asset_id = a.id AND v.version = a.current_version \
+              WHERE (a.moderation = 'visible' OR a.account_id = $1::UUID) \
+              ORDER BY a.updated_at DESC, a.id \
+              LIMIT $2",
+        )
+        .bind(viewer)
+        .bind(i64::try_from(limit).unwrap_or(i64::MAX))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(row_asset).collect()
     }
 
     /// What an owner publishes: how many assets, and the bytes their current versions hold.
