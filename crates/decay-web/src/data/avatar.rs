@@ -1178,8 +1178,11 @@ impl AvatarStore for Avatars {
         let hash = look.hash();
         let mut inner = lock(&self.inner)?;
         let current = inner.avatars.get(&account).map(|pointer| pointer.revision);
+        // `0` is what `GET /v1/character` answers for an account with no look, so a client that round-trips that answer
+        // into a save must be allowed to. Comparing the two `Option`s would make a fresh account conflict with itself
+        // permanently.
         if let Some(expected) = expected
-            && Some(expected) != current
+            && current.unwrap_or(0) != expected
         {
             return Ok(SaveOutcome::Conflict {
                 current: current.unwrap_or(0),
@@ -1448,6 +1451,14 @@ impl AvatarStore for PgAvatars {
         let canonical = look.to_canonical();
         let hash = look.hash();
         let mut transaction = self.pool.begin().await?;
+        // **The account row is the lock, not the avatar row.** A first save has no avatar row to take, so two concurrent
+        // first saves both read "no look", both write revision 1, and the second overwrites the first while both are told
+        // they saved. The account exists before the look does, so it is the row that can always be locked first; a second
+        // save then waits and sees the revision the first one wrote, which is a conflict rather than a lost look.
+        sqlx::query("SELECT 1 FROM account WHERE id = $1 FOR UPDATE")
+            .bind(account)
+            .execute(&mut *transaction)
+            .await?;
         let existing =
             sqlx::query("SELECT revision, look_hash FROM avatar WHERE account_id = $1 FOR UPDATE")
                 .bind(account)
@@ -1458,8 +1469,11 @@ impl AvatarStore for PgAvatars {
             .map(|row| row.try_get::<i32, _>("revision"))
             .transpose()?
             .and_then(|revision| u32::try_from(revision).ok());
+        // `0` is what `GET /v1/character` answers for an account with no look, so a client that round-trips that answer
+        // into a save must be allowed to. Comparing the two `Option`s would make a fresh account conflict with itself
+        // permanently.
         if let Some(expected) = expected
-            && Some(expected) != current
+            && current.unwrap_or(0) != expected
         {
             transaction.rollback().await?;
             return Ok(SaveOutcome::Conflict {

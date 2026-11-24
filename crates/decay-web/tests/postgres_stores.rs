@@ -19,8 +19,8 @@
 
 use std::sync::Arc;
 
-use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use sqlx::{Acquire, PgPool};
 use uuid::Uuid;
 
 use decay_web::auth::device::{Approval, DeviceRequest, DeviceStore, Poll, Refresh, UserCode};
@@ -31,6 +31,7 @@ use decay_web::data::accounts::{
     AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
 };
 use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
+use decay_web::data::avatar::{AssetPin, AvatarStore, Look, PgAvatars, SaveOutcome};
 use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
 use decay_web::data::storage::Storage;
 use decay_web::ids::{ExperienceId, Pseudonym};
@@ -200,6 +201,172 @@ async fn a_new_accounts_ledger_reads_zero_and_survives_the_round_trip() {
     assert_eq!(usage.account_reserved, 0);
     assert_eq!(usage.account_experiences, 0);
     assert_eq!(usage.experience_objects, 0);
+}
+
+// `GET /v1/character` answers `revision: 0` for an account with no look. A store that compares the expected revision
+// against `None` makes that answer impossible to save from, so a fresh account conflicts with itself for ever.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_fresh_account_saves_at_the_revision_the_read_endpoint_reports() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (id, _) = account(&accounts, 1_000).await;
+    let store = PgAvatars::new(pool.clone());
+    let look = Look::new(AssetPin {
+        asset: Uuid::new_v4(),
+        version: 1,
+    });
+
+    let outcome = store.save(id, &look, Some(0), 2_000).await.expect("save");
+    match outcome {
+        SaveOutcome::Saved {
+            revision,
+            hash,
+            changed,
+        } => {
+            assert_eq!(revision, 1);
+            assert_eq!(hash, look.hash());
+            assert!(changed);
+        }
+        SaveOutcome::Conflict { current } => {
+            panic!("a first save conflicted at revision {current}")
+        }
+    }
+}
+
+// A first save has no avatar row to lock, so the store locks the account instead. The test holds that row itself and
+// starts both savers while it is held: with the lock they queue on the account and the loser reads the winner's
+// revision; without it neither saver waits before reading, both read "no look", and the loser collides on revision 1.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_first_saves_at_revision_zero_leave_one_winner() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (id, _) = account(&accounts, 1_000).await;
+    let store = Arc::new(PgAvatars::new(pool.clone()));
+    let a = Look::new(AssetPin {
+        asset: Uuid::new_v4(),
+        version: 1,
+    });
+    let b = Look::new(AssetPin {
+        asset: Uuid::new_v4(),
+        version: 1,
+    });
+
+    let mut holder = pool
+        .acquire()
+        .await
+        .expect("a connection to hold the account");
+    let mut held = holder.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM account WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *held)
+        .await
+        .expect("hold the account row");
+    let spawn = |look: Look| {
+        let store = Arc::clone(&store);
+        tokio::spawn(async move { store.save(id, &look, Some(0), 4_000).await })
+    };
+    let first = spawn(a);
+    let second = spawn(b);
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    held.rollback().await.expect("release the account row");
+
+    let outcomes = [
+        first.await.expect("first task").expect("first save"),
+        second.await.expect("second task").expect("second save"),
+    ];
+    let winners = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, SaveOutcome::Saved { changed: true, .. }))
+        .count();
+    let conflicts = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, SaveOutcome::Conflict { current: 1 }))
+        .count();
+    assert_eq!(
+        (winners, conflicts),
+        (1, 1),
+        "one save wins and the other is told the revision it now has"
+    );
+
+    let stored = store.load(id).await.expect("load").expect("a saved look");
+    let winner = outcomes
+        .iter()
+        .find_map(|outcome| match outcome {
+            SaveOutcome::Saved { hash, .. } => Some(hash.clone()),
+            SaveOutcome::Conflict { .. } => None,
+        })
+        .expect("a winning hash");
+    assert_eq!(
+        stored.hash, winner,
+        "the stored look is the winner's, not the last writer's"
+    );
+}
+
+// The same race on an existing look: both callers saw revision 1, one write lands as 2 and the other is a conflict.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_saves_at_the_same_existing_revision_leave_one_winner() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (id, _) = account(&accounts, 1_000).await;
+    let store = Arc::new(PgAvatars::new(pool.clone()));
+    let base = Look::new(AssetPin {
+        asset: Uuid::new_v4(),
+        version: 1,
+    });
+    assert!(matches!(
+        store.save(id, &base, None, 2_000).await.expect("first"),
+        SaveOutcome::Saved { revision: 1, .. }
+    ));
+
+    let a = Look::new(AssetPin {
+        asset: Uuid::new_v4(),
+        version: 1,
+    });
+    let b = Look::new(AssetPin {
+        asset: Uuid::new_v4(),
+        version: 1,
+    });
+    let mut holder = pool
+        .acquire()
+        .await
+        .expect("a connection to hold the account");
+    let mut held = holder.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM account WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *held)
+        .await
+        .expect("hold the account row");
+    let spawn = |look: Look| {
+        let store = Arc::clone(&store);
+        tokio::spawn(async move { store.save(id, &look, Some(1), 4_000).await })
+    };
+    let first = spawn(a);
+    let second = spawn(b);
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    held.rollback().await.expect("release the account row");
+
+    let outcomes = [
+        first.await.expect("first task").expect("first save"),
+        second.await.expect("second task").expect("second save"),
+    ];
+    let winners = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, SaveOutcome::Saved { revision: 2, .. }))
+        .count();
+    let conflicts = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, SaveOutcome::Conflict { current: 2 }))
+        .count();
+    assert_eq!((winners, conflicts), (1, 1));
 }
 
 #[tokio::test]
