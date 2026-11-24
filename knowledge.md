@@ -350,20 +350,12 @@ the last selected option clipped by the panel edge. Typing builds a short-lived 
 selects and highlights the first matching option (`u` then `nited K` reaches United Kingdom);
 Enter closes the menu.
 
-**The character editor at `/character` is a three-column loading shell.** The left column is a
-vertically scrollable five-slot list: each slot is an empty circular `--color-surface` placeholder
-with a red friend-request-style notification badge containing an X at its top right. The center preview has no background,
-border, or outline; its empty `.character__stage` carries the same synchronized glint directly over
-the page. The right column keeps Hair, Shirts, Pants, Body, and Animations in five equal-width
-tab columns spanning the full divider, with a dim baseline and the topbar's white hover/active
-underline; the row never scrolls or wraps. Below it is a vertically scrollable four-column grid of
-50 loading tiles, separated by a responsive 16–24px gap rather than the tighter 12px
-spacing. Each tile is a square empty `.character__item-art` with a centered 14px muted "Item name" label underneath;
-the glint lives on the art, not the wrapper. Use `grid-auto-rows: max-content` so the empty
-aspect-ratio art sizes its row instead of overlapping. Tabs are real
-`/character?tab={slug}` links rendered server-side; only the active tab's tiles are emitted. At
-`70rem` the catalog moves below the slots and preview; at `40rem` everything stacks and the slots
-become a horizontal scroll row.
+**The character editor at `/character` is a server-rendered form.** It reads the signed-in
+account's saved look and writes it back with a CSRF field, an `expected_revision` for conflict
+detection, a body selector, a fit field per declared channel, and a tint field per channel. A
+signed-out reader gets a sign-in link instead of the form. The form is the whole editor today; the
+viewer island and the wardrobe picker are not built, so do not describe a three-column shell or
+loading tiles that do not exist.
 
 **The exchange shell is deleted; `/exchange` permanently redirects to `/catalog`.**
 The six category pages, the forty-eight empty tiles, the eight filter popovers and the
@@ -373,32 +365,39 @@ one place assets are listed. The topbar link is `nav.catalog` and points at `/ca
 **The settings menu uses the native Popover API, not JavaScript.** Signed in, the topbar shows the Catalog link and the gear, never the person's name and never a separate sign-out link: a name is not a destination, and a sign-out link beside the gear is a second control for something the menu already holds. The button has `aria-label="Settings"` and `popovertarget="settings-menu"`. The right-aligned panel starts with the account's name as a muted label, then four 40px rows in this order: "Debucks" -> `/transactions`, "Buy Debucks" -> `/store`, "Settings" -> `/settings`, and "Sign out" -> `/signout`. `/signout` answers a GET by ending the session immediately; there is no confirmation page. This gives click/keyboard toggling, outside-click light dismissal, and Escape dismissal without script. Anchor positioning places the panel under the gear where supported, with a fixed top-right fallback. Do not replace this with `<details>` (no light dismissal) or add JavaScript just for dismissal.
 
 **The home carousel is progressively enhanced.** Favourites sits above Friends and Recent below
-Friends; both are native horizontal scroll-snap lists with the same placeholder cards. The
-Favourites heading links to `/discover/favourites`, and Recent to `/catalog?sort=recent`, each with a trailing
+Friends; both are native horizontal scroll-snap lists of real catalog cards, and a rail with
+nothing to show is one sentence rather than a card that points nowhere. The Favourites heading
+links to `/discover/favourites`, and Recent to `/catalog?sort=recent`, each with a trailing
 right arrow like the sidebar. `static/carousel.js` adds mouse/pen drag, click suppression, and
 arrow paging; touch scrolling, keyboard scrolling, and every link work without it. Keep the
-`[data-carousel]` hooks and `carousel`/`game-card` classes generic for future rails. The
+`[data-carousel]` hooks and `carousel`/`catalog__card` classes generic for future rails. The
 `[data-drag]` rails re-read their row/column axis from a `ResizeObserver`, because the friends
 and market lists switch orientation without a reload. Both axes share the carousels' release
 physics: speed over the last 100ms projects 150ms ahead before snapping, so a vertical flick does
 not stop dead at the next row. Do not add autoplay, looping, inline handlers, or another script
 without revisiting the 10 KiB asset budget.
 
-**The listings page stacks eight copies of the Recent carousel.** `/listings` uses the same
-`carousel`/`game-card` markup, seven cards per rail, and unique heading/rail IDs derived from each
-section slug. The sections are Featured, Popular, Trending, Promising, Play with Friends, Most
-Returned To, Most Earning, and Most Rated. Every section heading links to `/discovery/{slug}` with
-the same trailing arrow as Recent; each destination is a standalone Recommended wall. Keep all
-eight carousels progressively enhanced and avoid duplicating carousel JavaScript per section.
+**The listings page stacks eight named empty rails.** `/listings` renders Featured, Popular,
+Trending, Promising, Play with Friends, Most Returned To, Most Earning, and Most Rated, each with
+its own heading and rail ID. Every heading links to `/discovery/{slug}`. No game is published, so
+each rail says so in one sentence; there are no placeholder cards to count or paginate. When real
+games exist, feed these rails from the same data the catalog reads rather than restoring a separate
+static wall.
 
-**Recommended is an unbounded wall of full Recent-style placeholder game cards.** The Rust template server-renders the first 40 cards; `static/carousel.js` clones cards from that batch in 40-card batches when the visible “Load more games” button is clicked, with no cap. Cloning keeps the wall working on the static Pages build, where `/recommended-feed` does not exist; the localized feed endpoint still exists but the script no longer depends on it. The list uses CSS grid: two columns by default, three at `40rem`, and four at `103.75rem`. Every card is a real `<a>` to `/games/1/placeholder-game-name` (same placeholder as the Recent cards, `draggable="false"`), and the `<li>` items are not `aria-hidden`; loading progress announces through a polite live region. The “Load more games” button stays visible and appends each batch on click; scrolling on its own never loads more. With no JavaScript the page keeps the first 40 cards plus a note. Do not restore flex sizing, section scrolling, a clickable Recommended heading, or the old decorative (`div`, `aria-hidden`) card markup.
+**Recommended is an empty state, not a wall of placeholder cards.** The home Recommended section
+and `/discover/recommended` each render a heading and one sentence when nothing is published.
+There is no 40-card batch, no clone-on-click load-more, no placeholder game link, and no
+`game-card` markup to keep alive. If a real recommendation source lands, render it through the
+catalog card shape and keep the empty sentence for the zero-result case.
 
-**Discover, discovery, and recent pages reuse the same 400-card Recommended wall.**
-`/discover/popular`, `/discover/trending`, `/discover/promising`, `/discover/recommended`,
-`/discover/favourites`, and `/recent` each render a visible `h1.page-title` — the same 48px scale as Listings — plus the shared Recommended grid and load-more behaviour. The wall's `aria-labelledby` points at that `h1`, so there is no duplicate section heading. The eight `/discovery/{section}` walls back the Listings headings: featured,
-popular, trending, promising, play-with-friends, most-returned-to, most-earning, and most-rated.
-They have no carousel. The rail highlights the matching `/discover/*` path; `/recent` and the
-`/discovery/*` walls have no dedicated rail row.
+**Discover, discovery, and recent resolve to real pages or honest empty states.**
+`/discover/favourites` is the signed-in account's saved assets, newest first, with a signed-out
+sentence and an empty sentence; saving and unsaving is a CSRF-bound form on the asset page.
+`/recent` permanently redirects to `/catalog?sort=recent`, because the catalog is the newest view.
+`/discover/popular`, `/discover/trending`, `/discover/promising`, `/discover/recommended`, and the
+eight `/discovery/{section}` walls render a visible `h1.page-title` and the sentence that no game
+is published yet; they do not paint placeholder cards or clone a batch. The rail highlights the
+matching `/discover/*` path; `/recent` and the `/discovery/*` walls have no dedicated rail row.
 
 **Game cards put the tier at the far right of the title row.** The five tiers are Legacy, Light,
 Standard, Heavy, and Extreme, cycled across the placeholder cards in that order. The muted 12px
@@ -415,30 +414,29 @@ rise into the sticky offset: the bottom edge stays at the same y while a little 
 avatar is revealed. Keep the normal and animated caps in step; a fixed height brings back the jump.
 The row layout at `64rem` and below has no cap or animation.
 
-**The home friends strip is fixed, capped, and non-scrolling.** It server-renders up to 14
-blank-avatar placeholders labelled “Display Name”, followed by the always-last user-plus control
-labelled “Friend Requests”. With no friends that request control is the only item. Items use a
-fixed 0.75rem gap and the same `clamp(3rem, 8vw, 6rem)` starting width as their avatar circles.
-`static/carousel.js` measures how many fit on one row, hides the rest, then lets the visible items
-grow equally so their outer edge matches the Recent section exactly; it never hides the requests
-control. The no-JS fallback wraps. Below `56rem` it uses a larger 5rem minimum per item, so phones
-show fewer, bigger friends: 390px gets three friends plus requests at about 83px each. The 90rem
-content cap limits the wide layout to 12 friends plus requests at about 100px. Do not turn it into
-a carousel or hide labels; replace the placeholders when real friend data exists.
+**The home friends strip is real rows, capped at 14, and non-scrolling.** It server-renders the
+signed-in account's accepted friends from the friendship table, or one sentence when there are
+none and another when nobody is signed in; a pending request is only a link to `/friends/requests`.
+There are no blank-avatar placeholders, no invented “Display Name”, and no fake user-plus control.
+Items use a fixed 0.75rem gap and the same `clamp(3rem, 8vw, 6rem)` starting width as their avatar
+circles. `static/carousel.js` measures how many fit on one row, hides the rest, then lets the
+visible items grow equally so their outer edge matches the Recent section exactly. The no-JS
+fallback wraps. Below `56rem` it uses a larger 5rem minimum per item, so phones show fewer, bigger
+friends. Do not turn it into a carousel or hide labels.
 
 **Sidebar highlighting is exact-path matching.** The helpers compare `current_path == Some("/...")`.
 Unknown paths therefore produce no active item, and nested product paths would not inherit their
 parent. If nested routes are added, change the matcher deliberately and add a test for both the
 parent and the unknown-path case.
 
-**Full product surfaces are still unmounted by design, apart from the placeholder home, listings,
-Recommended walls, profile shells, character editor, and exchange.** `config/development.toml` has
-`features.surfaces = []`. The public router mounts the home page, listings page,
-discover/discovery/recent Recommended walls, placeholder profiles, the character editor, the
-exchange, canonical
-user/game redirects, Recommended fragments, probes, assets, robots and the 404 fallback. A styled 404 with no current rail item is still the expected result for
-the game placeholder and other product links; do not treat that as a routing bug until the surface
-has actually been added to the route registry.
+**The mounted surfaces are the product, not a shell.** `config/development.toml` has
+`features.surfaces = []`, but the public router mounts the home page, the browsable catalog and
+asset pages, a profile page backed by account rows, the character form, friends and favourites,
+settings, the signed-in account APIs, the eight empty game rails, the five empty discovery walls,
+canonical user/game redirects, probes, assets, robots and the 404 fallback. `/exchange` is a
+permanent redirect to `/catalog`. A styled 404 with no current rail item is the expected result for
+an unmounted path; add the surface to `PublicSurface` and mount it rather than special-casing the
+404.
 
 ## Reference material
 

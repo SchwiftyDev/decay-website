@@ -73,7 +73,7 @@ pub fn layout(
 fn topbar(locale: Locale, i18n: &I18n) -> Markup {
     let brand_label = i18n.t(locale, "nav.home");
     let primary_label = i18n.t(locale, "nav.primary_label");
-    let listings = i18n.t(locale, "nav.listings");
+    let catalog = i18n.t(locale, "nav.catalog");
     let store = i18n.t(locale, "nav.store");
     let design = i18n.t(locale, "nav.design");
     let search_label = i18n.t(locale, "nav.search_label");
@@ -88,7 +88,7 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                         (PreEscaped(brand::WORDMARK))
                     }
                     nav class="primary" aria-label=(primary_label) {
-                        a class="primary__link" href="/listings" { (listings) }
+                        a class="primary__link" href="/catalog" { (catalog) }
                         a class="primary__link" href="/store" { (store) }
                         a class="primary__link" href="/design" { (design) }
                     }
@@ -158,6 +158,12 @@ fn rail_primary(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Mark
                 "/home",
                 IconName::House,
                 current_path == Some("/home"),
+            ))
+            (rail_link(
+                &i18n.t(locale, "nav.catalog"),
+                "/catalog",
+                IconName::ListBullets,
+                current_path.is_some_and(|path| path.starts_with("/catalog")),
             ))
             (rail_link(
                 &i18n.t(locale, "rail.profile"),
@@ -3217,7 +3223,7 @@ mod tests {
         assert!(page.contains("<main id=\"main\""));
         assert!(page.contains("<div class=\"main__inner\">"));
         assert!(page.contains("aria-current=\"page\""));
-        assert!(page.contains("href=\"/listings\""));
+        assert!(page.contains("class=\"primary__link\" href=\"/catalog\""));
         assert!(page.contains("class=\"brand\" href=\"/home\""));
         assert!(page.contains("class=\"rail__link\" href=\"/home\" aria-current=\"page\""));
         assert_account_links(&page);
