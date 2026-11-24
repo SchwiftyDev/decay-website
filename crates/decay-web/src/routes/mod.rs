@@ -12,6 +12,7 @@ pub mod accounts;
 pub mod admin;
 pub mod assets;
 pub mod catalog;
+pub mod catalog_pages;
 pub mod character;
 pub mod creator;
 pub mod device;
@@ -83,6 +84,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             PublicSurface::Catalog.path(),
             get(catalog::catalog_endpoint),
+        )
+        .route(
+            PublicSurface::Catalogue.path(),
+            get(catalog_pages::catalog_page_endpoint),
+        )
+        .route(
+            PublicSurface::AssetPage.path(),
+            get(catalog_pages::asset_page_endpoint),
         )
         .route(PublicSurface::Live.path(), get(http::health::live))
         .route(PublicSurface::Ready.path(), get(http::health::ready))

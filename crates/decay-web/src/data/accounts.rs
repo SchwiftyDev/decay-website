@@ -510,6 +510,21 @@ impl Accounts {
         row.map(|row| row_to_account(&row)).transpose()
     }
 
+    /// Find several accounts at once, so a page of assets can name each owner without one query per row.
+    pub async fn find_by_ids(&self, ids: &[Uuid]) -> Result<Vec<AccountRow>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query(
+            "SELECT id, user_number, pseudonym, handle, display_name, date_of_birth, role, state \
+             FROM account WHERE id = ANY($1)",
+        )
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(row_to_account).collect()
+    }
+
     /// Find any account by id.
     pub async fn find_by_id(&self, id: Uuid) -> Result<Option<AccountRow>> {
         let row = sqlx::query(

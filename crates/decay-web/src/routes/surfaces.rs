@@ -104,6 +104,10 @@ pub enum PublicSurface {
     UploadReserve,
     /// The asset catalog read API (D1).
     Catalog,
+    /// The browsable catalog of published assets.
+    Catalogue,
+    /// One asset's page.
+    AssetPage,
     /// The friends list and the form that sends a request.
     Friends,
     /// Incoming friend requests, which is the same page.
@@ -122,7 +126,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 56] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -170,6 +174,8 @@ impl PublicSurface {
         Self::PublishTicket,
         Self::UploadReserve,
         Self::Catalog,
+        Self::Catalogue,
+        Self::AssetPage,
         Self::Friends,
         Self::FriendRequests,
         Self::FriendRequest,
@@ -230,6 +236,8 @@ impl PublicSurface {
             Self::PublishTicket => "/v1/publish/ticket",
             Self::UploadReserve => "/v1/upload/reserve",
             Self::Catalog => "/v1/catalog",
+            Self::Catalogue => "/catalog",
+            Self::AssetPage => "/catalog/{id}",
             Self::Friends => "/friends",
             Self::FriendRequests => "/friends/requests",
             Self::FriendRequest => "/friends/request",
@@ -276,7 +284,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 54);
+        assert_eq!(PublicSurface::ALL.len(), 56);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

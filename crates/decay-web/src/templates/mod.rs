@@ -2658,6 +2658,269 @@ pub fn notice_page(
     layout(locale, i18n, assets, title_key, None, content)
 }
 
+use crate::data::catalog::{Custody, License, Moderation};
+
+/// A link to an account, when the account still exists.
+#[derive(Clone, Debug)]
+pub struct CatalogOwner {
+    /// What the person sees.
+    pub name: String,
+    /// The profile, when the account still has a handle to reach it by.
+    pub href: Option<String>,
+}
+
+/// One asset as the catalog list shows it.
+#[derive(Clone, Debug)]
+pub struct CatalogCard {
+    /// The asset's page.
+    pub href: String,
+    /// The public name.
+    pub title: String,
+    /// The kind registry entry.
+    pub kind: String,
+    /// Who made it, when they still exist.
+    pub owner: Option<CatalogOwner>,
+    /// What a buyer may do with it.
+    pub license: License,
+    /// The current version pointer.
+    pub version: u32,
+    /// Price in Debucks, when it is for sale.
+    pub price: Option<i64>,
+}
+
+/// Everything the catalog list renders.
+#[derive(Clone, Debug, Default)]
+pub struct CatalogPageView {
+    /// The one kind being shown, when the reader narrowed the list.
+    pub kind: Option<String>,
+    /// One page of assets.
+    pub cards: Vec<CatalogCard>,
+    /// The next page's address, when there is one.
+    pub next: Option<String>,
+}
+
+/// One retained version, already formatted as the page shows it.
+#[derive(Clone, Debug)]
+pub struct AssetVersionRow {
+    /// Starts at one.
+    pub version: u32,
+    /// The content object's hash.
+    pub hash: String,
+    /// Its size, as digits.
+    pub bytes: String,
+    /// The civil day it was published.
+    pub published: String,
+}
+
+/// Everything an asset's page renders.
+#[derive(Clone, Debug)]
+pub struct AssetView {
+    /// The public name.
+    pub title: String,
+    /// The kind registry entry.
+    pub kind: String,
+    /// The owner-scoped address.
+    pub slug: String,
+    /// Who made it, when they still exist.
+    pub owner: Option<CatalogOwner>,
+    /// What a buyer may do with it.
+    pub license: License,
+    /// Who holds it when the creator is gone.
+    pub custody: Custody,
+    /// Whether the page is shown to everyone.
+    pub moderation: Moderation,
+    /// Price in Debucks, when it is for sale.
+    pub price: Option<i64>,
+    /// The civil day the row was created.
+    pub created: String,
+    /// The civil day the row last changed.
+    pub updated: String,
+    /// Every retained version, oldest first.
+    pub versions: Vec<AssetVersionRow>,
+}
+
+fn license_key(license: License) -> &'static str {
+    match license {
+        License::Personal => "catalog.license.personal",
+        License::Commercial => "catalog.license.commercial",
+        License::CreativeCommons => "catalog.license.creative_commons",
+    }
+}
+
+fn custodian_key(custody: Custody) -> &'static str {
+    match custody {
+        Custody::Creator => "catalog.custody.creator",
+        Custody::Platform => "catalog.custody.platform",
+    }
+}
+
+fn moderation_key(moderation: Moderation) -> &'static str {
+    match moderation {
+        Moderation::Visible => "catalog.custody.creator",
+        Moderation::Hidden => "catalog.moderation.hidden",
+        Moderation::Removed => "catalog.moderation.removed",
+    }
+}
+
+/// The catalog: every visible asset, one page at a time.
+#[must_use]
+pub fn catalog_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &CatalogPageView,
+) -> Markup {
+    let heading = i18n.t(locale, "catalog.heading");
+    let lede = i18n.t(locale, "catalog.lede");
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (&heading) }
+                p class="page-lede" { (&lede) }
+            }
+        }
+        @if let Some(kind) = &view.kind {
+            p class="catalog__filter" {
+                (i18n.format(locale, "catalog.kind_filter", &[("kind", kind)]))
+                " "
+                a href="/catalog" { (i18n.t(locale, "catalog.show_all")) }
+            }
+        }
+        @if view.cards.is_empty() {
+            p class="catalog__empty" { (i18n.t(locale, "catalog.empty")) }
+        } @else {
+            ul class="catalog__grid" {
+                @for card in &view.cards {
+                    li class="catalog__card" {
+                        a class="catalog__link" href=(&card.href) {
+                            span class="catalog__title" { (&card.title) }
+                            span class="catalog__kind" { (&card.kind) }
+                        }
+                        p class="catalog__meta" {
+                            @if let Some(owner) = &card.owner {
+                                @if let Some(href) = &owner.href {
+                                    a class="catalog__owner" href=(href) { (&owner.name) }
+                                } @else {
+                                    span class="catalog__owner" { (&owner.name) }
+                                }
+                            }
+                            span { (i18n.t(locale, license_key(card.license))) }
+                            span { (i18n.format(locale, "catalog.version", &[("version", &card.version.to_string())])) }
+                            @if let Some(price) = card.price {
+                                span {
+                                    (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        @if let Some(next) = &view.next {
+            nav class="pagination" aria-label=(i18n.t(locale, "catalog.pages")) {
+                a class="pagination__next" href=(next) { (i18n.t(locale, "catalog.next")) }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "catalog.title",
+        Some("/catalog"),
+        content,
+    )
+}
+
+/// One asset: its facts, its licence, and every version it has published.
+#[must_use]
+pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetView) -> Markup {
+    let facts_label = i18n.t(locale, "catalog.facts_label");
+    let versions_label = i18n.t(locale, "catalog.versions");
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (&view.title) }
+                p class="page-lede" {
+                    span class="catalog__kind" { (&view.kind) }
+                    " "
+                    code class="catalog__slug" { (&view.slug) }
+                }
+            }
+        }
+        @if view.moderation != Moderation::Visible {
+            p class="form-message" role="status" {
+                (i18n.t(locale, moderation_key(view.moderation)))
+                ": "
+                (i18n.t(locale, "catalog.hidden_note"))
+            }
+        }
+        @if view.custody == Custody::Platform {
+            p class="page-lede" { (i18n.t(locale, "catalog.platform_note")) }
+        }
+        dl class="asset__facts" aria-label=(&facts_label) {
+            dt { (i18n.t(locale, "catalog.owner")) }
+            dd {
+                @if let Some(owner) = &view.owner {
+                    @if let Some(href) = &owner.href {
+                        a href=(href) { (&owner.name) }
+                    } @else {
+                        (&owner.name)
+                    }
+                } @else {
+                    (i18n.t(locale, "catalog.owner_unknown"))
+                }
+            }
+            dt { (i18n.t(locale, "catalog.license")) }
+            dd { (i18n.t(locale, license_key(view.license))) }
+            dt { (i18n.t(locale, "catalog.price_label")) }
+            dd {
+                @if let Some(price) = view.price {
+                    (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
+                } @else {
+                    (i18n.t(locale, "catalog.free"))
+                }
+            }
+            dt { (i18n.t(locale, "catalog.custody.creator")) }
+            dd { (i18n.t(locale, custodian_key(view.custody))) }
+            dt { (i18n.t(locale, "catalog.created")) }
+            dd { (&view.created) }
+            dt { (i18n.t(locale, "catalog.updated")) }
+            dd { (&view.updated) }
+        }
+        section class="asset__versions" aria-labelledby="asset-versions-heading" {
+            h2 class="section-heading" id="asset-versions-heading" { (&versions_label) }
+            @if view.versions.is_empty() {
+                p class="catalog__empty" { (i18n.t(locale, "catalog.versions_empty")) }
+            } @else {
+                table class="table" {
+                    thead {
+                        tr {
+                            th scope="col" { (i18n.t(locale, "catalog.version_number")) }
+                            th scope="col" { (i18n.t(locale, "catalog.hash")) }
+                            th scope="col" { (i18n.t(locale, "catalog.bytes_label")) }
+                            th scope="col" { (i18n.t(locale, "catalog.published")) }
+                        }
+                    }
+                    tbody {
+                        @for row in &view.versions {
+                            tr {
+                                td { (format!("v{}", row.version)) }
+                                td { code class="asset__hash" { (&row.hash) } }
+                                td {
+                                    (i18n.format(locale, "catalog.bytes", &[("bytes", &row.bytes)]))
+                                }
+                                td { (&row.published) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    layout(locale, i18n, assets, "catalog.asset.title", None, content)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3466,5 +3729,77 @@ mod tests {
         let markup = csrf_field("\"><script>alert(1)</script>").into_string();
         assert!(!markup.contains("<script>"));
         assert!(markup.contains("&quot;"));
+    }
+
+    #[test]
+    fn catalog_pages_name_their_owners_and_versions() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let list = catalog_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            &CatalogPageView {
+                kind: Some("hair".to_owned()),
+                cards: vec![CatalogCard {
+                    href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+                    title: "Wool Cap".to_owned(),
+                    kind: "hair".to_owned(),
+                    owner: Some(CatalogOwner {
+                        name: "Moon".to_owned(),
+                        href: Some("/users/1/moon".to_owned()),
+                    }),
+                    license: License::Commercial,
+                    version: 3,
+                    price: Some(250),
+                }],
+                next: Some("/catalog?cursor=wool-cap:x".to_owned()),
+            },
+        )
+        .into_string();
+        assert!(list.contains("Showing only hair"));
+        assert!(list.contains("Wool Cap"));
+        assert!(list.contains("href=\"/users/1/moon\""));
+        assert!(list.contains("Commercial licence"));
+        assert!(list.contains("250 Debucks"));
+        assert!(list.contains("Next page"));
+
+        let empty =
+            catalog_page(Locale::En, &i18n, &assets, &CatalogPageView::default()).into_string();
+        assert!(empty.contains("Nothing is published yet."));
+
+        let asset = asset_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            &AssetView {
+                title: "Wool Cap".to_owned(),
+                kind: "hair".to_owned(),
+                slug: "wool-cap".to_owned(),
+                owner: None,
+                license: License::Personal,
+                custody: Custody::Platform,
+                moderation: Moderation::Hidden,
+                price: None,
+                created: "2026-11-24".to_owned(),
+                updated: "2026-11-24".to_owned(),
+                versions: vec![AssetVersionRow {
+                    version: 3,
+                    hash: "a".repeat(64),
+                    bytes: "4096".to_owned(),
+                    published: "2026-11-24".to_owned(),
+                }],
+            },
+        )
+        .into_string();
+        assert!(asset.contains("An erased account"));
+        assert!(asset.contains("Hidden: only you can see this page."));
+        assert!(asset.contains("Held by the platform"));
+        assert!(asset.contains("The platform holds this asset"));
+        assert!(asset.contains(">v3<"));
+        assert!(asset.contains("4096 bytes"));
+        assert!(asset.contains("Free"));
+        assert!(!asset.contains("Nothing has been published yet"));
     }
 }

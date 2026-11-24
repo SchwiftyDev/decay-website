@@ -1,0 +1,264 @@
+//! `/catalog` (D10): the browsable catalog and one asset's page.
+//!
+//! The list is the read `/v1/catalog` already makes, rendered as a page: the same visibility rule, the same
+//! `(slug, id)` cursor, and the same in-memory fallback when no database is configured. An asset's page resolves
+//! by id rather than by slug, because an owner may rename a slug and a link should not stop working.
+//!
+//! @requirements F-25
+
+use std::collections::HashMap;
+
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{Html, IntoResponse, Response};
+use serde::Deserialize;
+use uuid::Uuid;
+
+use crate::app::AppState;
+use crate::data::accounts::{AccountRow, Accounts};
+use crate::data::catalog::{
+    Asset, CatalogCursor, CatalogPage, CatalogQuery, PAGE_LIMIT, PgCatalog,
+};
+use crate::error::AppError;
+use crate::render::civil_date;
+use crate::routes::catalog::viewer_account;
+use crate::routes::device::locale;
+use crate::templates::{
+    AssetVersionRow, AssetView, CatalogCard, CatalogOwner, CatalogPageView, asset_page,
+    catalog_page,
+};
+
+/// The query string `/catalog` accepts.
+#[derive(Debug, Deserialize)]
+pub struct BrowseParams {
+    /// Show only one kind registry entry.
+    kind: Option<String>,
+    /// Where the previous page stopped.
+    cursor: Option<String>,
+}
+
+/// `GET /catalog`: every visible asset, one page at a time.
+pub async fn catalog_page_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(params): Query<BrowseParams>,
+) -> Response {
+    let locale = locale(&state, &headers);
+    let viewer = viewer_account(&state, &headers).await;
+    let kind = params
+        .kind
+        .as_deref()
+        .map(|kind| kind.trim().to_lowercase())
+        .filter(|kind| !kind.is_empty());
+    let query = CatalogQuery {
+        kind: kind.clone(),
+        owner: None,
+        viewer,
+        after: params.cursor.as_deref().and_then(CatalogCursor::parse),
+        limit: PAGE_LIMIT,
+    };
+
+    let page = match read_page(&state, &query).await {
+        Ok(page) => page,
+        Err(PageFailure::Refused(error)) => {
+            tracing::warn!(error = %error, "catalog page refused");
+            return AppError::BadRequest.into_response();
+        }
+        Err(PageFailure::Unavailable(error)) => {
+            tracing::error!(error = %error, "catalog could not be read");
+            return AppError::Unavailable.into_response();
+        }
+    };
+
+    let owners = owners_of(&state, &page).await;
+    let cards = page
+        .items
+        .iter()
+        .map(|asset| card(asset, &owners))
+        .collect();
+    let next = page
+        .next
+        .as_ref()
+        .map(|cursor| next_href(query.kind.as_deref(), cursor));
+    let view = CatalogPageView { kind, cards, next };
+    respond(
+        locale,
+        catalog_page(locale, &state.i18n, &state.asset_urls, &view),
+        StatusCode::OK,
+    )
+}
+
+/// `GET /catalog/{id}`: one asset, its facts and its versions.
+pub async fn asset_page_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let locale = locale(&state, &headers);
+    let Some(id) = Uuid::parse_str(id.trim()).ok() else {
+        return AppError::NotFound.into_response();
+    };
+    let viewer = viewer_account(&state, &headers).await;
+    let asset = match read_asset(&state, id, viewer).await {
+        Ok(asset) => asset,
+        Err(error) => {
+            tracing::error!(error = %error, "asset could not be read");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let Some(asset) = asset else {
+        return AppError::NotFound.into_response();
+    };
+    let owner = match state.db.as_ref() {
+        Some(db) => match Accounts::new(db.pool().clone())
+            .find_by_id(asset.account_id)
+            .await
+        {
+            Ok(owner) => owner.as_ref().map(owner_link),
+            Err(error) => {
+                tracing::error!(error = %error, "asset owner could not be read");
+                return AppError::Unavailable.into_response();
+            }
+        },
+        None => None,
+    };
+    let view = AssetView {
+        title: asset.title.clone(),
+        kind: asset.kind.clone(),
+        slug: asset.slug.clone(),
+        owner,
+        license: asset.license,
+        custody: asset.custody,
+        moderation: asset.moderation,
+        price: asset.price_debucks,
+        created: day(asset.created_at),
+        updated: day(asset.updated_at),
+        versions: asset
+            .versions
+            .iter()
+            .map(|version| AssetVersionRow {
+                version: version.version,
+                hash: version.content_hash.clone(),
+                bytes: version.bytes.to_string(),
+                published: day(version.created_at),
+            })
+            .collect(),
+    };
+    respond(
+        locale,
+        asset_page(locale, &state.i18n, &state.asset_urls, &view),
+        StatusCode::OK,
+    )
+}
+
+/// Why a page could not be read: the caller's fault, or the store's.
+enum PageFailure {
+    /// A query the catalog refuses, such as an oversized page.
+    Refused(crate::data::catalog::CatalogError),
+    /// The store could not answer.
+    Unavailable(crate::error::Error),
+}
+
+async fn read_page(
+    state: &AppState,
+    query: &CatalogQuery,
+) -> std::result::Result<CatalogPage, PageFailure> {
+    if let Some(db) = state.db.as_ref() {
+        match PgCatalog::new(db.pool().clone()).page(query).await {
+            Ok(Ok(page)) => Ok(page),
+            Ok(Err(error)) => Err(PageFailure::Refused(error)),
+            Err(error) => Err(PageFailure::Unavailable(error)),
+        }
+    } else {
+        state.catalog.page(query).map_err(PageFailure::Refused)
+    }
+}
+
+async fn read_asset(
+    state: &AppState,
+    id: Uuid,
+    viewer: Option<Uuid>,
+) -> crate::error::Result<Option<Asset>> {
+    if let Some(db) = state.db.as_ref() {
+        PgCatalog::new(db.pool().clone()).find(id, viewer).await
+    } else {
+        Ok(state
+            .catalog
+            .find_by_id(id)
+            .filter(|asset| asset.visible_to(viewer))
+            .cloned())
+    }
+}
+
+/// The distinct owners of one page, in one query rather than one per card.
+async fn owners_of(state: &AppState, page: &CatalogPage) -> HashMap<Uuid, AccountRow> {
+    let Some(db) = state.db.as_ref() else {
+        return HashMap::new();
+    };
+    let mut ids: Vec<Uuid> = page.items.iter().map(|asset| asset.account_id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    match Accounts::new(db.pool().clone()).find_by_ids(&ids).await {
+        Ok(accounts) => accounts
+            .into_iter()
+            .map(|account| (account.id, account))
+            .collect(),
+        Err(error) => {
+            tracing::error!(error = %error, "catalog owners could not be read");
+            HashMap::new()
+        }
+    }
+}
+
+fn card(asset: &Asset, owners: &HashMap<Uuid, AccountRow>) -> CatalogCard {
+    CatalogCard {
+        href: format!("/catalog/{}", asset.id),
+        title: asset.title.clone(),
+        kind: asset.kind.clone(),
+        owner: owners.get(&asset.account_id).map(owner_link),
+        license: asset.license,
+        version: asset.current_version,
+        price: asset.price_debucks,
+    }
+}
+
+fn owner_link(account: &AccountRow) -> CatalogOwner {
+    let name = match account.preferred_name() {
+        Some(name) => name.to_owned(),
+        None => account
+            .handle
+            .as_deref()
+            .map(|handle| format!("@{handle}"))
+            .unwrap_or_default(),
+    };
+    CatalogOwner {
+        name,
+        href: account
+            .handle
+            .as_deref()
+            .map(|handle| format!("/users/{}/{handle}", account.user_number)),
+    }
+}
+
+fn next_href(kind: Option<&str>, cursor: &CatalogCursor) -> String {
+    match kind {
+        Some(kind) => format!("/catalog?kind={kind}&cursor={}", cursor.encode()),
+        None => format!("/catalog?cursor={}", cursor.encode()),
+    }
+}
+
+/// The catalog stores unix seconds; the page names a civil day.
+fn day(seconds: i64) -> String {
+    civil_date(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000))
+}
+
+fn respond(locale: crate::i18n::Locale, markup: maud::Markup, status: StatusCode) -> Response {
+    let mut response = (status, Html(markup.into_string())).into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
+        headers.insert(header::CONTENT_LANGUAGE, value);
+    }
+    headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}

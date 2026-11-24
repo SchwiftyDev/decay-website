@@ -579,6 +579,12 @@ impl Catalog {
             .and_then(|index| self.assets.get(*index))
     }
 
+    /// One asset by id, for a page whose address must survive a rename.
+    #[must_use]
+    pub fn find_by_id(&self, id: Uuid) -> Option<&Asset> {
+        self.assets.iter().find(|asset| asset.id == id)
+    }
+
     /// Create an asset with no versions yet.
     ///
     /// # Errors
@@ -832,6 +838,65 @@ impl PgCatalog {
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// One asset by id with every retained version, under the same visibility rule as [`Self::page`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the database error.
+    pub async fn find(&self, id: Uuid, viewer: Option<Uuid>) -> Result<Option<Asset>> {
+        let row = sqlx::query(
+            "SELECT a.id, a.account_id, a.slug, a.title, a.kind, a.moderation, a.custody, \
+                    a.price_debucks, a.license, a.current_version, a.created_at, a.updated_at \
+               FROM asset a \
+              WHERE a.id = $1 \
+                AND (a.moderation = 'visible' OR a.account_id = $2::UUID)",
+        )
+        .bind(id)
+        .bind(viewer)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let versions = sqlx::query(
+            "SELECT version, content_hash, bytes, created_at \
+               FROM asset_version WHERE asset_id = $1 ORDER BY version",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(AssetVersion {
+                version: u32::try_from(row.try_get::<i32, _>("version")?).unwrap_or(0),
+                content_hash: row.try_get("content_hash")?,
+                bytes: row.try_get("bytes")?,
+                created_at: row.try_get("created_at")?,
+            })
+        })
+        .collect::<std::result::Result<Vec<AssetVersion>, sqlx::Error>>()?;
+        let moderation: String = row.try_get("moderation")?;
+        let custody: String = row.try_get("custody")?;
+        let license: String = row.try_get("license")?;
+        let current_version: i32 = row.try_get("current_version")?;
+        Ok(Some(Asset {
+            id: row.try_get("id")?,
+            account_id: row.try_get("account_id")?,
+            slug: row.try_get("slug")?,
+            title: row.try_get("title")?,
+            kind: row.try_get("kind")?,
+            moderation: Moderation::parse(&moderation).unwrap_or(Moderation::Hidden),
+            custody: Custody::parse(&custody).unwrap_or(Custody::Creator),
+            price_debucks: row.try_get("price_debucks")?,
+            license: License::parse(&license).unwrap_or(License::Personal),
+            current_version: u32::try_from(current_version).unwrap_or(0),
+            created_at: row.try_get("created_at")?,
+            updated_at: row.try_get("updated_at")?,
+            versions,
+            retired_slugs: Vec::new(),
+        }))
     }
 
     /// Read one page, with the same visibility and cursor rules as [`Catalog::page`].

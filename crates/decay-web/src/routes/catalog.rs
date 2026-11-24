@@ -117,7 +117,7 @@ fn item(asset: &crate::data::catalog::Asset) -> ItemView {
 
 /// The account id behind a session, when there is one. A catalog read is public, so a malformed or expired
 /// session degrades to the public view rather than refusing the page a browser could see signed out.
-async fn viewer_account(state: &AppState, headers: &HeaderMap) -> Option<Uuid> {
+pub(crate) async fn viewer_account(state: &AppState, headers: &HeaderMap) -> Option<Uuid> {
     let (_, session) = current_session_checked(state, headers).await.ok()??;
     let db = state.db.as_ref()?;
     Accounts::new(db.pool().clone())
