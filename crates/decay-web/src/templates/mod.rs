@@ -224,9 +224,9 @@ fn rail_yours(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup
                 ))
                 (rail_link(
                     &i18n.t(locale, "rail.your_games"),
-                    "/games",
+                    "/experiences",
                     IconName::Code,
-                    current_path == Some("/games"),
+                    current_path.is_some_and(|path| path.starts_with("/experiences")),
                 ))
                 // Friends replaced the old Connections page; the static rail lists it last under You.
                 (rail_link(
@@ -899,6 +899,21 @@ pub struct ProfileAsset {
 pub struct ProfileDesign {
     /// The owner's published assets, in slug order.
     pub assets: Vec<ProfileAsset>,
+    /// The owner's visible experiences, in handle order.
+    pub experiences: Vec<ProfileExperience>,
+}
+
+/// One of the owner's experiences, as their profile lists it.
+#[derive(Clone, Debug)]
+pub struct ProfileExperience {
+    /// The public name.
+    pub handle: String,
+    /// The page's address.
+    pub href: String,
+    /// First publish, `YYYY-MM-DD`, when it has one.
+    pub published: Option<String>,
+    /// Live stored documents.
+    pub documents: i64,
 }
 
 fn profile_actions(
@@ -1285,6 +1300,73 @@ fn profile_field_prompt(locale: Locale, i18n: &I18n, field: &str, value: &str) -
 
 /// A user profile rendered from the account row; the self profile swaps the friend
 /// actions for an edit button.
+/// The design tab: the owner's experiences, then their assets, or the sentence explaining that there are none.
+fn profile_design_panel(
+    locale: Locale,
+    i18n: &I18n,
+    tab: ProfileTab,
+    design: &ProfileDesign,
+) -> Markup {
+    if tab != ProfileTab::Design {
+        return html! { div class="profile__panel" {} };
+    }
+    html! {
+        div class="profile__panel" {
+            @if !design.experiences.is_empty() {
+                section aria-labelledby="profile-experiences-heading" {
+                    h2 class="section-heading" id="profile-experiences-heading" {
+                        (i18n.t(locale, "profile.experiences"))
+                    }
+                    ul class="catalog__grid" {
+                        @for experience in &design.experiences {
+                            li class="catalog__card" {
+                                a class="catalog__link" href=(&experience.href) {
+                                    (&experience.handle)
+                                }
+                                p class="catalog__meta" {
+                                    @if let Some(day) = &experience.published {
+                                        (i18n.format(locale, "experiences.published_on", &[("day", day)]))
+                                    } @else {
+                                        (i18n.t(locale, "experiences.unpublished"))
+                                    }
+                                }
+                                p class="catalog__meta" {
+                                    (i18n.format(locale, "profile.experience_documents", &[("count", &experience.documents.to_string())]))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            @if design.assets.is_empty() && design.experiences.is_empty() {
+                p class="catalog__empty" { (i18n.t(locale, "profile.design_empty")) }
+            } @else if !design.assets.is_empty() {
+                ul class="catalog__grid" {
+                    @for asset in &design.assets {
+                        li class="catalog__card" {
+                            a class="catalog__link" href=(&asset.href) {
+                                span class="catalog__title" { (&asset.title) }
+                                span class="catalog__kind" { (&asset.kind) }
+                            }
+                            p class="catalog__meta" {
+                                span {
+                                    (i18n.format(locale, "catalog.version", &[("version", &asset.version.to_string())]))
+                                }
+                                @if let Some(price) = asset.price {
+                                    span {
+                                        (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A user profile rendered from the account row; the self profile swaps the friend actions for an edit button.
 // The page is identified by these values; a struct would be a second name for the five that already have names.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
@@ -1354,36 +1436,7 @@ pub fn profile_page(
                 &i18n.t(locale, "profile.design"),
                 tab,
             ))
-            @if tab == ProfileTab::Design {
-                div class="profile__panel" {
-                    @if design.assets.is_empty() {
-                        p class="catalog__empty" { (i18n.t(locale, "profile.design_empty")) }
-                    } @else {
-                        ul class="catalog__grid" {
-                            @for asset in &design.assets {
-                                li class="catalog__card" {
-                                    a class="catalog__link" href=(&asset.href) {
-                                        span class="catalog__title" { (&asset.title) }
-                                        span class="catalog__kind" { (&asset.kind) }
-                                    }
-                                    p class="catalog__meta" {
-                                        span {
-                                            (i18n.format(locale, "catalog.version", &[("version", &asset.version.to_string())]))
-                                        }
-                                        @if let Some(price) = asset.price {
-                                            span {
-                                                (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } @else {
-                div class="profile__panel" {}
-            }
+            (profile_design_panel(locale, i18n, tab, design))
             @if is_self {
                 (profile_field_prompt(locale, i18n, "display_name", display_name))
                 (profile_field_prompt(locale, i18n, "username", handle))
@@ -4157,6 +4210,7 @@ mod tests {
             &ProfileStats::default(),
             &ProfileActions::default(),
             &ProfileDesign {
+                experiences: Vec::new(),
                 assets: vec![ProfileAsset {
                     title: "Wool Cap".to_owned(),
                     href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),

@@ -17,14 +17,15 @@ use uuid::Uuid;
 use crate::app::AppState;
 use crate::data::accounts::{AccountRow, Accounts, check_handle};
 use crate::data::catalog::{CatalogQuery, PAGE_LIMIT, PgCatalog};
+use crate::data::experiences::PgExperiences;
 use crate::data::follows::Follows;
 use crate::data::friends::Friends;
 use crate::error::AppError;
 use crate::routes::device::current_session_checked;
 use crate::routes::not_found::not_found_response;
 use crate::templates::{
-    ProfileActions, ProfileAsset, ProfileDesign, ProfilePresence, ProfileRelationship,
-    ProfileStats, ProfileTab, profile_page,
+    ProfileActions, ProfileAsset, ProfileDesign, ProfileExperience, ProfilePresence,
+    ProfileRelationship, ProfileStats, ProfileTab, profile_page,
 };
 
 /// Optional profile tab selection.
@@ -133,6 +134,7 @@ pub async fn profile(
     .await;
     let design = if tab == ProfileTab::Design {
         ProfileDesign {
+            experiences: design_experiences(&state, account.id).await,
             assets: design_assets(&state, account.id, viewer.as_ref().map(|viewer| viewer.id))
                 .await,
         }
@@ -263,6 +265,33 @@ async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> V
             price: asset.price_debucks,
         })
         .collect()
+}
+
+/// The owner's visible experiences, which the design tab lists above the assets. Without a database there are none.
+async fn design_experiences(state: &AppState, owner: Uuid) -> Vec<ProfileExperience> {
+    let Some(db) = state.db.as_ref() else {
+        return Vec::new();
+    };
+    match PgExperiences::new(db.pool().clone())
+        .by_owner(owner, 8)
+        .await
+    {
+        Ok(rows) => rows
+            .into_iter()
+            .map(|row| ProfileExperience {
+                href: format!("/experiences/{}", row.handle),
+                published: row.published_ms.map(|ms| {
+                    crate::render::civil_date(u64::try_from(ms).unwrap_or(0).saturating_mul(1_000))
+                }),
+                documents: row.documents,
+                handle: row.handle,
+            })
+            .collect(),
+        Err(error) => {
+            tracing::error!(error = %error, "the profile's experiences could not be read");
+            Vec::new()
+        }
+    }
 }
 
 /// The counts a profile shows, read from the friendship and follow tables. Without a database there is nothing to

@@ -191,6 +191,22 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
             .is_none()
     );
 
+    // A profile lists its owner's visible experiences, never a hidden or removed one.
+    let listed = store.by_owner(owner, 50).await.expect("by owner");
+    let listed_names: Vec<&str> = listed.iter().map(|row| row.handle.as_str()).collect();
+    assert!(listed_names.contains(&visible.as_str()));
+    assert!(!listed_names.contains(&hidden.as_str()));
+    assert!(!listed_names.contains(&removed.as_str()));
+    assert!(
+        store
+            .by_owner(stranger, 50)
+            .await
+            .expect("by owner")
+            .iter()
+            .all(|row| row.handle != visible),
+        "a stranger's profile does not list somebody else's work"
+    );
+
     // The list is visible-only, ascending, and pages through the whole catalogue without repeating a handle.
     let mut after: Option<ExperienceCursor> = None;
     let mut seen: Vec<String> = Vec::new();

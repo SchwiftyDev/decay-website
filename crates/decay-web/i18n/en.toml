@@ -476,4 +476,6 @@
 "experiences.play_link" = "Open link"
 "experiences.play_expires" = "It stops working in {seconds} seconds."
 "experiences.play_hint" = "The launcher opens the link. Nothing else in it names you or the game."
+"profile.experiences" = "Experiences"
+"profile.experience_documents" = "{count} documents"
 "security.changed" = "Password changed."

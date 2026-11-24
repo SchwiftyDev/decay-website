@@ -51,8 +51,8 @@ pub use catalog::{
 pub use catalogue::{Catalogue, Entry, Moderation};
 pub use db::Db;
 pub use experiences::{
-    ExperienceCard, ExperienceCursor, ExperienceDetail, ExperienceDocument, PgExperiences,
-    handle_ok, playable, visible_to,
+    ExperienceCard, ExperienceCursor, ExperienceDetail, ExperienceDocument, OwnerExperience,
+    PgExperiences, handle_ok, playable, visible_to,
 };
 pub use favourites::Favourites;
 pub use follows::Follows;

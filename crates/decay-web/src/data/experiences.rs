@@ -148,6 +148,17 @@ pub struct ExperienceDetail {
     pub documents: Vec<ExperienceDocument>,
 }
 
+/// One experience a profile lists: what it is called, when it was first published and how much is stored.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnerExperience {
+    /// The public name.
+    pub handle: String,
+    /// First publish in unix milliseconds, when it has one.
+    pub published_ms: Option<i64>,
+    /// Live stored documents.
+    pub documents: i64,
+}
+
 /// The experiences store, read-only: the publish path owns the writes.
 #[derive(Clone, Debug)]
 pub struct PgExperiences {
@@ -197,6 +208,35 @@ impl PgExperiences {
                     owner_number: row.try_get("user_number")?,
                     owner_handle: row.try_get("owner_handle")?,
                     owner_name: row.try_get("display_name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The visible experiences one account owns, in handle order. A profile shows these; a hidden or removed one is
+    /// not on it, because takedown state is not something a stranger's page should carry.
+    pub async fn by_owner(&self, account_id: Uuid, limit: usize) -> Result<Vec<OwnerExperience>> {
+        let limit = i64::from(u32::try_from(limit.clamp(1, PAGE_LIMIT)).unwrap_or(1));
+        let rows = sqlx::query(
+            "SELECT e.handle, e.published_at, COALESCE(o.documents, 0)::BIGINT AS documents \
+               FROM experience e \
+               LEFT JOIN (SELECT experience_id, COUNT(*)::BIGINT AS documents \
+                            FROM storage_object WHERE reclaim_after IS NULL \
+                           GROUP BY experience_id) o ON o.experience_id = e.id \
+              WHERE e.account_id = $1 AND e.moderation = 'visible' \
+              ORDER BY e.handle \
+              LIMIT $2",
+        )
+        .bind(account_id)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(OwnerExperience {
+                    handle: row.try_get("handle")?,
+                    published_ms: row.try_get("published_at")?,
+                    documents: row.try_get("documents")?,
                 })
             })
             .collect()
