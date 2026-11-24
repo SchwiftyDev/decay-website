@@ -3324,3 +3324,18 @@ html[data-viewer="pending"] .topbar__account {
   justify-content: flex-end;
   margin-block-start: var(--space-4);
 }
+
+.settings-usage__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+
+.settings-usage__facts dt {
+  color: var(--color-muted);
+}
+
+.settings-usage__facts dd {
+  margin: 0;
+}

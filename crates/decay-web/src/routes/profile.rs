@@ -16,13 +16,15 @@ use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::data::accounts::{AccountRow, Accounts, check_handle};
+use crate::data::catalog::{CatalogQuery, PAGE_LIMIT, PgCatalog};
 use crate::data::follows::Follows;
 use crate::data::friends::Friends;
 use crate::error::AppError;
 use crate::routes::device::current_session_checked;
 use crate::routes::not_found::not_found_response;
 use crate::templates::{
-    ProfileActions, ProfileRelationship, ProfileStats, ProfileTab, profile_page,
+    ProfileActions, ProfileAsset, ProfileDesign, ProfileRelationship, ProfileStats, ProfileTab,
+    profile_page,
 };
 
 /// Optional profile tab selection.
@@ -123,6 +125,14 @@ pub async fn profile(
         .as_ref()
         .is_some_and(|viewer| viewer.user_number == account.user_number);
     let counts = counts_of(&state, account.id, viewer.as_ref().map(|viewer| viewer.id)).await;
+    let design = if tab == ProfileTab::Design {
+        ProfileDesign {
+            assets: design_assets(&state, account.id, viewer.as_ref().map(|viewer| viewer.id))
+                .await,
+        }
+    } else {
+        ProfileDesign::default()
+    };
     let actions = actions_of(
         &state,
         signed_in.as_ref().map(|(token, _)| token),
@@ -141,6 +151,7 @@ pub async fn profile(
         is_self,
         &counts,
         &actions,
+        &design,
         tab,
     )
     .into_string();
@@ -202,6 +213,49 @@ async fn account_by_pseudonym(
     Accounts::new(db.pool().clone())
         .find_by_pseudonym(pseudonym)
         .await
+}
+
+/// The owner's published assets, which is what the design tab lists. Without a database the in-memory catalog
+/// answers the same query, so a development run shows the same empty state a deployment would.
+async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> Vec<ProfileAsset> {
+    let query = CatalogQuery {
+        kind: None,
+        owner: Some(owner),
+        viewer,
+        after: None,
+        limit: PAGE_LIMIT,
+    };
+    let page = if let Some(db) = state.db.as_ref() {
+        match PgCatalog::new(db.pool().clone()).page(&query).await {
+            Ok(Ok(page)) => page,
+            Ok(Err(error)) => {
+                tracing::warn!(error = %error, "the profile's assets were refused");
+                return Vec::new();
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "the profile's assets could not be read");
+                return Vec::new();
+            }
+        }
+    } else {
+        match state.catalog.page(&query) {
+            Ok(page) => page,
+            Err(error) => {
+                tracing::warn!(error = %error, "the profile's assets were refused");
+                return Vec::new();
+            }
+        }
+    };
+    page.items
+        .into_iter()
+        .map(|asset| ProfileAsset {
+            title: asset.title,
+            href: format!("/catalog/{}", asset.id),
+            kind: asset.kind,
+            version: asset.current_version,
+            price: asset.price_debucks,
+        })
+        .collect()
 }
 
 /// The counts a profile shows, read from the friendship and follow tables. Without a database there is nothing to

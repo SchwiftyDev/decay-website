@@ -22,12 +22,14 @@ use crate::auth::password::{
 };
 use crate::auth::session::{Session, SessionToken, clear_session_cookie, clear_viewer_hint_cookie};
 use crate::data::accounts::Accounts;
+use crate::data::catalog::PgCatalog;
+use crate::data::storage::Storage;
 use crate::error::AppError;
 use crate::render::civil_date;
 use crate::routes::device::{current_session_checked, fresh_enough, locale};
 use crate::telemetry::AuditInput;
 use crate::templates::{
-    SettingsSession, SettingsSessionKind, SettingsView, security_page, settings_page,
+    SettingsSession, SettingsSessionKind, SettingsUsage, SettingsView, security_page, settings_page,
 };
 
 /// A form carrying only the CSRF token.
@@ -112,6 +114,7 @@ async fn render_settings(
 
     let mut handle = None;
     let mut has_password = false;
+    let mut usage = SettingsUsage::default();
     if let Some(db) = state.db.as_ref() {
         let accounts = Accounts::new(db.pool().clone());
         let account = match accounts.find_by_pseudonym(pseudonym.as_str()).await {
@@ -128,6 +131,10 @@ async fn render_settings(
                 tracing::error!(error = %error, "credential state could not be read for settings");
                 return AppError::Unavailable.into_response();
             }
+        };
+        usage = match usage_of(db, account.id).await {
+            Ok(usage) => usage,
+            Err(response) => return response,
         };
         handle = account.handle;
     }
@@ -176,6 +183,7 @@ async fn render_settings(
         has_password,
         csrf,
         delete_message: delete_message.map(str::to_owned),
+        usage,
     };
     let markup = settings_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
     let mut response = (status, Html(markup)).into_response();
@@ -593,6 +601,35 @@ async fn current_settings_session(
             Err(AppError::Unavailable.into_response())
         }
     }
+}
+
+/// Read what the account holds. A store that cannot answer makes the page 503 rather than showing zeros as facts.
+async fn usage_of(
+    db: &crate::data::Db,
+    account: Uuid,
+) -> std::result::Result<SettingsUsage, Response> {
+    let stored = match Storage::new(db.pool().clone()).account_usage(account).await {
+        Ok(stored) => stored,
+        Err(error) => {
+            tracing::error!(error = %error, "storage usage could not be read for settings");
+            return Err(AppError::Unavailable.into_response());
+        }
+    };
+    let published = match PgCatalog::new(db.pool().clone()).usage(account).await {
+        Ok(published) => published,
+        Err(error) => {
+            tracing::error!(error = %error, "asset usage could not be read for settings");
+            return Err(AppError::Unavailable.into_response());
+        }
+    };
+    Ok(SettingsUsage {
+        assets: published.assets,
+        asset_bytes: published.bytes,
+        experiences: stored.account_experiences,
+        objects: stored.experience_objects,
+        committed: stored.account_committed,
+        reserved: stored.account_reserved,
+    })
 }
 
 fn redirect(location: &'static str) -> Response {

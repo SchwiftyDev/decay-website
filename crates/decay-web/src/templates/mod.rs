@@ -1203,6 +1203,28 @@ pub struct ProfileActions {
     pub csrf: Option<String>,
 }
 
+/// One published asset on a profile's design tab.
+#[derive(Clone, Debug)]
+pub struct ProfileAsset {
+    /// The public name.
+    pub title: String,
+    /// The asset's catalog page.
+    pub href: String,
+    /// The kind registry entry.
+    pub kind: String,
+    /// The current version pointer.
+    pub version: u32,
+    /// Price in Debucks, when it is for sale.
+    pub price: Option<i64>,
+}
+
+/// What a profile's design tab lists.
+#[derive(Clone, Debug, Default)]
+pub struct ProfileDesign {
+    /// The owner's published assets, in slug order.
+    pub assets: Vec<ProfileAsset>,
+}
+
 fn profile_actions(
     locale: Locale,
     i18n: &I18n,
@@ -1576,6 +1598,7 @@ pub fn profile_page(
     is_self: bool,
     stats: &ProfileStats,
     actions: &ProfileActions,
+    design: &ProfileDesign,
     tab: ProfileTab,
 ) -> Markup {
     let current_path = format!("/users/{id}/{handle}");
@@ -1626,7 +1649,36 @@ pub fn profile_page(
                 &i18n.t(locale, "profile.design"),
                 tab,
             ))
-            div class="profile__panel" {}
+            @if tab == ProfileTab::Design {
+                div class="profile__panel" {
+                    @if design.assets.is_empty() {
+                        p class="catalog__empty" { (i18n.t(locale, "profile.design_empty")) }
+                    } @else {
+                        ul class="catalog__grid" {
+                            @for asset in &design.assets {
+                                li class="catalog__card" {
+                                    a class="catalog__link" href=(&asset.href) {
+                                        span class="catalog__title" { (&asset.title) }
+                                        span class="catalog__kind" { (&asset.kind) }
+                                    }
+                                    p class="catalog__meta" {
+                                        span {
+                                            (i18n.format(locale, "catalog.version", &[("version", &asset.version.to_string())]))
+                                        }
+                                        @if let Some(price) = asset.price {
+                                            span {
+                                                (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } @else {
+                div class="profile__panel" {}
+            }
             @if is_self {
                 (profile_field_prompt(locale, i18n, "display_name", display_name))
                 (profile_field_prompt(locale, i18n, "username", handle))
@@ -1762,6 +1814,23 @@ pub struct SettingsSession {
     pub id: Option<String>,
 }
 
+/// What the account currently holds, as settings shows it. Every number is read from a store; none is a guess.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SettingsUsage {
+    /// Published assets.
+    pub assets: i64,
+    /// Bytes their current versions hold.
+    pub asset_bytes: i64,
+    /// Experiences the account owns.
+    pub experiences: i64,
+    /// Stored documents across them.
+    pub objects: i64,
+    /// Committed bytes.
+    pub committed: i64,
+    /// Bytes reserved and not yet committed.
+    pub reserved: i64,
+}
+
 /// Everything the settings page renders.
 #[derive(Clone, Debug)]
 pub struct SettingsView {
@@ -1776,6 +1845,8 @@ pub struct SettingsView {
     pub csrf: String,
     /// A refused erase confirmation, shown beside the form that produced it.
     pub delete_message: Option<String>,
+    /// What the account holds right now.
+    pub usage: SettingsUsage,
 }
 
 /// One day on the analytics table.
@@ -1953,6 +2024,43 @@ fn account_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
 // Four panels of one page: the length is the four tabs, not four responsibilities.
 #[allow(clippy::too_many_lines)]
 #[must_use]
+fn settings_usage(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
+    html! {
+        section class="settings-usage" aria-labelledby="settings-usage-heading" {
+            h3 class="settings-subheading" id="settings-usage-heading" {
+                (i18n.t(locale, "settings.usage"))
+            }
+            dl class="settings-usage__facts" {
+                dt { (i18n.t(locale, "settings.usage_assets")) }
+                dd {
+                    (i18n.format(
+                        locale,
+                        "settings.usage_assets_value",
+                        &[
+                            ("count", &view.usage.assets.to_string()),
+                            ("bytes", &view.usage.asset_bytes.to_string()),
+                        ],
+                    ))
+                }
+                dt { (i18n.t(locale, "settings.usage_experiences")) }
+                dd { (view.usage.experiences) }
+                dt { (i18n.t(locale, "settings.usage_objects")) }
+                dd { (view.usage.objects) }
+                dt { (i18n.t(locale, "settings.usage_reserved")) }
+                dd {
+                    (i18n.format(
+                        locale,
+                        "settings.usage_reserved_value",
+                        &[("bytes", &view.usage.reserved.to_string())],
+                    ))
+                }
+            }
+        }
+    }
+}
+/// The settings page: the account, everything signed in, what it holds, and erasure.
+#[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn settings_page(
     locale: Locale,
     i18n: &I18n,
@@ -2007,6 +2115,7 @@ pub fn settings_page(
                         }
                     }
                     (account_section(locale, i18n, view))
+                    (settings_usage(locale, i18n, view))
                 }
                 section class="settings-section" id="settings-panel-security" {
                     h2 { (i18n.t(locale, "settings.security")) }
@@ -3329,6 +3438,7 @@ mod tests {
                 relationship: ProfileRelationship::SelfProfile,
                 ..ProfileActions::default()
             },
+            &ProfileDesign::default(),
             ProfileTab::About,
         )
         .into_string();
@@ -3351,6 +3461,7 @@ mod tests {
                 csrf: Some("token".to_owned()),
                 ..ProfileActions::default()
             },
+            &ProfileDesign::default(),
             ProfileTab::About,
         )
         .into_string();
@@ -3452,11 +3563,16 @@ mod tests {
                 relationship: ProfileRelationship::SelfProfile,
                 ..ProfileActions::default()
             },
+            &ProfileDesign::default(),
             ProfileTab::Design,
         )
         .into_string();
         assert!(page.contains("href=\"?tab=design\" aria-current=\"page\""));
         assert!(!page.contains("href=\"?tab=about\" aria-current=\"page\""));
+        assert!(
+            page.contains("No published assets yet."),
+            "an empty design tab says so rather than leaving a blank panel"
+        );
     }
 
     #[test]
@@ -3477,6 +3593,7 @@ mod tests {
                 relationship: ProfileRelationship::SelfProfile,
                 ..ProfileActions::default()
             },
+            &ProfileDesign::default(),
             ProfileTab::About,
         )
         .into_string();
@@ -3504,6 +3621,7 @@ mod tests {
                 following: 2,
             },
             &ProfileActions::default(),
+            &ProfileDesign::default(),
             ProfileTab::About,
         )
         .into_string();
@@ -3525,6 +3643,7 @@ mod tests {
                 relationship: ProfileRelationship::SelfProfile,
                 ..ProfileActions::default()
             },
+            &ProfileDesign::default(),
             ProfileTab::About,
         )
         .into_string();
@@ -3598,6 +3717,14 @@ mod tests {
             has_password: true,
             csrf: "token".to_owned(),
             delete_message: None,
+            usage: SettingsUsage {
+                assets: 4,
+                asset_bytes: 8_192,
+                experiences: 2,
+                objects: 17,
+                committed: 40_960,
+                reserved: 1_024,
+            },
         };
         let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
         assert!(page.contains("id=\"settings-panel-account\""));
@@ -3607,6 +3734,13 @@ mod tests {
         assert!(!page.contains("settings-panel-sessions"));
         assert!(page.contains("Active sessions"));
         assert!(page.contains("Editor / player"));
+        assert!(page.contains("Published assets"));
+        assert!(
+            page.contains("4 assets, 8192 bytes"),
+            "settings names the assets the account actually published"
+        );
+        assert!(page.contains("Stored documents"));
+        assert!(page.contains("1024 bytes"));
         assert!(page.contains("This browser"));
         assert!(page.contains("method=\"post\" action=\"/settings/delete\""));
         assert!(page.contains("name=\"confirm\""));
@@ -3638,6 +3772,7 @@ mod tests {
             has_password: false,
             csrf: "token".to_owned(),
             delete_message: None,
+            usage: SettingsUsage::default(),
         };
         let page = settings_page(Locale::En, &i18n, &assets, &empty).into_string();
         assert!(page.contains("No active sessions."));
@@ -3709,6 +3844,7 @@ mod tests {
             has_password: false,
             csrf: "token".to_owned(),
             delete_message: Some("Type delete exactly to confirm.".to_owned()),
+            usage: SettingsUsage::default(),
         };
         let page = settings_page(Locale::En, &i18n, &assets, &view).into_string();
         assert!(page.contains("method=\"post\" action=\"/settings/delete\""));
@@ -3801,5 +3937,39 @@ mod tests {
         assert!(asset.contains("4096 bytes"));
         assert!(asset.contains("Free"));
         assert!(!asset.contains("Nothing has been published yet"));
+    }
+
+    #[test]
+    fn profile_design_lists_the_owners_published_assets() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "Moon",
+            "moon",
+            false,
+            &ProfileStats::default(),
+            &ProfileActions::default(),
+            &ProfileDesign {
+                assets: vec![ProfileAsset {
+                    title: "Wool Cap".to_owned(),
+                    href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+                    kind: "hair".to_owned(),
+                    version: 2,
+                    price: Some(75),
+                }],
+            },
+            ProfileTab::Design,
+        )
+        .into_string();
+        assert!(page.contains("Wool Cap"));
+        assert!(page.contains("href=\"/catalog/00000000-0000-0000-0000-000000000000\""));
+        assert!(page.contains("v2"));
+        assert!(page.contains("75 Debucks"));
+        assert!(!page.contains("No published assets yet."));
     }
 }

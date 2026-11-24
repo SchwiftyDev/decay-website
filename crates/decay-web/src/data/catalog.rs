@@ -827,6 +827,15 @@ impl Catalog {
     }
 }
 
+/// What one owner publishes, as a settings page counts it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct OwnerUsage {
+    /// Assets that are not removed.
+    pub assets: i64,
+    /// Bytes their current versions hold.
+    pub bytes: i64,
+}
+
 /// The same read against `PostgreSQL`.
 #[derive(Clone, Debug)]
 pub struct PgCatalog {
@@ -838,6 +847,27 @@ impl PgCatalog {
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// What an owner publishes: how many assets, and the bytes their current versions hold.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database error.
+    pub async fn usage(&self, owner: Uuid) -> Result<OwnerUsage> {
+        let row: (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*)::BIGINT, COALESCE(SUM(v.bytes), 0)::BIGINT \
+               FROM asset a \
+               JOIN asset_version v ON v.asset_id = a.id AND v.version = a.current_version \
+              WHERE a.account_id = $1 AND a.moderation <> 'removed'",
+        )
+        .bind(owner)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(OwnerUsage {
+            assets: row.0,
+            bytes: row.1,
+        })
     }
 
     /// One asset by id with every retained version, under the same visibility rule as [`Self::page`].
