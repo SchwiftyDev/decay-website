@@ -236,6 +236,56 @@ async fn a_fresh_account_saves_at_the_revision_the_read_endpoint_reports() {
     }
 }
 
+// Two accounts wearing one look store one look and two pointers, which is what lets the poster cache key on the hash
+// instead of on the person.
+#[tokio::test]
+async fn two_accounts_saving_the_same_bytes_share_one_look_row() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (first_id, _) = account(&accounts, 1_000).await;
+    let (second_id, _) = account(&accounts, 1_001).await;
+    let store = PgAvatars::new(pool.clone());
+    let look = Look::new(AssetPin {
+        asset: Uuid::new_v4(),
+        version: 1,
+    });
+    let hash = look.hash();
+
+    for (id, now) in [(first_id, 2_000), (second_id, 2_001)] {
+        match store.save(id, &look, None, now).await.expect("save") {
+            SaveOutcome::Saved {
+                revision,
+                hash: saved,
+                changed,
+            } => {
+                assert_eq!(
+                    revision, 1,
+                    "a look is per account, so both start at revision 1"
+                );
+                assert_eq!(saved, hash);
+                assert!(changed);
+            }
+            SaveOutcome::Conflict { current } => panic!("a first save conflicted at {current}"),
+        }
+    }
+
+    let looks: i64 = sqlx::query_scalar("SELECT count(*) FROM avatar_look WHERE hash = $1")
+        .bind(&hash)
+        .fetch_one(&pool)
+        .await
+        .expect("count looks");
+    assert_eq!(looks, 1, "the same bytes are one stored look");
+    let pointers: i64 = sqlx::query_scalar("SELECT count(*) FROM avatar WHERE look_hash = $1")
+        .bind(&hash)
+        .fetch_one(&pool)
+        .await
+        .expect("count pointers");
+    assert_eq!(pointers, 2, "each account has its own pointer");
+}
+
 // A first save has no avatar row to lock, so the store locks the account instead. The test holds that row itself and
 // starts both savers while it is held: with the lock they queue on the account and the loser reads the winner's
 // revision; without it neither saver waits before reading, both read "no look", and the loser collides on revision 1.
