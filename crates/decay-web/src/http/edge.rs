@@ -50,6 +50,9 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
     // The product pages read the catalog, the account's saved assets, the look record or the friendship table. The
     // static tree holds copy pages only, so these come from the origin even though they render HTML.
     "/catalog",
+    // The experiences list and one experience's page read the publish path and mint launch codes, so the origin owns
+    // them for the same reason it owns the catalog.
+    "/experiences",
     "/listings",
     "/recent",
     "/discover",

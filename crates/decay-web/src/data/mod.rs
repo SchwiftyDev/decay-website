@@ -14,6 +14,7 @@ pub mod budget;
 pub mod catalog;
 pub mod catalogue;
 pub mod db;
+pub mod experiences;
 pub mod export;
 pub mod favourites;
 pub mod follows;
@@ -49,6 +50,10 @@ pub use catalog::{
 };
 pub use catalogue::{Catalogue, Entry, Moderation};
 pub use db::Db;
+pub use experiences::{
+    ExperienceCard, ExperienceCursor, ExperienceDetail, ExperienceDocument, PgExperiences,
+    handle_ok, playable, visible_to,
+};
 pub use favourites::Favourites;
 pub use follows::Follows;
 pub use friends::{AcceptOutcome, Friend, Friends, LIST_LIMIT, RequestOutcome};

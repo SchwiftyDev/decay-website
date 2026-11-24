@@ -555,6 +555,16 @@ counts in one log line and as `decay_retention_swept_total`. Every window is in 
 never have come due. A sweep error is logged and retried on the next tick rather than stopping the loop. The pass
 returns immediately when no database is configured, because the in-memory stores keep no windows.
 
+**A new product page is not live until the edge knows about it.** `http://edge::DYNAMIC_PREFIXES` is the canonical list
+of paths the origin answers, and three copies of it have to move together: the Worker's own list in
+`deploy/cloudflare/worker/src/index.js`, and the link allowlists in `scripts/check_pages.py` and
+`scripts/cloudflare_guard.py`. Miss the Worker copy and the path silently renders the static 404 shell, because the
+Worker serves any path the manifest does not name from its fallback; miss the zone route and the request never reaches
+the Worker at all, which is how `/catalog` once shipped returning 404 while the origin answered 200. `sync_worker_routes.py
+--check` compares the zone's routes with the canonical list, and `--apply` creates the missing `d8.ie<prefix>*`
+patterns; both need `CLOUDFLARE_API_TOKEN`, and the Worker itself is uploaded separately from the Pages deployment that
+`ship.bat` runs.
+
 **A static page must not paint the account chip it cannot know.** Pages documents ship the signed-out chip, so a
 signed-in visitor used to see "Sign in" on every navigation and watch it swap. `viewer-hint.js` reads the readable
 `decay_viewer` hint before the body paints and sets `data-viewer="pending"`, which hides the chip; `viewer.js` reveals

@@ -114,6 +114,12 @@ pub enum PublicSurface {
     AssetPage,
     /// Save or unsave one asset.
     Favourite,
+    /// Every visible published experience, one page at a time.
+    Experiences,
+    /// One experience's page, its documents and its launch form.
+    ExperiencePage,
+    /// Mint one launch code from an experience page.
+    ExperiencePlay,
     /// The friends list and the form that sends a request.
     Friends,
     /// Incoming friend requests, which is the same page.
@@ -132,7 +138,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 62] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -185,6 +191,9 @@ impl PublicSurface {
         Self::Catalogue,
         Self::AssetPage,
         Self::Favourite,
+        Self::Experiences,
+        Self::ExperiencePage,
+        Self::ExperiencePlay,
         Self::Friends,
         Self::FriendRequests,
         Self::FriendRequest,
@@ -250,6 +259,9 @@ impl PublicSurface {
             Self::Catalogue => "/catalog",
             Self::AssetPage => "/catalog/{id}",
             Self::Favourite => "/catalog/favourite",
+            Self::Experiences => "/experiences",
+            Self::ExperiencePage => "/experiences/{handle}",
+            Self::ExperiencePlay => "/experiences/{handle}/play",
             Self::Friends => "/friends",
             Self::FriendRequests => "/friends/requests",
             Self::FriendRequest => "/friends/request",
@@ -296,7 +308,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 59);
+        assert_eq!(PublicSurface::ALL.len(), 62);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

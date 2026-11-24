@@ -26,6 +26,7 @@ const DYNAMIC_PREFIXES = [
   "/settings",
   // The product pages read the catalog, saved assets, the look record or the friendship table.
   "/catalog",
+  "/experiences",
   "/listings",
   "/recent",
   "/discover",

@@ -335,3 +335,19 @@ tests = [
   "f26_the_avatar_tables_deduplicate_by_hash_and_release_after_grace",
 ]
 notes = "The canonical record is integer-only, sorted, <= 2 KiB and hashed with BLAKE3. Looks are deduplicated by construction and reclaimed only when nothing names them and seven days have passed. An unchanged save writes no revision; a stale expected_revision is a 409."
+
+[[requirement]]
+id = "F-27"
+title = "A published experience has a page a person can read and a code a launcher can redeem"
+directives = ["W8", "W23"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["data/experiences.rs", "routes/experiences.rs"]
+tests = [
+  "f27_a_cursor_round_trips_and_refuses_a_hand_tuned_key",
+  "f27_a_handle_is_the_shape_the_schema_enforces",
+  "f27_only_a_visible_experience_is_offered_and_only_its_owner_sees_a_hidden_one",
+  "f27_experiences_list_offer_and_hide_by_moderation",
+]
+notes = "The list is the public read of the publish path: visible only, handle order, keyset paged by a cursor that is the handle rather than a sort key. One page names the owner, the first publish, the stored documents by hash and size, and offers a launch form whose code is minted server-side on a form post with CSRF. Removed is a 404 for everyone; hidden is a 404 for everyone but its creator, who sees the notice. Nothing here reads object bytes: the client that can verify a hash is the one that fetches them."

@@ -19,6 +19,7 @@ pub mod device;
 pub mod discord;
 pub mod discover;
 pub mod exchange;
+pub mod experiences;
 pub mod follows;
 pub mod friends;
 pub mod home;
@@ -111,7 +112,7 @@ pub fn router(state: AppState) -> Router {
         // The origin's own pages link this prefix: `/assets/` is the static site's, with its own hashes.
         .route("/static/{hash}/{*path}", get(assets::asset))
         .route(PublicSurface::Robots.path(), get(home::robots));
-    friends_routes(account_routes(router))
+    experience_routes(friends_routes(account_routes(router)))
         .fallback(not_found::not_found)
         .layer(axum::middleware::from_fn(http::trim_trailing_slash))
         .layer(DefaultBodyLimit::max(max_body))
@@ -280,6 +281,24 @@ fn friends_routes(router: Router<AppState>) -> Router<AppState> {
         .route(
             PublicSurface::Unfollow.path(),
             post(follows::unfollow_endpoint),
+        )
+}
+
+/// The experiences list, one experience's page and its launch post. Split out for the same reason as
+/// [`account_routes`].
+fn experience_routes(router: Router<AppState>) -> Router<AppState> {
+    router
+        .route(
+            PublicSurface::Experiences.path(),
+            get(experiences::list_endpoint),
+        )
+        .route(
+            PublicSurface::ExperiencePage.path(),
+            get(experiences::detail_endpoint),
+        )
+        .route(
+            PublicSurface::ExperiencePlay.path(),
+            post(experiences::play_endpoint),
         )
 }
 

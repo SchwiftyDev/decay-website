@@ -166,6 +166,12 @@ fn rail_primary(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Mark
                 current_path.is_some_and(|path| path.starts_with("/catalog")),
             ))
             (rail_link(
+                &i18n.t(locale, "rail.experiences"),
+                "/experiences",
+                IconName::GameController,
+                current_path.is_some_and(|path| path.starts_with("/experiences")),
+            ))
+            (rail_link(
                 &i18n.t(locale, "rail.profile"),
                 "/users/me",
                 IconName::User,
@@ -2993,6 +2999,294 @@ pub fn favourites_page(
         assets,
         "favourites.title",
         Some("/discover/favourites"),
+        content,
+    )
+}
+
+/// One visible experience as the list shows it.
+#[derive(Clone, Debug)]
+pub struct ExperienceCardView {
+    /// The page's address.
+    pub href: String,
+    /// The public name.
+    pub handle: String,
+    /// The creator, when the row has one.
+    pub owner: Option<CatalogOwner>,
+    /// First publish, `YYYY-MM-DD`, when it has one.
+    pub published: Option<String>,
+    /// Live stored documents.
+    pub documents: i64,
+    /// The bytes they hold, already formatted.
+    pub bytes: String,
+}
+
+/// Everything `/experiences` renders.
+#[derive(Clone, Debug, Default)]
+pub struct ExperiencesView {
+    /// The page's experiences, in handle order.
+    pub cards: Vec<ExperienceCardView>,
+    /// The next page, when there is one.
+    pub next: Option<String>,
+}
+
+/// One stored document, as an experience's page lists it.
+#[derive(Clone, Debug)]
+pub struct ExperienceDocumentRow {
+    /// The content hash.
+    pub hash: String,
+    /// Its size, already formatted.
+    pub bytes: String,
+    /// The day it was stored.
+    pub committed: String,
+}
+
+/// Everything one experience's page renders.
+#[derive(Clone, Debug)]
+pub struct ExperienceDetailView {
+    /// The public name.
+    pub handle: String,
+    /// The creator.
+    pub owner: Option<CatalogOwner>,
+    /// True when this is a hidden experience its creator is looking at.
+    pub hidden: bool,
+    /// First publish, when it has one.
+    pub published: Option<String>,
+    /// The day the row was created.
+    pub created: String,
+    /// Bytes every live document holds, already formatted.
+    pub bytes: String,
+    /// The newest documents.
+    pub documents: Vec<ExperienceDocumentRow>,
+    /// Whether the launcher may be offered this experience.
+    pub playable: bool,
+    /// The session-bound CSRF token for the launch form.
+    pub csrf: Option<String>,
+}
+
+/// What the launch handoff page shows.
+#[derive(Clone, Debug)]
+pub struct PlayHandoffView {
+    /// The experience being opened.
+    pub handle: String,
+    /// The single-use code.
+    pub code: String,
+    /// `decay://join?code=…`.
+    pub deep_link: String,
+    /// Seconds until the code expires.
+    pub expires_in: i64,
+}
+
+/// Every visible experience, one page at a time.
+#[must_use]
+pub fn experiences_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &ExperiencesView,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (i18n.t(locale, "experiences.heading")) }
+                p class="page-lede" { (i18n.t(locale, "experiences.lede")) }
+            }
+        }
+        @if view.cards.is_empty() {
+            p class="catalog__empty" { (i18n.t(locale, "experiences.empty")) }
+        } @else {
+            ul class="catalog__grid" {
+                @for card in &view.cards {
+                    li class="catalog__card" {
+                        a class="catalog__link" href=(&card.href) { (&card.handle) }
+                        p class="catalog__meta" {
+                            @if let Some(owner) = &card.owner {
+                                @if let Some(href) = &owner.href {
+                                    a href=(href) { (&owner.name) }
+                                } @else {
+                                    (&owner.name)
+                                }
+                            } @else {
+                                (i18n.t(locale, "catalog.owner_unknown"))
+                            }
+                        }
+                        p class="catalog__meta" {
+                            @if let Some(day) = &card.published {
+                                (i18n.format(locale, "experiences.published_on", &[("day", day)]))
+                            } @else {
+                                (i18n.t(locale, "experiences.unpublished"))
+                            }
+                        }
+                        p class="catalog__meta" {
+                            (i18n.format(locale, "experiences.documents_value", &[
+                                ("count", &card.documents.to_string()),
+                                ("bytes", &card.bytes),
+                            ]))
+                        }
+                    }
+                }
+            }
+        }
+        @if let Some(next) = &view.next {
+            nav class="pagination" aria-label=(i18n.t(locale, "experiences.pages")) {
+                a class="pagination__next" href=(next) { (i18n.t(locale, "catalog.next")) }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "experiences.title",
+        Some("/experiences"),
+        content,
+    )
+}
+
+/// One experience: its facts, its documents, and the way into the launcher.
+#[must_use]
+pub fn experience_detail_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &ExperienceDetailView,
+) -> Markup {
+    let documents_label = i18n.t(locale, "experiences.documents");
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (&view.handle) }
+                p class="page-lede" {
+                    @if let Some(owner) = &view.owner {
+                        @if let Some(href) = &owner.href {
+                            a href=(href) { (&owner.name) }
+                        } @else {
+                            (&owner.name)
+                        }
+                    } @else {
+                        (i18n.t(locale, "catalog.owner_unknown"))
+                    }
+                }
+            }
+        }
+        @if view.hidden {
+            p class="form-message" role="status" { (i18n.t(locale, "experiences.hidden_note")) }
+        }
+        dl class="asset__facts" aria-label=(i18n.t(locale, "experiences.facts_label")) {
+            dt { (i18n.t(locale, "experiences.owner")) }
+            dd {
+                @if let Some(owner) = &view.owner {
+                    @if let Some(href) = &owner.href {
+                        a href=(href) { (&owner.name) }
+                    } @else {
+                        (&owner.name)
+                    }
+                } @else {
+                    (i18n.t(locale, "catalog.owner_unknown"))
+                }
+            }
+            dt { (i18n.t(locale, "experiences.created")) }
+            dd { (&view.created) }
+            dt { (i18n.t(locale, "experiences.published")) }
+            dd {
+                @if let Some(day) = &view.published {
+                    (&day)
+                } @else {
+                    (i18n.t(locale, "experiences.unpublished"))
+                }
+            }
+            dt { (i18n.t(locale, "experiences.documents")) }
+            dd {
+                (i18n.format(locale, "experiences.documents_value", &[
+                    ("count", &view.documents.len().to_string()),
+                    ("bytes", &view.bytes),
+                ]))
+            }
+        }
+        @if view.playable {
+            @if let Some(csrf) = &view.csrf {
+                form class="asset__play" method="post" action=(format!("/experiences/{}/play", view.handle)) {
+                    input type="hidden" name="csrf_token" value=(csrf);
+                    button class="button" type="submit" { (i18n.t(locale, "experiences.play")) }
+                }
+            } @else {
+                p class="catalog__empty" {
+                    (i18n.t(locale, "experiences.play_signed_out"))
+                }
+            }
+        }
+        section class="asset__versions" aria-labelledby="experience-documents-heading" {
+            h2 class="section-heading" id="experience-documents-heading" { (&documents_label) }
+            @if view.documents.is_empty() {
+                p class="catalog__empty" { (i18n.t(locale, "experiences.documents_empty")) }
+            } @else {
+                table class="table" {
+                    thead {
+                        tr {
+                            th scope="col" { (i18n.t(locale, "catalog.hash")) }
+                            th scope="col" { (i18n.t(locale, "catalog.bytes_label")) }
+                            th scope="col" { (i18n.t(locale, "experiences.document_committed")) }
+                        }
+                    }
+                    tbody {
+                        @for row in &view.documents {
+                            tr {
+                                td { code class="asset__hash" { (&row.hash) } }
+                                td {
+                                    (i18n.format(locale, "catalog.bytes", &[("bytes", &row.bytes)]))
+                                }
+                                td { (&row.committed) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "experiences.page_title",
+        None,
+        content,
+    )
+}
+
+/// The single-use code, its link and its window. Nothing else is on the page.
+#[must_use]
+pub fn play_handoff_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &PlayHandoffView,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (i18n.t(locale, "experiences.play_title")) }
+                p class="page-lede" { (i18n.t(locale, "experiences.play_lede")) }
+            }
+        }
+        dl class="asset__facts" {
+            dt { (i18n.t(locale, "experiences.play_code")) }
+            dd { code class="play__code" { (&view.code) } }
+            dt { (i18n.t(locale, "experiences.play_link")) }
+            dd { a href=(&view.deep_link) { (&view.deep_link) } }
+        }
+        p class="catalog__meta" {
+            (i18n.format(locale, "experiences.play_expires", &[("seconds", &view.expires_in.to_string())]))
+        }
+        p class="catalog__meta" { (i18n.t(locale, "experiences.play_hint")) }
+        p class="catalog__meta" {
+            a href=(format!("/experiences/{}", view.handle)) { (&view.handle) }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "experiences.play_title",
+        None,
         content,
     )
 }

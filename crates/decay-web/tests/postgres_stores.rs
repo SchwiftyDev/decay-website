@@ -33,6 +33,7 @@ use decay_web::data::accounts::{
 };
 use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
 use decay_web::data::avatar::{AssetPin, AvatarStore, Look, PgAvatars, SaveOutcome};
+use decay_web::data::experiences::{ExperienceCursor, PgExperiences, playable, visible_to};
 use decay_web::data::export::export_account;
 use decay_web::data::favourites::Favourites;
 use decay_web::data::follows::Follows;
@@ -87,6 +88,138 @@ async fn account(accounts: &Accounts, at: i64) -> (Uuid, Pseudonym) {
         panic!("a fresh handle was taken");
     };
     (id, Pseudonym::parse(&pseudonym).expect("pseudonym"))
+}
+
+/// F-27: the list offers visible experiences only, one experience's page reads its live documents, and the
+/// moderation rule decides who may see and play it.
+#[tokio::test]
+async fn f27_experiences_list_offer_and_hide_by_moderation() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let (owner, _) = account(&accounts, 1_000).await;
+    let (stranger, _) = account(&accounts, 1_000).await;
+    let at = 1_700_000_000_i64;
+    let suffix = Uuid::new_v4().simple().to_string();
+    let visible = format!("vis-{}", &suffix[..10]);
+    let hidden = format!("hid-{}", &suffix[..10]);
+    let removed = format!("rem-{}", &suffix[..10]);
+
+    let mut ids = Vec::new();
+    for (handle, moderation, account_id) in [
+        (visible.as_str(), "visible", owner),
+        (hidden.as_str(), "hidden", owner),
+        (removed.as_str(), "removed", owner),
+    ] {
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO experience (id, account_id, handle, moderation, created_at, published_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(id)
+        .bind(account_id)
+        .bind(handle)
+        .bind(moderation)
+        .bind(at)
+        .bind((moderation == "visible").then_some(at))
+        .execute(&pool)
+        .await
+        .expect("experience");
+        ids.push(id);
+    }
+    let visible_id = ids[0];
+
+    // Two live documents and one released one: the page lists only the live pair, newest first.
+    for (digit, bytes, committed, reclaim) in [
+        ('a', 100_i64, at, None),
+        ('b', 200_i64, at + 60, None),
+        ('c', 300_i64, at + 120, Some(at + 180)),
+    ] {
+        let hash: String = std::iter::repeat_n(digit, 64).collect();
+        sqlx::query(
+            "INSERT INTO storage_object (experience_id, hash, bytes, refcount, committed_at, reclaim_after) \
+             VALUES ($1, $2, $3, 1, $4, $5)",
+        )
+        .bind(visible_id)
+        .bind(&hash)
+        .bind(bytes)
+        .bind(committed)
+        .bind(reclaim)
+        .execute(&pool)
+        .await
+        .expect("stored object");
+    }
+
+    let store = PgExperiences::new(pool.clone());
+    let detail = store
+        .find(&visible)
+        .await
+        .expect("find")
+        .expect("a visible experience is readable");
+    assert_eq!(detail.account_id, owner);
+    assert_eq!(detail.published_ms, Some(at));
+    assert_eq!(detail.bytes, 300, "a released object is not counted");
+    assert_eq!(detail.documents.len(), 2, "a released object is not listed");
+    assert_eq!(detail.documents[0].bytes, 200, "newest first");
+    assert_eq!(detail.documents[1].bytes, 100);
+    assert!(playable(&detail.moderation));
+    assert!(visible_to(&detail.moderation, false));
+
+    let hidden_row = store
+        .find(&hidden)
+        .await
+        .expect("find")
+        .expect("a hidden experience still has a page for its owner");
+    assert_eq!(hidden_row.moderation, "hidden");
+    assert!(!visible_to(&hidden_row.moderation, false));
+    assert!(visible_to(&hidden_row.moderation, true));
+    assert!(!playable(&hidden_row.moderation));
+    assert_eq!(hidden_row.account_id, owner);
+    assert_ne!(hidden_row.account_id, stranger);
+
+    assert!(
+        store.find(&removed).await.expect("find").is_none(),
+        "a removed experience is not found, even for its owner"
+    );
+    assert!(
+        store
+            .find("no-such-experience")
+            .await
+            .expect("find")
+            .is_none()
+    );
+
+    // The list is visible-only, ascending, and pages through the whole catalogue without repeating a handle.
+    let mut after: Option<ExperienceCursor> = None;
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..64 {
+        let page = store.page(after.as_ref(), 24).await.expect("page");
+        if page.is_empty() {
+            break;
+        }
+        assert!(page.iter().all(|card| card.moderation == "visible"));
+        let handles: Vec<String> = page.iter().map(|card| card.handle.clone()).collect();
+        let mut sorted = handles.clone();
+        sorted.sort();
+        assert_eq!(handles, sorted, "handle order");
+        let full = page.len() == 24;
+        seen.extend(handles);
+        if !full {
+            break;
+        }
+        after = page
+            .last()
+            .and_then(|card| ExperienceCursor::new(&card.handle));
+    }
+    let mut unique = seen.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), seen.len(), "a cursor never repeats a page");
+    assert!(seen.contains(&visible));
+    assert!(!seen.contains(&hidden));
+    assert!(!seen.contains(&removed));
 }
 
 #[tokio::test]

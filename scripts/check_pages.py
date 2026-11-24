@@ -109,6 +109,7 @@ def main() -> int:
                 "/signout",
                 "/settings",
                 "/catalog",
+                "/experiences",
                 "/listings",
                 "/recent",
                 "/discover",
@@ -123,6 +124,7 @@ def main() -> int:
                     "/static/",
                     "/users/",
                     "/catalog/",
+                    "/experiences/",
                     "/discover/",
                     "/friends/",
                 )

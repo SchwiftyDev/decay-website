@@ -108,6 +108,7 @@ def check_links(page: Path, text: str) -> None:
             "/signout",
             "/settings",
             "/catalog",
+            "/experiences",
             "/listings",
             "/recent",
             "/discover",
@@ -115,7 +116,17 @@ def check_links(page: Path, text: str) -> None:
             "/character",
             "/friends",
         ) or target_path.startswith(
-            ("/auth/", "/v1/", "/admin/", "/static/", "/users/", "/catalog/", "/discover/", "/friends/")
+            (
+                "/auth/",
+                "/v1/",
+                "/admin/",
+                "/static/",
+                "/users/",
+                "/catalog/",
+                "/experiences/",
+                "/discover/",
+                "/friends/",
+            )
         ):
             continue
         if target_path.startswith("/"):
