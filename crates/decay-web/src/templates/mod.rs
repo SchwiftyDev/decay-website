@@ -340,204 +340,6 @@ const PROFILE_BIO_FONTS: [(&str, &str); 8] = [
     ("atkinson", "Atkinson Hyperlegible"),
     ("mono", "JetBrains Mono"),
 ];
-const PROFILE_COUNTRIES: &[&str] = &[
-    "Afghanistan",
-    "Albania",
-    "Algeria",
-    "Andorra",
-    "Angola",
-    "Antigua and Barbuda",
-    "Argentina",
-    "Armenia",
-    "Australia",
-    "Austria",
-    "Azerbaijan",
-    "Bahamas",
-    "Bahrain",
-    "Bangladesh",
-    "Barbados",
-    "Belarus",
-    "Belgium",
-    "Belize",
-    "Benin",
-    "Bhutan",
-    "Bolivia",
-    "Bosnia and Herzegovina",
-    "Botswana",
-    "Brazil",
-    "Brunei",
-    "Bulgaria",
-    "Burkina Faso",
-    "Burundi",
-    "Cabo Verde",
-    "Cambodia",
-    "Cameroon",
-    "Canada",
-    "Central African Republic",
-    "Chad",
-    "Chile",
-    "China",
-    "Colombia",
-    "Comoros",
-    "Costa Rica",
-    "Côte d'Ivoire",
-    "Croatia",
-    "Cuba",
-    "Cyprus",
-    "Czechia",
-    "Democratic Republic of the Congo",
-    "Denmark",
-    "Djibouti",
-    "Dominica",
-    "Dominican Republic",
-    "Ecuador",
-    "Egypt",
-    "El Salvador",
-    "Equatorial Guinea",
-    "Eritrea",
-    "Estonia",
-    "Eswatini",
-    "Ethiopia",
-    "Fiji",
-    "Finland",
-    "France",
-    "Gabon",
-    "Gambia",
-    "Georgia",
-    "Germany",
-    "Ghana",
-    "Greece",
-    "Grenada",
-    "Guatemala",
-    "Guinea",
-    "Guinea-Bissau",
-    "Guyana",
-    "Haiti",
-    "Honduras",
-    "Hungary",
-    "Iceland",
-    "India",
-    "Indonesia",
-    "Iran",
-    "Iraq",
-    "Ireland",
-    "Israel",
-    "Italy",
-    "Jamaica",
-    "Japan",
-    "Jordan",
-    "Kazakhstan",
-    "Kenya",
-    "Kiribati",
-    "Kuwait",
-    "Kyrgyzstan",
-    "Laos",
-    "Latvia",
-    "Lebanon",
-    "Lesotho",
-    "Liberia",
-    "Libya",
-    "Liechtenstein",
-    "Lithuania",
-    "Luxembourg",
-    "Madagascar",
-    "Malawi",
-    "Malaysia",
-    "Maldives",
-    "Mali",
-    "Malta",
-    "Marshall Islands",
-    "Mauritania",
-    "Mauritius",
-    "Mexico",
-    "Micronesia",
-    "Moldova",
-    "Monaco",
-    "Mongolia",
-    "Montenegro",
-    "Morocco",
-    "Mozambique",
-    "Myanmar",
-    "Namibia",
-    "Nauru",
-    "Nepal",
-    "Netherlands",
-    "New Zealand",
-    "Nicaragua",
-    "Niger",
-    "Nigeria",
-    "North Korea",
-    "North Macedonia",
-    "Norway",
-    "Oman",
-    "Pakistan",
-    "Palau",
-    "Palestine",
-    "Panama",
-    "Papua New Guinea",
-    "Paraguay",
-    "Peru",
-    "Philippines",
-    "Poland",
-    "Portugal",
-    "Qatar",
-    "Republic of the Congo",
-    "Romania",
-    "Russia",
-    "Rwanda",
-    "Saint Kitts and Nevis",
-    "Saint Lucia",
-    "Saint Vincent and the Grenadines",
-    "Samoa",
-    "San Marino",
-    "Sao Tome and Principe",
-    "Saudi Arabia",
-    "Senegal",
-    "Serbia",
-    "Seychelles",
-    "Sierra Leone",
-    "Singapore",
-    "Slovakia",
-    "Slovenia",
-    "Solomon Islands",
-    "Somalia",
-    "South Africa",
-    "South Korea",
-    "South Sudan",
-    "Spain",
-    "Sri Lanka",
-    "Sudan",
-    "Suriname",
-    "Sweden",
-    "Switzerland",
-    "Syria",
-    "Tajikistan",
-    "Tanzania",
-    "Thailand",
-    "Timor-Leste",
-    "Togo",
-    "Tonga",
-    "Trinidad and Tobago",
-    "Tunisia",
-    "Turkey",
-    "Turkmenistan",
-    "Tuvalu",
-    "Uganda",
-    "Ukraine",
-    "United Arab Emirates",
-    "United Kingdom",
-    "United States",
-    "Uruguay",
-    "Uzbekistan",
-    "Vanuatu",
-    "Vatican City",
-    "Venezuela",
-    "Vietnam",
-    "Yemen",
-    "Zambia",
-    "Zimbabwe",
-];
-const PROFILE_AGE_BANDS: &[&str] = &["13–15", "16–17", "18–20", "21+"];
 const EXCHANGE_FILTER_LIMIT: usize = 4;
 const EXCHANGE_ITEM_LIMIT: usize = 48;
 /// A rail is a list of what exists, never a fixed-length shape. While nothing is published the rail is one sentence,
@@ -1372,38 +1174,6 @@ impl ProfileTab {
     }
 }
 
-fn profile_flag(label: &str) -> Markup {
-    html! {
-        span class="profile__flag" role="img" aria-label=(label) {
-            svg
-                class="profile__flag-icon"
-                viewBox="0 0 20 14"
-                aria-hidden="true"
-                focusable="false" {
-                rect width="20" height="14" fill="#ffffff" {}
-                @for stripe in 0..7 {
-                    rect
-                        x="0"
-                        y=(stripe * 2)
-                        width="20"
-                        height="1"
-                        fill="#b42318" {}
-                }
-                rect width="8" height="7" fill="#3c3b6e" {}
-                @for row in 0..3 {
-                    @for column in 0..3 {
-                        circle
-                            cx=(1.5 + f64::from(column) * 2.5)
-                            cy=(1.5 + f64::from(row) * 2.0)
-                            r="0.45"
-                            fill="#ffffff" {}
-                    }
-                }
-            }
-        }
-    }
-}
-
 fn profile_actions(
     is_self: bool,
     friend: &str,
@@ -1685,90 +1455,6 @@ fn profile_prompt_actions(locale: Locale, i18n: &I18n, prompt_id: &str) -> Marku
     }
 }
 
-fn profile_select(
-    name: &str,
-    group: &str,
-    label: &str,
-    selected: &str,
-    options: &[&str],
-) -> Markup {
-    let value_id = format!("{name}-value");
-    let menu_id = format!("{name}-menu");
-    html! {
-        div class="exchange-filter profile__select" data-profile-select=(group) {
-            button
-                class="exchange-filter__summary"
-                type="button"
-                popovertarget=(&menu_id)
-                aria-controls=(&menu_id) {
-                span class="profile__select-label" { (label) }
-                span
-                    class="profile__select-value"
-                    id=(&value_id)
-                    data-profile-select-value {
-                    (selected)
-                }
-                (icon(IconName::CaretDown, "exchange-filter__icon"))
-            }
-            div
-                class="exchange-filter__menu"
-                id=(&menu_id)
-                popover=""
-                role="group"
-                aria-label=(label) {
-                @for option in options {
-                    label class="exchange-filter__item profile__select-option" {
-                        input
-                            class="visually-hidden"
-                            type="radio"
-                            name=(name)
-                            value=(option)
-                            checked[*option == selected];
-                        (option)
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn profile_meta_prompt(locale: Locale, i18n: &I18n) -> Markup {
-    let country = i18n.t(locale, "profile.country");
-    let age_band = i18n.t(locale, "profile.age_band");
-    html! {
-        div
-            class="profile__prompt profile__prompt--options"
-            id="profile-meta-prompt"
-            popover=""
-            role="dialog"
-            aria-labelledby="profile-meta-prompt-title" {
-            h2 class="profile__prompt-title" id="profile-meta-prompt-title" {
-                (i18n.t(locale, "profile.meta_title"))
-            }
-            p class="profile__prompt-hint" {
-                (i18n.t(locale, "profile.meta_hint"))
-            }
-            div class="profile__prompt-fields" {
-                (profile_select(
-                    "profile-country",
-                    "country",
-                    &country,
-                    "United States",
-                    PROFILE_COUNTRIES,
-                ))
-                (profile_select(
-                    "profile-age-band",
-                    "age",
-                    &age_band,
-                    PROFILE_AGE_BANDS[2],
-                    PROFILE_AGE_BANDS,
-                ))
-            }
-            (profile_prompt_actions(locale, i18n, "profile-meta-prompt"))
-        }
-    }
-}
-
 fn profile_field_prompt(locale: Locale, i18n: &I18n, field: &str, value: &str) -> Markup {
     let slug = field.replace('_', "-");
     let prompt_id = format!("profile-{slug}-prompt");
@@ -1818,7 +1504,6 @@ pub fn profile_page(
     stats: &ProfileStats,
     tab: ProfileTab,
 ) -> Markup {
-    let age = i18n.t(locale, "profile.age");
     let current_path = format!("/users/{id}/{handle}");
     let content = html! {
         section class="profile" aria-labelledby="profile-name" {
@@ -1855,23 +1540,6 @@ pub fn profile_page(
                                 }
                             }
                         }
-                        div class="profile__meta-row" {
-                            div class="profile__field" {
-                                p class="profile__meta" {
-                                    (profile_flag(&i18n.t(locale, "profile.flag_label")))
-                                    span class="profile__age" { (age) }
-                                }
-                                @if is_self {
-                                    button
-                                        class="profile__edit"
-                                        type="button"
-                                        popovertarget="profile-meta-prompt"
-                                        aria-label=(i18n.t(locale, "profile.edit_meta")) {
-                                        (icon(IconName::PencilSimple, "profile__edit-icon"))
-                                    }
-                                }
-                            }
-                        }
                     }
                     (profile_stats(locale, i18n, stats))
                     (profile_actions(
@@ -1896,7 +1564,6 @@ pub fn profile_page(
             @if is_self {
                 (profile_field_prompt(locale, i18n, "display_name", display_name))
                 (profile_field_prompt(locale, i18n, "username", handle))
-                (profile_meta_prompt(locale, i18n))
             }
         }
     };
@@ -3356,10 +3023,6 @@ mod tests {
             assert!(page.contains("class=\"profile__banner\""));
             assert!(page.contains("class=\"profile__name\" id=\"profile-name\">Moon</h1>"));
             assert!(page.contains("class=\"profile__handle\">@moon</p>"));
-            assert!(page.contains("aria-label=\"United States\""));
-            assert!(page.contains("class=\"profile__flag-icon\""));
-            assert!(!page.contains(">US<"));
-            assert!(page.contains(">18+<"));
             assert!(page.contains("href=\"?tab=about\" aria-current=\"page\""));
             assert!(page.contains("href=\"?tab=design\""));
             assert!(page.contains("class=\"profile__stats\""));
@@ -3403,36 +3066,17 @@ mod tests {
         assert!(!other.contains("data-confirm-label"));
         assert!(!own.contains("popovertarget=\"profile-actions\""));
         assert!(!own.contains("data-profile-action"));
-        assert_eq!(own.matches("class=\"profile__edit\"").count(), 3);
+        assert_eq!(own.matches("class=\"profile__edit\"").count(), 2);
         assert!(own.contains("popovertarget=\"profile-display-name-prompt\""));
         assert!(own.contains("popovertarget=\"profile-username-prompt\""));
-        assert!(own.contains("popovertarget=\"profile-meta-prompt\""));
         assert!(own.contains("role=\"dialog\""));
-        assert_eq!(own.matches("popovertargetaction=\"hide\"").count(), 6);
-        assert_eq!(
-            own.matches("class=\"exchange-filter profile__select\"")
-                .count(),
-            2
-        );
-        assert_eq!(
-            own.matches("type=\"radio\"").count(),
-            PROFILE_COUNTRIES.len() + PROFILE_AGE_BANDS.len()
-        );
-        assert!(own.contains("id=\"profile-country-menu\""));
-        assert!(own.contains("id=\"profile-age-band-menu\""));
-        assert!(own.contains("aria-controls=\"profile-country-menu\""));
-        assert!(own.contains("name=\"profile-country\""));
-        assert!(own.contains("name=\"profile-age-band\""));
-        assert!(own.contains(">United States</span>"));
-        assert!(own.contains("value=\"United States\""));
-        assert!(own.contains("value=\"Zimbabwe\""));
-        assert!(own.contains("value=\"13–15\""));
-        assert!(own.contains("value=\"21+\""));
-        assert!(!own.contains("value=\"5–8\""));
-        assert!(!own.contains("value=\"9–12\""));
+        assert_eq!(own.matches("popovertargetaction=\"hide\"").count(), 4);
+        assert!(!own.contains("profile-country"));
+        assert!(!own.contains("profile-age-band"));
+        assert!(!own.contains("United States"));
+        assert!(!own.contains("18+"));
         assert!(!other.contains("profile-display-name-prompt"));
         assert!(!other.contains("profile-username-prompt"));
-        assert!(!other.contains("profile-meta-prompt"));
         assert!(other.contains(">Friend<"));
         assert!(other.contains("data-profile-action=\"follow\""));
         assert!(other.contains("data-profile-action=\"message\""));
