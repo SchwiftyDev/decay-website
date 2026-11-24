@@ -11,6 +11,7 @@
 pub mod accounts;
 pub mod admin;
 pub mod assets;
+pub mod catalog;
 pub mod character;
 pub mod creator;
 pub mod device;
@@ -68,11 +69,19 @@ pub fn router(state: AppState) -> Router {
         .route(PublicSurface::MyProfile.path(), get(profile::me))
         .route(PublicSurface::Profile.path(), get(profile::profile))
         .route(PublicSurface::Character.path(), get(character::character))
+        .route(
+            PublicSurface::CharacterRecord.path(),
+            get(character::record_endpoint).post(character::save_endpoint),
+        )
         .route(PublicSurface::Exchange.path(), get(exchange::exchange))
         .route(PublicSurface::Game.path(), get(placeholders::game))
         .route(
             PublicSurface::RecommendedFeed.path(),
             get(home::recommended_feed),
+        )
+        .route(
+            PublicSurface::Catalog.path(),
+            get(catalog::catalog_endpoint),
         )
         .route(PublicSurface::Live.path(), get(http::health::live))
         .route(PublicSurface::Ready.path(), get(http::health::ready))

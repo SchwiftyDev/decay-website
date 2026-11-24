@@ -119,6 +119,9 @@ pub async fn ticket_endpoint(
 }
 
 /// Reserve storage for a batch of objects.
+// One request's ownership, ledger and per-object refusal answer. Splitting this would move a ledger decision away from
+// the evidence it reads.
+#[allow(clippy::too_many_lines)]
 pub async fn reserve_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,

@@ -34,6 +34,8 @@ pub enum AccountRole {
     Creator,
     /// Moderation. Always paired with a second factor at sign-in.
     Staff,
+    /// The platform account: not a person, cannot sign in, owns first-party content.
+    System,
 }
 
 impl AccountRole {
@@ -44,6 +46,7 @@ impl AccountRole {
             Self::Player => "player",
             Self::Creator => "creator",
             Self::Staff => "staff",
+            Self::System => "system",
         }
     }
 
@@ -54,6 +57,7 @@ impl AccountRole {
             "player" => Some(Self::Player),
             "creator" => Some(Self::Creator),
             "staff" => Some(Self::Staff),
+            "system" => Some(Self::System),
             _ => None,
         }
     }
@@ -317,6 +321,14 @@ pub fn check_display_name(text: &str) -> std::result::Result<(), &'static str> {
     Ok(())
 }
 
+/// The private 60-bit key the engine addresses an account by: the first fifteen hex digits of its UUID, as a positive
+/// `BIGINT`. It is not displayed and it is not the profile number; migration 0013 derives the same bits in SQL, and
+/// the two must agree or a shard and the origin would be talking about different accounts.
+#[must_use]
+pub fn account_key(id: Uuid) -> i64 {
+    i64::try_from(id.as_u128() >> 68).unwrap_or(0)
+}
+
 /// What a create needs.
 #[derive(Clone, Debug)]
 pub struct NewAccount {
@@ -377,14 +389,15 @@ impl Accounts {
         let mut transaction = self.pool.begin().await?;
 
         let inserted = sqlx::query(
-            "INSERT INTO account (id, pseudonym, handle, role, state, created_at) \
-             VALUES ($1, $2, $3, $4, 'active', $5)",
+            "INSERT INTO account (id, pseudonym, handle, role, state, created_at, account_key) \
+             VALUES ($1, $2, $3, $4, 'active', $5, $6)",
         )
         .bind(id)
         .bind(&new.pseudonym)
         .bind(&new.handle)
         .bind(new.role.as_str())
         .bind(new.created_at)
+        .bind(account_key(id))
         .execute(&mut *transaction)
         .await;
 
@@ -450,12 +463,13 @@ impl Accounts {
         let id = Uuid::new_v4();
         let mut transaction = self.pool.begin().await?;
         sqlx::query(
-            "INSERT INTO account (id, pseudonym, handle, role, state, created_at) \
-             VALUES ($1, $2, NULL, 'player', 'active', $3)",
+            "INSERT INTO account (id, pseudonym, handle, role, state, created_at, account_key) \
+             VALUES ($1, $2, NULL, 'player', 'active', $3, $4)",
         )
         .bind(id)
         .bind(pseudonym)
         .bind(now_unix)
+        .bind(account_key(id))
         .execute(&mut *transaction)
         .await?;
         sqlx::query(
@@ -749,6 +763,19 @@ mod tests {
         assert_eq!(check_handle("m__n"), Err(HandleProblem::TooManyUnderscores));
         assert_eq!(check_handle("moon boy"), Err(HandleProblem::BadCharacter));
         assert_eq!(check_handle("Moon"), Err(HandleProblem::BadStart));
+    }
+
+    #[test]
+    fn f09_the_account_key_matches_the_sql_derivation() {
+        let id = Uuid::parse_str("0123456789abcdef0123456789abcdef").unwrap();
+        assert_eq!(account_key(id), 0x0012_3456_789a_bcde);
+        assert_eq!(
+            account_key(Uuid::nil()),
+            0,
+            "the platform row's key is zero"
+        );
+        let fresh = account_key(Uuid::new_v4());
+        assert!((0..(1_i64 << 60)).contains(&fresh));
     }
 
     #[test]

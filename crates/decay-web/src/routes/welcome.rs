@@ -64,7 +64,7 @@ pub async fn welcome_page_endpoint(State(state): State<AppState>, headers: Heade
     };
     if account
         .as_ref()
-        .is_some_and(|account| account.profile_complete())
+        .is_some_and(crate::data::accounts::AccountRow::profile_complete)
     {
         return redirect("/home");
     }
@@ -226,5 +226,5 @@ async fn session_of(state: &AppState, headers: &HeaderMap) -> Option<(SessionTok
     let raw = headers.get(header::COOKIE)?.to_str().ok()?;
     let token = token_from_cookie_header(raw)?;
     let session = state.sessions.get(&token).await.ok().flatten()?;
-    session.is_valid_at(state.now()).then(|| (token, session))
+    session.is_valid_at(state.now()).then_some((token, session))
 }

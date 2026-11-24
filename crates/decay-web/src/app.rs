@@ -22,6 +22,8 @@ use crate::auth::{
 use crate::config::Settings;
 use crate::content::{MemoryModeration, ModerationQueue};
 use crate::crypto::LocalKey;
+use crate::data::avatar::{AvatarStore, Avatars, PgAvatars};
+use crate::data::catalog::Catalog;
 use crate::data::presence::{MemoryPresence, PgPresence, PresenceStore};
 use crate::data::publish::TicketSigner;
 use crate::data::{Db, MemoryOutbox, OutboxStore, PgOutbox};
@@ -46,6 +48,12 @@ pub struct AppState {
     pub assets: Arc<AssetStore>,
     /// URLs every layout needs.
     pub asset_urls: Arc<AssetUrls>,
+    /// The asset spine's read model. Empty until the cooker or Insert populates it; the route reads it when no
+    /// database is configured, so a development run and a deployment answer the same shape.
+    pub catalog: Arc<Catalog>,
+    /// Saved looks: the account pointer, its five revisions and its presets. In-memory without a database, which is
+    /// what the deletion drill and the store tests run against.
+    pub avatars: Arc<dyn AvatarStore>,
     /// Externalized copy.
     pub i18n: Arc<I18n>,
     /// Session orchestration.
@@ -103,6 +111,7 @@ impl AppState {
         let clock = system_clock();
         let assets = Arc::new(AssetStore::load(Path::new(&settings.assets.static_dir))?);
         let asset_urls = Arc::new(AssetUrls::for_origin(&assets)?);
+        let catalog = Arc::new(Catalog::new());
         let i18n = Arc::new(I18n::builtin(
             &settings.i18n.default_locale,
             settings.i18n.pseudo_locale,
@@ -178,10 +187,16 @@ impl AppState {
             Some(database) => Arc::new(PgLaunchCodeStore::new(database.pool().clone())),
             None => Arc::new(MemoryLaunchCodeStore::new()),
         };
+        let avatars: Arc<dyn AvatarStore> = match db.as_ref() {
+            Some(database) => Arc::new(PgAvatars::new(database.pool().clone())),
+            None => Arc::new(Avatars::new()),
+        };
         Ok(Self {
             settings: Arc::new(settings),
             assets,
             asset_urls,
+            catalog,
+            avatars,
             i18n,
             sessions,
             csrf,

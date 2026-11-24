@@ -269,34 +269,7 @@ pub async fn refresh_endpoint(
             // `account_for_token` accepts the current token and the previous one inside the grace window. A spent token
             // older than that is still a reuse signal, and `refresh` is the authority that revokes the whole chain for
             // it. Returning "expired" without calling `refresh` would leave that chain live.
-            return match state
-                .device_flow
-                .refresh(body.refresh_token.trim(), now)
-                .await
-            {
-                Ok(Refresh::Reuse) => no_store(
-                    (
-                        StatusCode::UNAUTHORIZED,
-                        Json(StatusBody { status: "reuse" }),
-                    )
-                        .into_response(),
-                ),
-                Ok(Refresh::Expired) => no_store(
-                    (
-                        StatusCode::UNAUTHORIZED,
-                        Json(StatusBody { status: "expired" }),
-                    )
-                        .into_response(),
-                ),
-                Ok(Refresh::Rotated(_) | Refresh::Idempotent(_)) => {
-                    tracing::error!("refresh accepted a token the account lookup refused");
-                    AppError::Unavailable.into_response()
-                }
-                Err(error) => {
-                    tracing::error!(error = %error, "device chain could not be rotated after lookup refusal");
-                    AppError::Unavailable.into_response()
-                }
-            };
+            return refused_refresh(&state, body.refresh_token.trim(), now).await;
         }
         Err(error) => {
             // A store outage is not an expired credential. Letting the editor treat it as one would erase a valid
@@ -341,7 +314,7 @@ pub async fn refresh_endpoint(
         .refresh(body.refresh_token.trim(), now)
         .await
     {
-        Ok(Refresh::Rotated(token)) | Ok(Refresh::Idempotent(token)) => {
+        Ok(Refresh::Rotated(token) | Refresh::Idempotent(token)) => {
             let body = Json(RefreshResponse {
                 refresh_token: token.expose().to_owned(),
                 account: account.as_str().to_owned(),
@@ -367,6 +340,35 @@ pub async fn refresh_endpoint(
         ),
         Err(error) => {
             tracing::error!(error = %error, "refresh chain could not be rotated");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// Rotate a token whose account lookup was refused. Reuse and expiry are the two answers that revoke the chain;
+/// anything else is a store contradiction or an outage, and neither is an expired credential.
+async fn refused_refresh(state: &AppState, token: &str, now: i64) -> Response {
+    match state.device_flow.refresh(token, now).await {
+        Ok(Refresh::Reuse) => no_store(
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(StatusBody { status: "reuse" }),
+            )
+                .into_response(),
+        ),
+        Ok(Refresh::Expired) => no_store(
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(StatusBody { status: "expired" }),
+            )
+                .into_response(),
+        ),
+        Ok(Refresh::Rotated(_) | Refresh::Idempotent(_)) => {
+            tracing::error!("refresh accepted a token the account lookup refused");
+            AppError::Unavailable.into_response()
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "device chain could not be rotated after lookup refusal");
             AppError::Unavailable.into_response()
         }
     }

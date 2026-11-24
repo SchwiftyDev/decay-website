@@ -38,6 +38,8 @@ pub enum PublicSurface {
     Profile,
     /// The character customization shell.
     Character,
+    /// The saved look record: the engine and editor read and write one appearance (D3).
+    CharacterRecord,
     /// The exchange catalog shell.
     Exchange,
     /// Numeric game placeholder redirect.
@@ -102,11 +104,13 @@ pub enum PublicSurface {
     PublishTicket,
     /// Reserve storage for a batch of objects (A7).
     UploadReserve,
+    /// The asset catalog read API (D1).
+    Catalog,
 }
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 48] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -121,6 +125,7 @@ impl PublicSurface {
         Self::MyProfile,
         Self::Profile,
         Self::Character,
+        Self::CharacterRecord,
         Self::Exchange,
         Self::Game,
         Self::RecommendedFeed,
@@ -153,6 +158,7 @@ impl PublicSurface {
         Self::CreatorAnalytics,
         Self::PublishTicket,
         Self::UploadReserve,
+        Self::Catalog,
     ];
 
     /// Route path registered on the public listener.
@@ -173,6 +179,7 @@ impl PublicSurface {
             Self::MyProfile => "/users/me",
             Self::Profile => "/users/{id}/{username}",
             Self::Character => "/character",
+            Self::CharacterRecord => "/v1/character",
             Self::Exchange => "/exchange",
             Self::Game => "/games/{id}",
             Self::RecommendedFeed => "/recommended-feed",
@@ -205,6 +212,7 @@ impl PublicSurface {
             Self::CreatorAnalytics => "/creators/{handle}/analytics",
             Self::PublishTicket => "/v1/publish/ticket",
             Self::UploadReserve => "/v1/upload/reserve",
+            Self::Catalog => "/v1/catalog",
         }
     }
 }
@@ -244,7 +252,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 46);
+        assert_eq!(PublicSurface::ALL.len(), 48);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

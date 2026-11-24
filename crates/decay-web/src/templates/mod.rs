@@ -1845,6 +1845,8 @@ fn profile_field_prompt(locale: Locale, i18n: &I18n, field: &str, value: &str) -
 
 /// A user profile rendered from the account row; the self profile swaps the friend
 /// actions for an edit button.
+// The page is identified by these values; a struct would be a second name for the five that already have names.
+#[allow(clippy::too_many_arguments)]
 #[must_use]
 pub fn profile_page(
     locale: Locale,
@@ -2258,6 +2260,8 @@ fn account_section(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
 /// The settings page. One page with the sections as tabs, because every tab describes the same account: a second page
 /// that repeated any of them would be a second place to keep the same fact true. Every number is read from a store;
 /// nothing is inferred from a filename.
+// Four panels of one page: the length is the four tabs, not four responsibilities.
+#[allow(clippy::too_many_lines)]
 #[must_use]
 pub fn settings_page(
     locale: Locale,
@@ -2634,7 +2638,7 @@ pub fn auth_layout(
     i18n: &I18n,
     assets: &AssetUrls,
     title_key: &str,
-    content: Markup,
+    content: &Markup,
 ) -> Markup {
     let site_name = i18n.t(locale, "site.name");
     let page_title = i18n.t(locale, title_key);
@@ -2684,7 +2688,7 @@ pub fn auth_layout(
 const DISCORD_INVITE: &str = "https://discord.gg/UF79bfXVN";
 const PAYPAL_DONATE: &str = "https://www.paypal.com/donate/?hosted_button_id=QK29CCSAUN82A";
 
-/// PayPal's mark, in its two tones.
+/// `PayPal`'s mark, in its two tones.
 const PAYPAL_MARK: &str = "M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.983 5.05-4.349 6.797-8.647 6.797h-2.19c-.524 0-.968.382-1.05.9l-1.12 7.106z";
 const PAYPAL_MARK_BACK: &str = "M21.222 6.917a3.35 3.35 0 0 0-.607-.541c-.013.076-.026.175-.041.254-.93 4.778-4.005 7.201-9.138 7.201h-2.19a.563.563 0 0 0-.556.479l-1.187 7.527h-.506l-.24 1.516a.56.56 0 0 0 .554.647h3.882c.46 0 .85-.334.922-.788.06-.26.76-4.852.816-5.09a.932.932 0 0 1 .923-.788h.58c3.76 0 6.705-1.528 7.565-5.946.36-1.847.174-3.388-.777-4.471z";
 
@@ -2731,7 +2735,7 @@ pub fn signin_page(
         }
         p class="auth-foot" { a href="/signup" { (i18n.t(locale, "auth.to_signup")) } }
     };
-    auth_layout(locale, i18n, assets, "auth.signin.title", content)
+    auth_layout(locale, i18n, assets, "auth.signin.title", &content)
 }
 
 /// The sign-up page. One provider, so there is nothing to choose, and the details come after the provider has answered.
@@ -2756,7 +2760,7 @@ pub fn signup_page(
         }
         p class="auth-foot" { a href="/login" { (i18n.t(locale, "auth.to_signin")) } }
     };
-    auth_layout(locale, i18n, assets, "auth.signup.title", content)
+    auth_layout(locale, i18n, assets, "auth.signup.title", &content)
 }
 
 /// What the profile step needs to render. A struct, so the page keeps one shape as it gains fields.
@@ -2781,6 +2785,8 @@ pub struct WelcomePage<'a> {
 }
 
 /// The profile step (`/welcome`): the second half of signing up, and the only page a half-made account can reach.
+// One card of three fields and their refusals; the length is the form, not a second responsibility.
+#[allow(clippy::too_many_lines)]
 #[must_use]
 pub fn welcome_page(
     locale: Locale,
@@ -2915,7 +2921,7 @@ pub fn welcome_page(
             a href="/signout" { (i18n.t(locale, "welcome.signout")) }
         }
     };
-    auth_layout(locale, i18n, assets, "welcome.title", content)
+    auth_layout(locale, i18n, assets, "welcome.title", &content)
 }
 
 /// The recovery codes, shown once, as a page rather than plain text.
@@ -3035,6 +3041,8 @@ mod tests {
     }
 
     #[test]
+    // One page, one list of what it must contain.
+    #[allow(clippy::too_many_lines)]
     fn f19_home_page_stays_within_budget() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();

@@ -1,5 +1,9 @@
 //! Compiled-in migration inventory and web-schema invariants.
 //!
+//! The inventory is the only list of migrations the build knows about, so a file that exists in
+//! `migrations/` and is missing here is invisible to every structural test. `f09_inventory_matches_the_directory`
+//! is the lane that notices.
+//!
 //! @requirements F-09
 
 /// Migration files, in order. The `migrate` command embeds the same directory.
@@ -61,6 +65,13 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         )),
     ),
     (
+        "0009_discord_identity.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0009_discord_identity.sql"
+        )),
+    ),
+    (
         "0010_profile.sql",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -72,6 +83,34 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../migrations/0011_user_number.sql"
+        )),
+    ),
+    (
+        "0012_handle_rules.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0012_handle_rules.sql"
+        )),
+    ),
+    (
+        "0013_platform_identity.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0013_platform_identity.sql"
+        )),
+    ),
+    (
+        "0014_asset_spine.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0014_asset_spine.sql"
+        )),
+    ),
+    (
+        "0015_avatar.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0015_avatar.sql"
         )),
     ),
 ];
@@ -104,9 +143,14 @@ pub fn table_names(sql: &str) -> Vec<String> {
 }
 
 /// Extract columns per table from the deliberately simple migration format.
+///
+/// `CREATE TABLE` blocks are read line by line, and `ALTER TABLE ... ADD COLUMN` is appended to
+/// the table it names. Migrations in this tree add columns in both ways (0010 adds the profile
+/// fields, 0011 the user number, 0013 the account key), and an inventory that only saw the first
+/// shape would silently miss every later one.
 #[must_use]
 pub fn table_columns(sql: &str) -> Vec<(String, Vec<String>)> {
-    let mut tables = Vec::new();
+    let mut tables: Vec<(String, Vec<String>)> = Vec::new();
     let mut current: Option<(String, Vec<String>)> = None;
     for line in sql.lines() {
         let line = line.trim();
@@ -124,6 +168,14 @@ pub fn table_columns(sql: &str) -> Vec<(String, Vec<String>)> {
         if line == ");" {
             if let Some(table) = current.take() {
                 tables.push(table);
+            }
+            continue;
+        }
+        if let Some(column) = added_column(line) {
+            if let Some((_, columns)) = tables.iter_mut().find(|(name, _)| name == &column.0)
+                && !columns.contains(&column.1)
+            {
+                columns.push(column.1);
             }
             continue;
         }
@@ -148,9 +200,98 @@ pub fn table_columns(sql: &str) -> Vec<(String, Vec<String>)> {
     tables
 }
 
+/// `(table, column)` when the line is an `ALTER TABLE ... ADD COLUMN`.
+fn added_column(line: &str) -> Option<(String, String)> {
+    let rest = line.strip_prefix("ALTER TABLE ")?;
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let table = words.first()?.trim_matches('"').to_owned();
+    // Only `ADD [COLUMN] name`; `ALTER COLUMN name SET ...` and `DROP CONSTRAINT` are not new
+    // columns, and counting them would duplicate the inventory.
+    let position = words
+        .iter()
+        .position(|word| word.eq_ignore_ascii_case("ADD"))?;
+    let mut index = position + 1;
+    if words.get(index)?.eq_ignore_ascii_case("COLUMN") {
+        index += 1;
+    }
+    let column = words.get(index)?.trim_matches('"').to_owned();
+    // `ADD CONSTRAINT`, `ADD PRIMARY KEY`, `ADD UNIQUE` and `ADD CHECK` are constraints, not
+    // columns; an inventory that counted them would demand a purpose for a constraint name.
+    if matches!(
+        column.to_ascii_uppercase().as_str(),
+        "CONSTRAINT" | "PRIMARY" | "UNIQUE" | "CHECK" | "FOREIGN"
+    ) {
+        return None;
+    }
+    Some((table, column))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn directory_migrations() -> Vec<String> {
+        let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migrations");
+        let mut names: Vec<String> = std::fs::read_dir(directory)
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                if path.extension()? != "sql" {
+                    return None;
+                }
+                Some(path.file_name()?.to_string_lossy().into_owned())
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn f09_inventory_matches_the_directory() {
+        let listed: Vec<String> = MIGRATIONS
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .collect();
+        assert_eq!(
+            listed,
+            directory_migrations(),
+            "the compiled inventory and migrations/ disagree; a missing file is invisible to every schema test"
+        );
+    }
+
+    #[test]
+    fn f09_migration_numbers_are_contiguous_from_one() {
+        for (expected, (name, _)) in MIGRATIONS.iter().enumerate() {
+            let number = name
+                .get(..4)
+                .and_then(|prefix| prefix.parse::<usize>().ok())
+                .unwrap_or_default();
+            assert_eq!(number, expected + 1, "gap or out-of-order migration {name}");
+        }
+    }
+
+    #[test]
+    fn f09_account_key_is_the_first_fifteen_hex_digits() {
+        let sql = migration_sql();
+        assert!(
+            sql.contains("substr(replace(id::text, '-', ''), 1, 15))::bit(60)::bigint"),
+            "the SQL derivation must be the same 60 bits the engine computes"
+        );
+        assert!(sql.contains("account_key_platform_only"));
+        assert!(sql.contains("CHECK (role = 'system' OR account_key <> 0)"));
+    }
+
+    #[test]
+    fn f09_platform_account_cannot_be_promoted_deleted_or_renamed() {
+        let sql = migration_sql();
+        assert!(sql.contains("no account can be promoted to the platform account"));
+        assert!(sql.contains("cannot be deleted, closed, renamed or renumbered"));
+        assert!(
+            sql.contains(
+                "CHECK ((role = 'system') = (id = '00000000-0000-0000-0000-000000000001'))"
+            )
+        );
+    }
 
     #[test]
     fn f09_web_schema_has_no_ledger() {
@@ -179,5 +320,82 @@ mod tests {
         assert!(tables.contains(&"launch_code".to_owned()));
         assert!(tables.contains(&"presence".to_owned()));
         assert!(tables.contains(&"game_daily".to_owned()));
+        assert!(tables.contains(&"user_number_redirect".to_owned()));
+    }
+
+    #[test]
+    fn f25_the_asset_spine_deduplicates_bytes_and_scopes_slugs() {
+        let sql = migration_sql();
+        assert!(
+            sql.contains("UNIQUE (account_id, slug)"),
+            "a slug is unique per owner, not globally"
+        );
+        assert!(sql.contains("PRIMARY KEY (asset_id, version)"));
+        assert!(
+            sql.contains("ON CONFLICT (hash) DO UPDATE"),
+            "a second wearer of the same bytes must add a reference, not a row"
+        );
+        assert!(sql.contains("refcount = content_object.refcount + 1"));
+        assert!(sql.contains("CREATE VIEW experience_published"));
+        assert!(sql.contains("FUNCTION asset_rename"));
+        for table in [
+            "asset",
+            "asset_version",
+            "asset_slug_history",
+            "content_object",
+        ] {
+            assert!(table_names(&sql).contains(&table.to_owned()), "{table}");
+        }
+        for registry in ["asset_kind", "wear_channel"] {
+            assert!(
+                !sql.contains(&format!("INSERT INTO {registry}")),
+                "{registry} is empty until the cooker or Insert populates it"
+            );
+        }
+        assert!(
+            !sql.contains("CREATE TABLE entitlement"),
+            "the entitlement ledger is not a web table; D1 must not grow one"
+        );
+    }
+
+    #[test]
+    fn f26_the_avatar_tables_deduplicate_by_hash_and_release_after_grace() {
+        let sql = migration_sql();
+        for table in ["avatar_look", "avatar", "avatar_revision", "avatar_preset"] {
+            assert!(table_names(&sql).contains(&table.to_owned()), "{table}");
+        }
+        assert!(sql.contains("ALTER TABLE experience ADD COLUMN look_hash"));
+        assert!(
+            sql.contains("reclaim_after = p_now + 604800"),
+            "an unreferenced look starts the same seven day window as a content object"
+        );
+        assert!(sql.contains("avatar_look_references"));
+        assert!(
+            sql.contains("AFTER INSERT OR UPDATE OR DELETE ON avatar"),
+            "an account erase must release the looks its cascade drops"
+        );
+        assert!(sql.contains("CREATE FUNCTION avatar_look_sweep"));
+        assert!(
+            !sql.contains("preview_bytes"),
+            "the preview is a local cache, not a shared column"
+        );
+    }
+
+    #[test]
+    fn f09_altered_columns_are_visible_to_the_inventory() {
+        let sql = migration_sql();
+        let account = table_columns(&sql)
+            .into_iter()
+            .find(|(table, _)| table == "account")
+            .map(|(_, columns)| columns)
+            .unwrap();
+        for column in [
+            "display_name",
+            "date_of_birth",
+            "user_number",
+            "account_key",
+        ] {
+            assert!(account.contains(&column.to_owned()), "account.{column}");
+        }
     }
 }

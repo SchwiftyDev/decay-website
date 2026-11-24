@@ -61,10 +61,10 @@ impl LocalKey {
         *hasher.finalize().as_bytes()
     }
 
-    /// HMAC-SHA256 over the concatenation of `parts`, keyed by the raw key bytes.
+    /// `HMAC-SHA256` over the concatenation of `parts`, keyed by the raw key bytes.
     ///
     /// The edge signature uses this rather than [`Self::keyed_hash`] because the signer is a Cloudflare
-    /// Worker, whose WebCrypto offers HMAC-SHA256 and no BLAKE3. The key travels as base64url and both sides
+    /// Worker, whose `WebCrypto` offers `HMAC-SHA256` and no `BLAKE3`. The key travels as `base64url` and both sides
     /// decode it first, so the same 32 bytes key the hash on either end.
     #[must_use]
     pub fn hmac_sha256(&self, parts: &[&[u8]]) -> [u8; 32] {

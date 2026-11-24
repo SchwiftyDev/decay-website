@@ -9,7 +9,9 @@
 pub mod accounts;
 pub mod analytics;
 pub mod analytics_bundle;
+pub mod avatar;
 pub mod budget;
+pub mod catalog;
 pub mod catalogue;
 pub mod db;
 pub mod idempotency;
@@ -22,7 +24,7 @@ pub mod storage;
 
 pub use accounts::{
     AccountRole, AccountRow, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT,
-    RecoveryCode, RecoveryCodeHash, check_handle, generate_recovery_codes,
+    RecoveryCode, RecoveryCodeHash, account_key, check_handle, generate_recovery_codes,
 };
 pub use analytics::{
     AnalyticsStore, Daily, K_ANONYMITY, MAX_DAYS, MemoryAnalytics, OwnedExperience, PgAnalytics,
@@ -32,7 +34,15 @@ pub use analytics_bundle::{
     Event, EventKind, MAX_EVENTS, MAX_SEGMENT_BYTES, Quota, QuotaRefusal, QuotaUsage, Segment,
     admit_quota, consolidate, parse_segment, rollup,
 };
+pub use avatar::{
+    Adjust, AssetPin, AvatarStore, Avatars, Look, LookRefusal, MAX_PRESETS, PgAvatars, Piece,
+    Preset, PresetOutcome, PresetVisibility, REVISIONS_KEPT, SaveOutcome, SavedAvatar, Side,
+};
 pub use budget::{Budget, BudgetTable, Line, REQUIRED_METRICS, Verdict, window_for};
+pub use catalog::{
+    Asset, AssetVersion, Catalog, CatalogCursor, CatalogError, CatalogPage, CatalogQuery,
+    ContentObject, ContentObjects, Custody, License, NewAsset, PgCatalog, check_slug,
+};
 pub use catalogue::{Catalogue, Entry, Moderation};
 pub use db::Db;
 pub use idempotency::{

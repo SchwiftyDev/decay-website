@@ -4,8 +4,8 @@
 //! a scanner or an attempt to skip the Worker's map, so the origin answers 404 and logs the miss - it never
 //! explains that it is the origin. The signature is HMAC-SHA256 over the method, the path, the body digest and a
 //! timestamp, separated by newlines; the timestamp bounds replay to [`MAX_SKEW_SECS`], and the body digest means a
-//! captured header cannot carry different bytes to the same path inside that window. HMAC-SHA256 rather than
-//! [`LocalKey::keyed_hash`] because the signer is a Cloudflare Worker, and WebCrypto has no BLAKE3.
+//! captured header cannot carry different bytes to the same path inside that window. `HMAC-SHA256` rather than
+//! [`LocalKey::keyed_hash`] because the signer is a Cloudflare Worker, and `WebCrypto` has no `BLAKE3`.
 //!
 //! Buffering the body to hash it is bounded by `security.max_body_bytes` and only happens on dynamic paths, which
 //! are the ones that carry a form or a `/v1` command. A rendered page never comes through here.

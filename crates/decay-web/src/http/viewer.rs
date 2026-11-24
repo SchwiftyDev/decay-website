@@ -130,9 +130,6 @@ fn profile_path(path: &str) -> bool {
     // The stylesheets used to sit here as bare paths; they are content-addressed under `/static/` now, which the
     // prefix list below already allows.
     const EXACT: [&str; 5] = ["/welcome", "/signout", "/robots.txt", "/healthz", "/readyz"];
-    if EXACT.contains(&path) {
-        return true;
-    }
     // The provider round trip only. `/auth/device` is deliberately absent: approving an editor is something an
     // account does, and a half-made account has not finished being one yet.
     const PREFIX: [&str; 5] = [
@@ -142,6 +139,9 @@ fn profile_path(path: &str) -> bool {
         "/favicon",
         "/.well-known/",
     ];
+    if EXACT.contains(&path) {
+        return true;
+    }
     PREFIX.iter().any(|prefix| path.starts_with(prefix))
 }
 

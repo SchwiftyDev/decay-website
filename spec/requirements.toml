@@ -97,7 +97,7 @@ status = "foundation"
 tier = "D"
 target_tier = "A"
 modules = ["play.rs"]
-tests = ["f08_launch_code_is_single_use_and_origin_bound", "f08_launch_code_never_carries_a_session"]
+tests = ["f08_launch_code_is_single_use_origin_bound_and_account_bound", "f08_launch_intent_never_carries_a_session"]
 notes = "consumed codes are removed atomically. The value maps to an experience id, never to a session or token."
 
 [[requirement]]
@@ -107,8 +107,11 @@ directives = ["W7", "W8"]
 status = "foundation"
 tier = "D"
 target_tier = "D"
-modules = ["data/db.rs", "data/schema.rs"]
-tests = ["f09_web_schema_has_no_ledger"]
+modules = ["data/db.rs", "data/schema.rs", "data/accounts.rs"]
+tests = [
+  "f09_web_schema_has_no_ledger",
+  "f09_the_account_key_matches_the_sql_derivation",
+]
 notes = "SERIALIZABLE is the default multi-row isolation. The app role cannot run DDL; migrations use a separate command and credential."
 
 [[requirement]]
@@ -284,3 +287,48 @@ target_tier = "D"
 modules = ["http/health.rs", "shutdown.rs"]
 tests = ["f24_readiness_requires_database_in_production", "f24_shutdown_is_idempotent_and_wakes_waiters"]
 notes = "Readiness never claims a dependency is up when it is not. Running shards are never contacted."
+
+[[requirement]]
+id = "F-25"
+title = "The asset spine scopes slugs to their owner and stores identical bytes once"
+directives = ["W8", "W23"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["data/catalog.rs"]
+tests = [
+  "f25_one_object_serves_two_assets_and_two_experiences",
+  "f25_the_asset_spine_deduplicates_bytes_and_scopes_slugs",
+  "f25_slugs_are_owner_scoped_and_retired_slugs_never_return",
+  "f25_an_unchanged_publish_writes_no_version_and_a_changed_size_is_refused",
+  "f25_the_catalog_holds_25k_and_pages_in_under_15ms",
+  "f25_hidden_assets_are_visible_only_to_their_owner",
+  "f25_a_page_larger_than_the_limit_is_refused",
+  "f25_cursors_round_trip_and_resume",
+]
+notes = "A content_object is one row per hash, whatever wears it. Asset slugs are unique per owner, and a retired slug keeps resolving and cannot be minted again by the same owner. The 25,000-asset page budget is measured, not assumed."
+
+[[requirement]]
+id = "F-26"
+title = "A saved look is canonical content addressed by its hash and shared by every account wearing it"
+directives = ["W8", "W23"]
+status = "foundation"
+tier = "D"
+target_tier = "C"
+modules = ["data/avatar.rs", "routes/character.rs"]
+tests = [
+  "f26_the_canonical_codec_is_sorted_and_whitespace_free",
+  "f26_key_order_in_the_input_cannot_change_the_hash",
+  "f26_the_canonical_codec_round_trips_ten_thousand_looks",
+  "f26_an_unknown_channel_and_an_out_of_limit_adjustment_are_refused_by_name",
+  "f26_a_float_an_unknown_field_and_an_oversized_record_are_refused",
+  "f26_two_accounts_wearing_one_look_store_one_row",
+  "f26_an_unchanged_save_writes_no_revision_and_a_stale_edit_conflicts",
+  "f26_old_revisions_are_trimmed_to_five_pointers",
+  "f26_presets_are_pointers_capped_at_ten",
+  "f26_deleting_an_account_leaves_no_orphan_look_but_a_pinned_look_survives",
+  "f26_a_stale_edit_answers_409_and_names_the_current_revision",
+  "f26_a_refused_look_names_the_channel_it_could_not_accept",
+  "f26_the_avatar_tables_deduplicate_by_hash_and_release_after_grace",
+]
+notes = "The canonical record is integer-only, sorted, <= 2 KiB and hashed with BLAKE3. Looks are deduplicated by construction and reclaimed only when nothing names them and seven days have passed. An unchanged save writes no revision; a stale expected_revision is a 409."

@@ -7,7 +7,12 @@
 //!
 //! As in the crate's own test modules, a failed assertion is how these end: `expect` and `panic` are the test's
 //! vocabulary, not error handling.
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::unwrap_used
+)]
 //!
 //! The migrations are applied by the test itself, so a fresh database is enough; the CLI's `migrate` command and this
 //! file share one `_sqlx_migrations` history.

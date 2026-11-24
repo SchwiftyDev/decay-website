@@ -142,6 +142,38 @@ purpose = "Ordering and retention."
 [[table.column]]
 name = "deleted_at"
 purpose = "When the handle was released; never shown to another account."
+[[table.column]]
+name = "display_name"
+purpose = "The name the person chose; nullable until /welcome is finished."
+[[table.column]]
+name = "date_of_birth"
+purpose = "Self-declared birth date in ISO form; nullable until /welcome is finished."
+[[table.column]]
+name = "user_number"
+purpose = "Small public profile number, assigned once and never reused."
+[[table.column]]
+name = "account_key"
+purpose = "Private 60-bit engine key derived from the UUID; 0 is the platform only."
+
+[[table]]
+name = "user_number_redirect"
+retention = "Forever; one row per number move"
+deletion = "Never deleted: a move that happened must keep redirecting."
+[[table.column]]
+name = "old_number"
+purpose = "The number the account used to hold, and the path that must 301."
+[[table.column]]
+name = "old_handle"
+purpose = "The handle segment at the time of the move, so the old URL resolves to one account."
+[[table.column]]
+name = "new_number"
+purpose = "The number the same account holds now."
+[[table.column]]
+name = "account_id"
+purpose = "The account that moved, so the redirect can be audited."
+[[table.column]]
+name = "moved_at"
+purpose = "When the move happened, for auditing the one-time grant of number 1."
 
 [[table]]
 name = "account_credential"
@@ -236,6 +268,12 @@ purpose = "Ordering, and the seven day start of the storage ramp."
 [[table.column]]
 name = "published_at"
 purpose = "The last successful publish; a moderated publish lifts the account's ramp."
+[[table.column]]
+name = "asset_id"
+purpose = "The avatar or asset document this experience publishes, when it has one."
+[[table.column]]
+name = "look_hash"
+purpose = "A look the experience pins, so an NPC's appearance survives the account that authored it."
 
 [[table]]
 name = "storage_object"
@@ -442,3 +480,241 @@ purpose = "Joins the shard refused."
 [[table.column]]
 name = "median_session_ms"
 purpose = "Median session length, from shard ticks."
+
+[[table]]
+name = "asset_kind"
+retention = "Life of the contract; a kind that exists at 1.0 is never removed"
+deletion = "Rows are never deleted; a retired kind keeps its row so history still resolves."
+[[table.column]]
+name = "kind"
+purpose = "The registry key an asset names, and the contract's permanent vocabulary."
+[[table.column]]
+name = "capabilities"
+purpose = "What the kind can do, so a surface asks the registry instead of matching strings."
+[[table.column]]
+name = "manifest_schema"
+purpose = "The manifest shape the cooker and validator check this kind against."
+[[table.column]]
+name = "validation_profile"
+purpose = "Which validation pass a publish of this kind must survive."
+[[table.column]]
+name = "runtime_policy"
+purpose = "How the runtime treats the kind, so policy is data rather than a branch."
+[[table.column]]
+name = "created_at"
+purpose = "When the kind entered the contract."
+
+[[table]]
+name = "wear_channel"
+retention = "Life of the contract"
+deletion = "Rows are never deleted; a channel that existed keeps its row for old documents."
+[[table.column]]
+name = "channel"
+purpose = "The channel's stable name, which documents and assets refer to."
+[[table.column]]
+name = "body_layer"
+purpose = "Which body layer the channel sits on, so draw order is not guessed."
+[[table.column]]
+name = "sort_order"
+purpose = "Order within the layer, so two channels never disagree about who is on top."
+[[table.column]]
+name = "max_pieces"
+purpose = "How many items the channel accepts, which bounds a look before it is saved."
+[[table.column]]
+name = "created_at"
+purpose = "When the channel entered the contract."
+
+[[table]]
+name = "content_object"
+retention = "Until every version drops it, plus the seven day reclaimable window"
+deletion = "A row at zero references past reclaim_after is deleted by the sweep, which frees its bytes."
+[[table.column]]
+name = "hash"
+purpose = "The content hash: one row per distinct byte sequence, whatever names it."
+[[table.column]]
+name = "bytes"
+purpose = "The object's size, charged once no matter how many assets wear it."
+[[table.column]]
+name = "refcount"
+purpose = "How many asset versions name this object, so identical bytes are never stored twice."
+[[table.column]]
+name = "committed_at"
+purpose = "When the bytes were first stored, for retention and diagnosis."
+[[table.column]]
+name = "reclaim_after"
+purpose = "When the last reference went away; the window in which a mistaken delete is recoverable."
+
+[[table]]
+name = "asset"
+retention = "Life of the owning account; moderation hides rather than deletes"
+deletion = "Deleted with the account; a removed asset keeps its row so its slug history still resolves."
+[[table.column]]
+name = "id"
+purpose = "Stable asset identity, independent of the slug."
+[[table.column]]
+name = "account_id"
+purpose = "The creator who owns it, which is also the namespace its slug lives in."
+[[table.column]]
+name = "slug"
+purpose = "The address inside the owner's namespace, unique per owner and never global."
+[[table.column]]
+name = "title"
+purpose = "The public name a person reads in the catalog."
+[[table.column]]
+name = "kind"
+purpose = "The asset_kind registry row that gives the asset its vocabulary and runtime policy."
+[[table.column]]
+name = "moderation"
+purpose = "Visible, hidden or removed; hidden still owns its bytes."
+[[table.column]]
+name = "custody"
+purpose = "Creator or platform, so a closed account's published asset still has a named holder."
+[[table.column]]
+name = "price_debucks"
+purpose = "The asking price in Debucks, or null when the asset is not for sale."
+[[table.column]]
+name = "license"
+purpose = "What a buyer may do with it, so the terms travel with the asset."
+[[table.column]]
+name = "current_version"
+purpose = "The version pointer, so a listing never has to sort versions to find the latest."
+[[table.column]]
+name = "created_at"
+purpose = "Ordering and the owner's catalog history."
+[[table.column]]
+name = "updated_at"
+purpose = "When the row last changed, which a cache and a page both use."
+
+[[table]]
+name = "asset_version"
+retention = "Life of the asset; an old version stays readable after a new one lands"
+deletion = "Deleted with the asset; no version is ever rewritten in place."
+[[table.column]]
+name = "asset_id"
+purpose = "The asset this version belongs to."
+[[table.column]]
+name = "version"
+purpose = "Starts at one and only increases, so a saved revision is ordered without a clock."
+[[table.column]]
+name = "content_hash"
+purpose = "The content object this version names; the same hash adds a reference, not a copy."
+[[table.column]]
+name = "bytes"
+purpose = "The object's size, repeated here so a listing needs no join."
+[[table.column]]
+name = "manifest"
+purpose = "The authored metadata the cooker or Insert writes, checked by the kind registry."
+[[table.column]]
+name = "created_at"
+purpose = "When this version was published."
+
+[[table]]
+name = "asset_slug_history"
+retention = "Forever; one row per rename"
+deletion = "Never deleted except by the asset's own cascade: a move that happened must keep resolving."
+[[table.column]]
+name = "account_id"
+purpose = "The namespace the retired slug belongs to, so another owner may still use it."
+[[table.column]]
+name = "slug"
+purpose = "The address the asset used to hold, which must keep redirecting."
+[[table.column]]
+name = "asset_id"
+purpose = "The asset the old address resolves to."
+[[table.column]]
+name = "retired_at"
+purpose = "When the rename happened, for auditing a move."
+
+[[table]]
+name = "asset_dependency"
+retention = "Life of the dependent asset"
+deletion = "Deleted with either asset; a removed dependency stops resolving, which is the intent."
+[[table.column]]
+name = "asset_id"
+purpose = "The asset that depends on another."
+[[table.column]]
+name = "depends_on"
+purpose = "The asset it depends on, so Insert can compute a closure before publishing."
+[[table.column]]
+name = "mode"
+purpose = "Linked follows the other asset's versions; fork pins the bytes it copied."
+[[table.column]]
+name = "version_range"
+purpose = "The versions the dependency accepts, interpreted by the kind registry."
+[[table.column]]
+name = "created_at"
+purpose = "When the dependency was declared."
+
+[[table]]
+name = "avatar_look"
+retention = "Until the last pointer, preset or pin drops it, plus the seven day reclaimable window"
+deletion = "The sweep deletes a row whose window has closed and that nothing names; a pinned look survives."
+[[table.column]]
+name = "hash"
+purpose = "BLAKE3 of the canonical bytes: the identity of an appearance, not of a person."
+[[table.column]]
+name = "bytes"
+purpose = "The canonical record, stored once so two accounts wearing it cost two pointers."
+[[table.column]]
+name = "created_at"
+purpose = "When the appearance was first stored, for retention and diagnosis."
+[[table.column]]
+name = "reclaim_after"
+purpose = "The end of the window in which an unreferenced look is still recoverable."
+
+[[table]]
+name = "avatar"
+retention = "Life of the account"
+deletion = "Deleted with the account; the look it pointed at is released, not deleted, while anyone else wears it."
+[[table.column]]
+name = "account_id"
+purpose = "The one account whose active look this is."
+[[table.column]]
+name = "look_hash"
+purpose = "The appearance the account wears, which is a shared pointer rather than a copy."
+[[table.column]]
+name = "revision"
+purpose = "The concurrency token a save must state, so two tabs cannot silently lose an edit."
+[[table.column]]
+name = "updated_at"
+purpose = "When the pointer last moved, for diagnosis and the profile's recency."
+
+[[table]]
+name = "avatar_revision"
+retention = "The last five pointers per account"
+deletion = "Deleted with the account, and trimmed as new revisions land; bytes another account wears are untouched."
+[[table.column]]
+name = "account_id"
+purpose = "Whose history this pointer belongs to."
+[[table.column]]
+name = "revision"
+purpose = "The revision number, which orders the history and is the token a save compares."
+[[table.column]]
+name = "look_hash"
+purpose = "The appearance at that revision, kept as a pointer so undo costs no bytes."
+[[table.column]]
+name = "created_at"
+purpose = "When that revision was saved, which is what the editor's undo list shows."
+
+[[table]]
+name = "avatar_preset"
+retention = "Life of the account"
+deletion = "Deleted with the account or by the wearer; the look it named is released, never copied."
+[[table.column]]
+name = "id"
+purpose = "Stable identity, so renaming a preset does not move the row."
+[[table.column]]
+name = "account_id"
+purpose = "The account whose ten presets this belongs to."
+[[table.column]]
+name = "name"
+purpose = "The label inside that account, unique so two outfits cannot share one name."
+[[table.column]]
+name = "look_hash"
+purpose = "The appearance saved under the name, shared with every other wearer of the same bytes."
+[[table.column]]
+name = "visibility"
+purpose = "Private, unlisted or public: sharing a preset shares a pointer, not a record."
+[[table.column]]
+name = "created_at"
+purpose = "When the outfit was saved."

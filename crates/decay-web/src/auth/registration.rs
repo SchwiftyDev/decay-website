@@ -36,6 +36,9 @@ pub struct SignupRequest {
 }
 
 /// The answer a signup gives.
+// Returned once per signup. Boxing the account would make every caller unwrap a box for a value that lives until the
+// request ends.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Eq, PartialEq)]
 pub enum SignupOutcome {
     /// Created. `codes` is the only copy that will ever exist in the clear.
@@ -52,6 +55,9 @@ pub enum SignupOutcome {
 }
 
 /// The answer a sign-in gives.
+// Returned once per sign-in; boxing the account would make every caller unwrap a box for a value that lives until the
+// request ends.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug)]
 pub enum SignInOutcome {
     /// The password matched and a session was written.

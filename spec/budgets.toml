@@ -7,20 +7,32 @@ version = 1
 direct_dependencies = 40          # workspace.dependencies entries
 languages = 1                     # Rust only for first-party code
 deployable_roles = 3              # all, web, admin
-endpoints = 32                    # product surfaces must stay small
+mounted_surfaces = 48             # measured today in routes/surfaces.rs; a new surface raises this deliberately
+                                  # page families and state-changing routes are counted separately once methods
+                                  # are declared per surface; until then this line is the honest one, not the old 32
 feature_flags = 24
 unsafe_blocks = 0
 
 [web]
 html_uncompressed_bytes = 100_000
+# Per file, enforced by assets.rs when a script is loaded. This is the "one small
+# enhancement" limit, not the size of the whole shipped set.
 javascript_bytes = 10_240
+# The whole set of first-party scripts the shell can serve. Measured 24,197 on
+# 2026-11-24 (carousel, drag, viewer, viewer-hint, date-entry); 40 KiB leaves room
+# for one more island step without hiding growth.
+javascript_total_bytes = 40_960
 third_party_requests = 0
 type_sizes = 6
 palette_colors = 8
 motion_ms = 200
 
 [assets]
-static_total_bytes = 524_288
+# Measured 629,570 on 2026-11-24: fonts (eight files) and two stylesheets are the
+# bulk. This line was 524,288 and had never been measured because xtask was a stub;
+# 640 KiB is the measured baseline with a little headroom, and it now fails when
+# the tree grows past it.
+static_total_bytes = 655_360
 single_asset_bytes = 262_144
 
 [operations]

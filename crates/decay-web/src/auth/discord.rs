@@ -282,7 +282,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn f10_only_a_local_path_may_be_returned_to() {
         assert_eq!(
             safe_next("/auth/device?user_code=ABCD-EFGH").as_deref(),

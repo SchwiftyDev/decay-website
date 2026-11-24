@@ -9,7 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
+use sqlx::PgPool;
 use tracing_subscriber::EnvFilter;
+use uuid::Uuid;
 
 use crate::config::{LogFormat, Settings};
 use crate::error::{Error, Result};
@@ -41,6 +43,15 @@ pub enum Command {
         /// One handle to look up. Without it, the twenty newest accounts.
         #[arg(long)]
         handle: Option<String>,
+    },
+    /// Create the platform account, drop disposable pre-launch accounts and grant number 1 (D0/D2).
+    SchemaFlush {
+        /// Print the report and write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Perform every change in one transaction.
+        #[arg(long)]
+        apply: bool,
     },
     /// Render a capture of the public shell into a directory (P2).
     Render {
@@ -74,6 +85,14 @@ pub async fn run() -> Result<()> {
             Ok(())
         }
         Command::Migrate => migrate(&settings).await,
+        Command::SchemaFlush { dry_run, apply } => {
+            if dry_run == apply {
+                return Err(Error::Config(
+                    "choose exactly one of --dry-run or --apply".to_owned(),
+                ));
+            }
+            schema_flush(&settings, apply).await
+        }
         Command::Account { handle } => account(&settings, handle.as_deref()).await,
         Command::Render {
             catalogue,
@@ -131,7 +150,7 @@ fn init_logging(settings: &Settings) -> Result<()> {
 
 /// Print where the account table lives and the rows in it.
 ///
-/// Accounts are not in a bucket and not in D1: they are rows in PostgreSQL. The command exists because "where is my
+/// Accounts are not in a bucket and not in `D1`: they are rows in `PostgreSQL`. The command exists because "where is my
 /// account" deserves an answer with the row in it, and because the database's own data directory is the thing an
 /// operator actually needs when a backup or a restore is the question.
 async fn account(settings: &Settings, handle: Option<&str>) -> Result<()> {
@@ -197,6 +216,250 @@ async fn account(settings: &Settings, handle: Option<&str>) -> Result<()> {
     println!(
         "{} account rows, {} identity links, {} live sessions",
         counts.0, counts.1, counts.2
+    );
+    Ok(())
+}
+
+/// The chosen, not generated, platform identity. Every environment agrees on this row.
+const PLATFORM_ID: Uuid = Uuid::from_u128(1);
+
+/// What the flush found. A dry run and an apply compute the same report.
+struct FlushReport {
+    total: i64,
+    live: i64,
+    published: i64,
+    platform: i64,
+    disposable: Vec<Uuid>,
+    number_one: Option<i64>,
+    handle_taken: Option<String>,
+}
+
+impl FlushReport {
+    fn print(&self) {
+        println!(
+            "accounts: {} total, {} open, {} own published work, {} disposable, {} platform",
+            self.total,
+            self.live,
+            self.published,
+            self.disposable.len(),
+            self.platform
+        );
+        match self.number_one {
+            Some(number) => println!("number 1: held (row with number {number})"),
+            None => println!("number 1: free"),
+        }
+        if let Some(state) = &self.handle_taken {
+            println!("handle `decay`: held by a {state} row");
+        }
+    }
+}
+
+/// Count what the flush would touch, without writing anything.
+async fn flush_report(pool: &PgPool) -> Result<FlushReport> {
+    // The asset and entitlement tables arrive in D1; the flush works before and after them.
+    let has_asset: bool = sqlx::query_scalar("SELECT to_regclass('public.asset') IS NOT NULL")
+        .fetch_one(pool)
+        .await?;
+    let has_entitlement: bool =
+        sqlx::query_scalar("SELECT to_regclass('public.entitlement') IS NOT NULL")
+            .fetch_one(pool)
+            .await?;
+    let extra = format!(
+        "{}{}",
+        if has_asset {
+            " AND NOT EXISTS (SELECT 1 FROM asset s WHERE s.account_id = a.id)"
+        } else {
+            ""
+        },
+        if has_entitlement {
+            " AND NOT EXISTS (SELECT 1 FROM entitlement t WHERE t.account_id = a.id)"
+        } else {
+            ""
+        }
+    );
+    let disposable_sql = format!(
+        "SELECT a.id FROM account a \
+         WHERE a.role <> 'system' AND a.state <> 'deleted' \
+           AND NOT EXISTS (SELECT 1 FROM experience e WHERE e.account_id = a.id){extra}"
+    );
+    let disposable: Vec<Uuid> = sqlx::query_scalar(&disposable_sql).fetch_all(pool).await?;
+
+    let total: i64 = sqlx::query_scalar("SELECT count(*) FROM account")
+        .fetch_one(pool)
+        .await?;
+    let live: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM account WHERE state <> 'deleted' AND role <> 'system'",
+    )
+    .fetch_one(pool)
+    .await?;
+    let published: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM account a WHERE a.role <> 'system' \
+           AND EXISTS (SELECT 1 FROM experience e WHERE e.account_id = a.id)",
+    )
+    .fetch_one(pool)
+    .await?;
+    let platform: i64 = sqlx::query_scalar("SELECT count(*) FROM account WHERE role = 'system'")
+        .fetch_one(pool)
+        .await?;
+    let number_one: Option<i64> =
+        sqlx::query_scalar("SELECT user_number FROM account WHERE user_number = 1 LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+    // The platform row holds `decay` by design; a second flush must see its own handle as the expected state, not as
+    // a collision with a person. Without this exclusion `--apply` is only ever runnable once.
+    let handle_taken: Option<String> = sqlx::query_scalar(
+        "SELECT state FROM account WHERE handle = 'decay' AND role <> 'system' LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(FlushReport {
+        total,
+        live,
+        published,
+        platform,
+        disposable,
+        number_one,
+        handle_taken,
+    })
+}
+
+/// Remove disposable accounts, close the rest without moving ownership, and grant number 1.
+async fn flush_apply(pool: &PgPool, report: &FlushReport) -> Result<(u64, u64, bool)> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("LOCK TABLE account IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *transaction)
+        .await?;
+
+    let removed = if report.disposable.is_empty() {
+        0
+    } else {
+        sqlx::query("DELETE FROM account WHERE id = ANY($1)")
+            .bind(&report.disposable)
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected()
+    };
+
+    let closed = sqlx::query(
+        "UPDATE account a SET state = 'deleted', deleted_at = (EXTRACT(EPOCH FROM now()) * 1000)::bigint \
+         WHERE a.role <> 'system' AND a.state <> 'deleted' \
+           AND EXISTS (SELECT 1 FROM experience e WHERE e.account_id = a.id)",
+    )
+    .execute(&mut *transaction)
+    .await?
+    .rows_affected();
+
+    // A live holder of 1 is moved only when it still exists after the sweep; a closed row keeps
+    // its number, because repointing a number at a second person is the one thing this forbids.
+    let mover: Option<(Uuid, Option<String>, i64)> = sqlx::query_as(
+        "SELECT id, handle, user_number FROM account \
+         WHERE user_number = 1 AND role <> 'system' AND state <> 'deleted' LIMIT 1",
+    )
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if let Some((id, handle, old_number)) = mover {
+        let next: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(user_number), 0) + 1 FROM account")
+            .fetch_one(&mut *transaction)
+            .await?;
+        sqlx::query("UPDATE account SET user_number = $1 WHERE id = $2")
+            .bind(next)
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query(
+            "INSERT INTO user_number_redirect (old_number, old_handle, new_number, account_id, moved_at) \
+             VALUES ($1, $2, $3, $4, (EXTRACT(EPOCH FROM now()) * 1000)::bigint)",
+        )
+        .bind(old_number)
+        .bind(handle.unwrap_or_default())
+        .bind(next)
+        .bind(id)
+        .execute(&mut *transaction)
+        .await?;
+    }
+
+    let platform_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM account WHERE id = $1)")
+            .bind(PLATFORM_ID)
+            .fetch_one(&mut *transaction)
+            .await?;
+    let created = if platform_exists {
+        false
+    } else {
+        let free_one: bool =
+            sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM account WHERE user_number = 1)")
+                .fetch_one(&mut *transaction)
+                .await?;
+        let number: i64 = if free_one {
+            1
+        } else {
+            sqlx::query_scalar("SELECT COALESCE(MAX(user_number), 0) + 1 FROM account")
+                .fetch_one(&mut *transaction)
+                .await?
+        };
+        sqlx::query(
+            "INSERT INTO account \
+               (id, pseudonym, handle, role, state, created_at, user_number, account_key, display_name) \
+             VALUES ($1, 'system:decay:platform', 'decay', 'system', 'active', \
+                     (EXTRACT(EPOCH FROM now()) * 1000)::bigint, $2, 0, 'Decay')",
+        )
+        .bind(PLATFORM_ID)
+        .bind(number)
+        .execute(&mut *transaction)
+        .await?;
+        true
+    };
+
+    sqlx::query(
+        "SELECT setval('account_user_number_seq', \
+         GREATEST((SELECT COALESCE(MAX(user_number), 1) FROM account), 1), true)",
+    )
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok((removed, closed, created))
+}
+
+/// The one-shot maintenance command behind "flush the user ids".
+///
+/// `--dry-run` computes the same report as `--apply` and writes nothing. `--apply` runs in one
+/// transaction: disposable accounts are removed, accounts that still own published work are closed
+/// without losing ownership, number 1 is granted when no row holds it, and the sequence advances
+/// past every issued number. A number is never repointed at a different person.
+async fn schema_flush(settings: &Settings, apply: bool) -> Result<()> {
+    let url = settings
+        .database
+        .url()
+        .ok_or(Error::NotConfigured("database.url"))?;
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(url)
+        .await?;
+    let report = flush_report(&pool).await?;
+    report.print();
+
+    if !apply {
+        println!("dry run: nothing written");
+        pool.close().await;
+        return Ok(());
+    }
+    if report.handle_taken.is_some() {
+        return Err(Error::Config(
+            "the handle `decay` is already held; free it before granting the platform account"
+                .to_owned(),
+        ));
+    }
+
+    let (removed, closed, created) = flush_apply(&pool, &report).await?;
+    pool.close().await;
+    println!(
+        "applied: {removed} disposable rows removed, {closed} accounts closed, platform {}",
+        if created {
+            "created"
+        } else {
+            "already present"
+        }
     );
     Ok(())
 }
