@@ -19,7 +19,7 @@ use crate::routes::catalog::viewer_account;
 use crate::routes::catalog_pages::{card, owners_of};
 use crate::routes::device::current_session_checked;
 use crate::templates::{
-    CatalogCard, FriendRow, HOME_FRIEND_LIMIT, HOME_RAIL_LIMIT, HomeView, home_page, listings_page,
+    CatalogCard, FriendRow, HOME_FRIEND_LIMIT, HOME_RAIL_LIMIT, HomeView, home_page,
 };
 
 /// Redirect the bare origin to the canonical home path.
@@ -145,27 +145,6 @@ fn friend_row(friend: crate::data::friends::Friend) -> FriendRow {
         display_name: friend.display_name.unwrap_or(friend.handle),
         user_number: friend.user_number.to_string(),
     }
-}
-
-/// Listing rails, one section per discovery heading, each saying what it does not have yet.
-pub async fn listings(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let locale = state.i18n.negotiate(
-        headers
-            .get(header::ACCEPT_LANGUAGE)
-            .and_then(|value| value.to_str().ok()),
-    );
-    let page = listings_page(locale, &state.i18n, &state.asset_urls).into_string();
-    let mut response = Html(page).into_response();
-    let response_headers = response.headers_mut();
-    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
-        response_headers.insert(header::CONTENT_LANGUAGE, value);
-    }
-    response_headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
-    response_headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=60"),
-    );
-    response
 }
 
 /// The site is not indexed while it has no published games to index.

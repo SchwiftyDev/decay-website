@@ -54,7 +54,9 @@ pub fn router(state: AppState) -> Router {
     let router = Router::new()
         .route(PublicSurface::Root.path(), get(home::root))
         .route(PublicSurface::Home.path(), get(home::home))
-        .route(PublicSurface::Listings.path(), get(home::listings))
+        // The legacy listings and discovery walls painted an empty game surface. Their URLs are permanent
+        // redirects to the catalog, which is the one real list of work.
+        .route(PublicSurface::Listings.path(), get(discover::wall))
         // The topbar search form has posted here since the shell was drawn; the catalog's query reader is the
         // honest answer, so a search is the same read as `/catalog?q=`.
         .route(
@@ -63,12 +65,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route(PublicSurface::Recent.path(), get(discover::recent))
         .route(PublicSurface::Favourites.path(), get(discover::favourites))
-        .route(PublicSurface::Popular.path(), get(discover::popular))
-        .route(PublicSurface::Trending.path(), get(discover::trending))
-        .route(PublicSurface::Promising.path(), get(discover::promising))
+        .route(PublicSurface::Popular.path(), get(discover::wall))
+        .route(PublicSurface::Trending.path(), get(discover::wall))
+        .route(PublicSurface::Promising.path(), get(discover::wall))
         .route(
             PublicSurface::DiscoverRecommended.path(),
-            get(discover::recommended),
+            get(discover::wall),
         )
         .route(
             PublicSurface::DiscoverySection.path(),

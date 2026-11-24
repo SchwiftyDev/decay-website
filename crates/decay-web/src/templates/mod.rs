@@ -242,28 +242,10 @@ fn rail_explore(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Mark
             }
             ul class="rail__list" {
                 (rail_link(
-                    &i18n.t(locale, "rail.popular"),
-                    "/discover/popular",
-                    IconName::TrendUp,
-                    current_path == Some("/discover/popular"),
-                ))
-                (rail_link(
-                    &i18n.t(locale, "rail.trending"),
-                    "/discover/trending",
-                    IconName::Fire,
-                    current_path == Some("/discover/trending"),
-                ))
-                (rail_link(
-                    &i18n.t(locale, "rail.promising"),
-                    "/discover/promising",
-                    IconName::ShootingStar,
-                    current_path == Some("/discover/promising"),
-                ))
-                (rail_link(
-                    &i18n.t(locale, "rail.recommended"),
-                    "/discover/recommended",
+                    &i18n.t(locale, "home.favourites.heading"),
+                    "/discover/favourites",
                     IconName::Heart,
-                    current_path == Some("/discover/recommended"),
+                    current_path == Some("/discover/favourites"),
                 ))
             }
         }
@@ -350,45 +332,6 @@ const PROFILE_BIO_FONTS: [(&str, &str); 8] = [
 /// so a reader is never shown a card that goes nowhere.
 pub const HOME_RAIL_LIMIT: usize = 12;
 
-const LISTING_SECTIONS: [(&str, &str, &str); 8] = [
-    (
-        "featured",
-        "listings.featured.heading",
-        "/discovery/featured",
-    ),
-    ("popular", "listings.popular.heading", "/discovery/popular"),
-    (
-        "trending",
-        "listings.trending.heading",
-        "/discovery/trending",
-    ),
-    (
-        "promising",
-        "listings.promising.heading",
-        "/discovery/promising",
-    ),
-    (
-        "play-with-friends",
-        "listings.play_with_friends.heading",
-        "/discovery/play-with-friends",
-    ),
-    (
-        "most-returned-to",
-        "listings.most_returned_to.heading",
-        "/discovery/most-returned-to",
-    ),
-    (
-        "most-earning",
-        "listings.most_earning.heading",
-        "/discovery/most-earning",
-    ),
-    (
-        "most-rated",
-        "listings.most_rated.heading",
-        "/discovery/most-rated",
-    ),
-];
-
 fn section_heading(id: &str, href: &str, label: &str) -> Markup {
     html! {
         h2 class="section-heading" id=(id) {
@@ -400,30 +343,11 @@ fn section_heading(id: &str, href: &str, label: &str) -> Markup {
     }
 }
 
-/// One card on a home or discovery rail. Every field is real or the card is not rendered.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HomeCard {
-    /// What the game is called.
-    pub title: String,
-    /// Who made it.
-    pub handle: String,
-    /// Where the card points.
-    pub href: String,
-    /// The performance tier, already worded.
-    pub tier: String,
-    /// How many people are playing now.
-    pub playing: i64,
-}
-
 /// Everything the home page renders. An empty vector is the honest answer while nothing is published.
 #[derive(Clone, Debug, Default)]
 pub struct HomeView {
-    /// Recently played or viewed.
-    pub recent: Vec<HomeCard>,
     /// Assets the signed-in person saved; empty when nobody is signed in.
     pub favourites: Vec<CatalogCard>,
-    /// Recommended.
-    pub recommended: Vec<HomeCard>,
     /// The signed-in person's friends, already capped.
     pub friends: Vec<FriendRow>,
     /// Whether there is a session, which decides between "no friends yet" and "sign in".
@@ -432,31 +356,6 @@ pub struct HomeView {
     pub has_requests: bool,
     /// The newest published assets, which the Recent rail shows.
     pub assets: Vec<CatalogCard>,
-}
-
-fn game_card(card: &HomeCard, tier_label: &str, playing_label: &str) -> Markup {
-    html! {
-        a class="game-card" href=(&card.href) draggable="false" {
-            div class="game-card__art" aria-hidden="true" {}
-            div class="game-card__body" {
-                div class="game-card__heading" {
-                    span class="game-card__title" { (&card.title) }
-                    span class="game-card__tier" {
-                        span class="visually-hidden" { (tier_label) }
-                        (&card.tier)
-                    }
-                }
-                div class="game-card__meta" {
-                    span class="game-card__creator" { (&card.handle) }
-                    span class="game-card__players" {
-                        (icon(IconName::Users, "game-card__players-icon"))
-                        span class="visually-hidden" { (playing_label) }
-                        span class="game-card__players-count" aria-hidden="true" { (card.playing) }
-                    }
-                }
-            }
-        }
-    }
 }
 
 fn asset_rail(
@@ -625,7 +524,6 @@ fn support_section(locale: Locale, i18n: &I18n) -> Markup {
 /// Shell home.
 #[must_use]
 pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeView) -> Markup {
-    let recommended_heading = i18n.t(locale, "home.recommended.heading");
     let content = html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
@@ -649,30 +547,6 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeVie
                 locale,
                 i18n,
             ))
-            section class="recommended" aria-labelledby="recommended-heading" {
-                div class="section-header" {
-                    h2 class="section-heading" id="recommended-heading" { (&recommended_heading) }
-                }
-                @if view.recommended.is_empty() {
-                    p class="rail__empty" { (i18n.t(locale, "home.empty.recommended")) }
-                } @else {
-                    ul class="recommended__grid" {
-                        @for card in view.recommended.iter().take(HOME_RAIL_LIMIT) {
-                            li class="recommended__item" {
-                                (game_card(
-                                    card,
-                                    &i18n.t(locale, "home.recent.tier_label"),
-                                    &i18n.format(
-                                        locale,
-                                        "home.recent.playing",
-                                        &[("count", &card.playing.to_string())],
-                                    ),
-                                ))
-                            }
-                        }
-                    }
-                }
-            }
         }
     };
     layout(
@@ -683,61 +557,6 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeVie
         Some("/home"),
         content,
     )
-}
-
-/// Listing rails, one section per discovery heading. Each says what it does not have yet.
-#[must_use]
-pub fn listings_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
-    let empty = i18n.t(locale, "home.empty.games");
-    let content = html! {
-        h1 class="visually-hidden" { (i18n.t(locale, "shell.listings.heading")) }
-        div class="home-sections" {
-            @for (slug, heading_key, href) in LISTING_SECTIONS {
-                section class="carousel" aria-labelledby=(format!("{slug}-heading")) {
-                    div class="section-header" {
-                        (section_heading(
-                            &format!("{slug}-heading"),
-                            href,
-                            &i18n.t(locale, heading_key),
-                        ))
-                    }
-                    p class="rail__empty" { (&empty) }
-                }
-            }
-        }
-    };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "shell.listings.title",
-        Some("/listings"),
-        content,
-    )
-}
-
-/// A discovery wall: its heading, and a sentence while nothing is published.
-#[must_use]
-pub fn recommended_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    title_key: &str,
-    heading_id: &str,
-    path: &str,
-) -> Markup {
-    let title = i18n.t(locale, title_key);
-    let content = html! {
-        header class="page-head" {
-            div {
-                h1 class="page-title" id=(heading_id) { (&title) }
-            }
-        }
-        div class="home-sections" {
-            p class="rail__empty" { (i18n.t(locale, "home.empty.games")) }
-        }
-    };
-    layout(locale, i18n, assets, title_key, Some(path), content)
 }
 
 /// One person in the friends page.
@@ -3240,7 +3059,6 @@ mod tests {
         assert!(page.contains("Help us grow!"));
         assert!(page.contains("Support on PayPal"));
         assert!(page.contains("class=\"support-card__art\""));
-        assert!(page.contains("href=\"/discover/trending\""));
         assert!(page.contains("\u{00a9} 2026 Decay. All rights reserved."));
         assert!(!page.contains("href=\"#\""));
         assert!(page.contains("<script src=\"/assets/"));
@@ -3265,13 +3083,7 @@ mod tests {
         );
         assert!(page.contains(" id=\"recent-heading\""));
         assert!(page.contains("class=\"section-heading__link\" href=\"/catalog?sort=recent\""));
-        assert!(
-            page.contains(
-                "<h2 class=\"section-heading\" id=\"recommended-heading\">Recommended</h2>"
-            )
-        );
-        assert!(!page.contains("class=\"recommended__grid\""));
-        assert!(page.contains("Nothing is published yet, so there is nothing to recommend."));
+        assert!(!page.contains("recommended-heading"));
         assert!(!page.contains("class=\"game-card\""));
         assert!(!page.contains("class=\"carousel__rail\""));
         assert!(page.contains("No favourites yet."));
@@ -3316,115 +3128,6 @@ mod tests {
         assert!(page.contains("selected"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
-    }
-
-    #[test]
-    fn f19_listings_page_stacks_eight_named_sections() {
-        let (_directory, store) = fixture();
-        let assets = AssetUrls::from_store(&store).unwrap();
-        let i18n = I18n::builtin("en", false).unwrap();
-        let page = listings_page(Locale::En, &i18n, &assets).into_string();
-
-        assert!(
-            page.len() < 100_000,
-            "listings page is {} bytes",
-            page.len()
-        );
-        assert!(page.contains("<title>Listings \u{00b7} Decay</title>"));
-        assert!(page.contains("<h1 class=\"visually-hidden\">Listings</h1>"));
-        assert!(page.contains("<div class=\"home-sections\">"));
-        assert_eq!(
-            page.matches("class=\"carousel\"").count(),
-            LISTING_SECTIONS.len()
-        );
-        assert_eq!(page.matches("class=\"section-heading__link\"").count(), 8);
-        assert!(!page.contains("class=\"game-card\""));
-        assert!(!page.contains("placeholder-game-name"));
-        for (slug, _, href) in LISTING_SECTIONS {
-            assert!(page.contains(&format!("id=\"{slug}-heading\"")));
-            assert!(page.contains(&format!("class=\"section-heading__link\" href=\"{href}\"")));
-        }
-        assert_eq!(
-            page.matches("No games are published yet.").count(),
-            LISTING_SECTIONS.len()
-        );
-        for heading in [
-            "Featured",
-            "Popular",
-            "Trending",
-            "Promising",
-            "Play with Friends",
-            "Most Returned To",
-            "Most Earning",
-            "Most Rated",
-        ] {
-            assert!(page.contains(heading));
-        }
-        assert!(!page.contains(" href=\"#\""));
-        assert!(!page.contains("<script>"));
-        assert!(!page.contains("onclick="));
-        assert!(!page.contains("http://"));
-        assert!(!page.contains("https://"));
-    }
-
-    #[test]
-    fn f19_discover_and_recent_pages_are_standalone_recommended_walls() {
-        let (_directory, store) = fixture();
-        let assets = AssetUrls::from_store(&store).unwrap();
-        let i18n = I18n::builtin("en", false).unwrap();
-        for (title_key, heading_id, path, title) in [
-            (
-                "discover.popular.title",
-                "popular-heading",
-                "/discover/popular",
-                "Popular",
-            ),
-            (
-                "discover.trending.title",
-                "trending-heading",
-                "/discover/trending",
-                "Trending",
-            ),
-            (
-                "discover.promising.title",
-                "promising-heading",
-                "/discover/promising",
-                "Promising",
-            ),
-            (
-                "discover.recommended.title",
-                "discover-recommended-heading",
-                "/discover/recommended",
-                "Recommended",
-            ),
-            (
-                "home.favourites.heading",
-                "favourites-heading",
-                "/discover/favourites",
-                "Favourites",
-            ),
-            ("home.recent.heading", "recent-heading", "/recent", "Recent"),
-        ] {
-            let page = recommended_page(Locale::En, &i18n, &assets, title_key, heading_id, path)
-                .into_string();
-            assert!(page.len() < 100_000);
-            assert!(page.contains(&format!("<title>{title} \u{00b7} Decay</title>")));
-            assert!(page.contains(&format!(
-                "<h1 class=\"page-title\" id=\"{heading_id}\">{title}</h1>"
-            )));
-            assert_eq!(page.matches("<h1").count(), 1);
-            assert!(!page.contains("class=\"section-heading\""));
-            assert!(!page.contains("class=\"section-heading__link\""));
-            assert!(!page.contains("data-carousel"));
-            assert!(!page.contains("class=\"game-card\""));
-            assert!(page.contains("No games are published yet."));
-            assert!(!page.contains("data-recommended"));
-            assert!(
-                page.contains(&format!("href=\"{path}\" aria-current=\"page\""))
-                    || path == "/recent"
-                    || path == "/discover/favourites"
-            );
-        }
     }
 
     #[test]

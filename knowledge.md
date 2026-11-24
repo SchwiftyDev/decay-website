@@ -379,27 +379,22 @@ physics: speed over the last 100ms projects 150ms ahead before snapping, so a ve
 not stop dead at the next row. Do not add autoplay, looping, inline handlers, or another script
 without revisiting the 10 KiB asset budget.
 
-**The listings page stacks eight named empty rails.** `/listings` renders Featured, Popular,
-Trending, Promising, Play with Friends, Most Returned To, Most Earning, and Most Rated, each with
-its own heading and rail ID. Every heading links to `/discovery/{slug}`. No game is published, so
-each rail says so in one sentence; there are no placeholder cards to count or paginate. When real
-games exist, feed these rails from the same data the catalog reads rather than restoring a separate
-static wall.
+**`/listings` is a permanent redirect to `/catalog`.** The eight empty rails were a second,
+game-shaped catalogue that no longer exists. The path and every `/discovery/{section}` wall answer
+with a 301 to the one real list, and the origin no longer renders a listings template at all.
 
-**Recommended is an empty state, not a wall of placeholder cards.** The home Recommended section
-and `/discover/recommended` each render a heading and one sentence when nothing is published.
-There is no 40-card batch, no clone-on-click load-more, no placeholder game link, and no
-`game-card` markup to keep alive. If a real recommendation source lands, render it through the
-catalog card shape and keep the empty sentence for the zero-result case.
+**The home Recommended section is gone.** It rendered a heading and an empty sentence for a game
+catalog that does not exist, so the home page now ends at the real Recent asset rail.
+`/discover/recommended`, `/discover/popular`, `/discover/trending`, `/discover/promising` and every
+`/discovery/{section}` URL are permanent redirects to `/catalog`. If a real recommendation source
+lands, render it through the catalog card shape rather than restoring a game wall.
 
-**Discover, discovery, and recent resolve to real pages or honest empty states.**
-`/discover/favourites` is the signed-in account's saved assets, newest first, with a signed-out
-sentence and an empty sentence; saving and unsaving is a CSRF-bound form on the asset page.
-`/recent` permanently redirects to `/catalog?sort=recent`, because the catalog is the newest view.
-`/discover/popular`, `/discover/trending`, `/discover/promising`, `/discover/recommended`, and the
-eight `/discovery/{section}` walls render a visible `h1.page-title` and the sentence that no game
-is published yet; they do not paint placeholder cards or clone a batch. The rail highlights the
-matching `/discover/*` path; `/recent` and the `/discovery/*` walls have no dedicated rail row.
+**Discover and recent resolve to real pages or redirects.** `/discover/favourites` is the
+signed-in account's saved assets, newest first, with a signed-out sentence and an empty sentence;
+saving and unsaving is a CSRF-bound form on the asset page. `/recent` permanently redirects to
+`/catalog?sort=recent`, and every other `/discover/*` or `/discovery/*` path redirects to
+`/catalog`. The rail's Discover section now offers Favourites only; there is no Popular, Trending,
+Promising or Recommended row pointing at a wall that renders nothing.
 
 **Game cards put the tier at the far right of the title row.** The five tiers are Legacy, Light,
 Standard, Heavy, and Extreme, cycled across the placeholder cards in that order. The muted 12px

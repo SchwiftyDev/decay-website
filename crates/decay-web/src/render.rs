@@ -22,7 +22,7 @@ use crate::error::{Error, Result};
 use crate::i18n::{I18n, Locale};
 use crate::templates::{
     CharacterBody, CharacterView, GameFacts, HomeView, character_editor_page, error_page,
-    experience_page, home_page, listings_page, recommended_page,
+    experience_page, home_page,
 };
 use serde::{Deserialize, Serialize};
 
@@ -235,19 +235,11 @@ pub fn fallback_pages(
     i18n: &I18n,
     assets: &AssetUrls,
 ) -> Vec<(String, u16, String)> {
-    let mut pages = vec![
-        (
-            "/home/".to_owned(),
-            200,
-            home_page(locale, i18n, assets, &HomeView::default()).into_string(),
-        ),
-        (
-            "/listings/".to_owned(),
-            200,
-            listings_page(locale, i18n, assets).into_string(),
-        ),
-    ];
-    pages.extend(discovery_walls(locale, i18n, assets));
+    let mut pages = vec![(
+        "/home/".to_owned(),
+        200,
+        home_page(locale, i18n, assets, &HomeView::default()).into_string(),
+    )];
     pages.extend(catalog_pages(locale, i18n, assets));
     pages.push((
         "/*".to_owned(),
@@ -262,64 +254,6 @@ pub fn fallback_pages(
         )
         .into_string(),
     ));
-    pages
-}
-
-/// The Recommended walls: the five discovery pages, Recent, and the eight listing rails.
-fn discovery_walls(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String, u16, String)> {
-    let mut pages = Vec::new();
-    for (path, title_key, heading_id) in [
-        (
-            "/discover/recommended/",
-            "discover.recommended.title",
-            "discover-recommended-heading",
-        ),
-        (
-            "/discover/favourites/",
-            "home.favourites.heading",
-            "favourites-heading",
-        ),
-        (
-            "/discover/popular/",
-            "discover.popular.title",
-            "popular-heading",
-        ),
-        (
-            "/discover/trending/",
-            "discover.trending.title",
-            "trending-heading",
-        ),
-        (
-            "/discover/promising/",
-            "discover.promising.title",
-            "promising-heading",
-        ),
-    ] {
-        pages.push((
-            path.to_owned(),
-            200,
-            recommended_page(locale, i18n, assets, title_key, heading_id, path).into_string(),
-        ));
-    }
-
-    for (slug, title_key) in [
-        ("featured", "listings.featured.heading"),
-        ("popular", "listings.popular.heading"),
-        ("trending", "listings.trending.heading"),
-        ("promising", "listings.promising.heading"),
-        ("play-with-friends", "listings.play_with_friends.heading"),
-        ("most-returned-to", "listings.most_returned_to.heading"),
-        ("most-earning", "listings.most_earning.heading"),
-        ("most-rated", "listings.most_rated.heading"),
-    ] {
-        let path = format!("/discovery/{slug}/");
-        let heading_id = format!("{slug}-heading");
-        pages.push((
-            path.clone(),
-            200,
-            recommended_page(locale, i18n, assets, title_key, &heading_id, &path).into_string(),
-        ));
-    }
     pages
 }
 

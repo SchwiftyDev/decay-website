@@ -14,23 +14,23 @@ pub enum PublicSurface {
     Root,
     /// Foundation signpost.
     Home,
-    /// Stacked listing rails.
+    /// Retired listings page; a permanent redirect to the catalog.
     Listings,
     /// Site-wide search over the catalog, reached from the topbar form.
     Search,
-    /// Recent standalone Recommended wall.
+    /// The catalog's newest view.
     Recent,
-    /// Favourites standalone Recommended wall.
+    /// The signed-in account's saved assets.
     Favourites,
-    /// Popular standalone Recommended wall.
+    /// Retired discovery wall; a permanent redirect to the catalog.
     Popular,
-    /// Trending standalone Recommended wall.
+    /// Retired discovery wall; a permanent redirect to the catalog.
     Trending,
-    /// Promising standalone Recommended wall.
+    /// Retired discovery wall; a permanent redirect to the catalog.
     Promising,
-    /// Recommended standalone Recommended wall.
+    /// Retired discovery wall; a permanent redirect to the catalog.
     DiscoverRecommended,
-    /// Listing-category discovery walls.
+    /// Retired listing-category walls; permanent redirects to the catalog.
     DiscoverySection,
     /// Numeric user profile redirect to the account's canonical handle URL.
     User,
