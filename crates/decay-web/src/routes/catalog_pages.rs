@@ -8,9 +8,9 @@
 
 use std::collections::HashMap;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Form, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -19,13 +19,14 @@ use crate::data::accounts::{AccountRow, Accounts};
 use crate::data::catalog::{
     Asset, CatalogCursor, CatalogPage, CatalogQuery, PAGE_LIMIT, PgCatalog,
 };
+use crate::data::favourites::Favourites;
 use crate::error::AppError;
 use crate::render::civil_date;
 use crate::routes::catalog::viewer_account;
-use crate::routes::device::locale;
+use crate::routes::device::{current_session_checked, locale};
 use crate::templates::{
-    AssetVersionRow, AssetView, CatalogCard, CatalogOwner, CatalogPageView, asset_page,
-    catalog_page,
+    AssetVersionRow, AssetView, CatalogCard, CatalogOwner, CatalogPageView, FavouriteAction,
+    asset_page, catalog_page,
 };
 
 /// The query string `/catalog` accepts.
@@ -157,6 +158,7 @@ pub async fn asset_page_endpoint(
         None => None,
     };
     let view = AssetView {
+        id: asset.id.to_string(),
         title: asset.title.clone(),
         kind: asset.kind.clone(),
         slug: asset.slug.clone(),
@@ -177,12 +179,105 @@ pub async fn asset_page_endpoint(
                 published: day(version.created_at),
             })
             .collect(),
+        favourite: favourite_action(&state, &headers, viewer, asset.id).await,
     };
     respond(
         locale,
         asset_page(locale, &state.i18n, &state.asset_urls, &view),
         StatusCode::OK,
     )
+}
+
+/// The form that saves or unsaves one asset.
+#[derive(Debug, Deserialize)]
+pub struct FavouriteForm {
+    /// Session-bound CSRF token.
+    pub csrf_token: String,
+    /// The asset being saved.
+    pub asset: String,
+}
+
+/// `POST /catalog/favourite`: flip one saved pointer, then return to the asset.
+pub async fn favourite_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<FavouriteForm>,
+) -> Response {
+    let Some((token, session)) = current_session_checked(&state, &headers)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return redirect_no_store("/login");
+    };
+    if !state
+        .csrf
+        .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
+    {
+        return redirect_no_store("/catalog");
+    }
+    let Some(asset) = Uuid::parse_str(form.asset.trim()).ok() else {
+        return AppError::BadRequest.into_response();
+    };
+    let Some(db) = state.db.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let account = match Accounts::new(db.pool().clone())
+        .find_by_pseudonym(session.subject.as_str())
+        .await
+    {
+        Ok(Some(account)) => account,
+        Ok(None) => return redirect_no_store("/login"),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a favourite");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    match Favourites::new(db.pool().clone())
+        .toggle(account.id, asset, state.now())
+        .await
+    {
+        Ok(_) => redirect_no_store(&format!("/catalog/{asset}")),
+        Err(error) => {
+            tracing::error!(error = %error, "favourite could not be toggled");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// The save form, when there is a signed-in account and a store to ask.
+async fn favourite_action(
+    state: &AppState,
+    headers: &HeaderMap,
+    viewer: Option<Uuid>,
+    asset: Uuid,
+) -> Option<FavouriteAction> {
+    let viewer = viewer?;
+    let (token, _) = current_session_checked(state, headers).await.ok()??;
+    let db = state.db.as_ref()?;
+    let is_favourite = match Favourites::new(db.pool().clone())
+        .is_favourite(viewer, asset)
+        .await
+    {
+        Ok(saved) => saved,
+        Err(error) => {
+            tracing::error!(error = %error, "favourite state could not be read");
+            return None;
+        }
+    };
+    let csrf = state
+        .csrf
+        .issue(token.hash().as_bytes(), state.now())
+        .ok()?;
+    Some(FavouriteAction { csrf, is_favourite })
+}
+
+fn redirect_no_store(target: &str) -> Response {
+    let mut response = Redirect::to(target).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 /// Why a page could not be read: the caller's fault, or the store's.

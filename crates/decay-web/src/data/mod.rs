@@ -14,6 +14,7 @@ pub mod budget;
 pub mod catalog;
 pub mod catalogue;
 pub mod db;
+pub mod favourites;
 pub mod follows;
 pub mod friends;
 pub mod idempotency;
@@ -47,6 +48,7 @@ pub use catalog::{
 };
 pub use catalogue::{Catalogue, Entry, Moderation};
 pub use db::Db;
+pub use favourites::Favourites;
 pub use follows::Follows;
 pub use friends::{AcceptOutcome, Friend, Friends, LIST_LIMIT, RequestOutcome};
 pub use idempotency::{

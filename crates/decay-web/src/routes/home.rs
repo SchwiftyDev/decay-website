@@ -13,6 +13,7 @@ use crate::app::AppState;
 use crate::auth::session::Session;
 use crate::data::accounts::Accounts;
 use crate::data::catalog::PgCatalog;
+use crate::data::favourites::Favourites;
 use crate::data::friends::Friends;
 use crate::routes::catalog::viewer_account;
 use crate::routes::catalog_pages::{card, owners_of};
@@ -65,6 +66,7 @@ async fn home_view(state: &AppState, headers: &HeaderMap) -> HomeView {
         return view;
     };
     let friends = Friends::new(db.pool().clone());
+    view.favourites = favourite_assets(state, db, account).await;
     match friends.friends(account).await {
         Ok(rows) => {
             view.friends = rows
@@ -97,6 +99,26 @@ async fn recent_assets(state: &AppState, viewer: Option<Uuid>) -> Vec<CatalogCar
         }
     } else {
         state.catalog.recent(viewer, HOME_RAIL_LIMIT)
+    };
+    let owners = owners_of(state, &assets).await;
+    assets.iter().map(|asset| card(asset, &owners)).collect()
+}
+
+/// The assets the person saved, which is what the Favourites rail can honestly show.
+async fn favourite_assets(
+    state: &AppState,
+    db: &crate::data::Db,
+    account: Uuid,
+) -> Vec<CatalogCard> {
+    let assets = match Favourites::new(db.pool().clone())
+        .list(account, HOME_RAIL_LIMIT)
+        .await
+    {
+        Ok(assets) => assets,
+        Err(error) => {
+            tracing::error!(error = %error, "favourites could not be read for /home");
+            return Vec::new();
+        }
     };
     let owners = owners_of(state, &assets).await;
     assets.iter().map(|asset| card(asset, &owners)).collect()

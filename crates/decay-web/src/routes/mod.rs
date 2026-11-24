@@ -93,6 +93,10 @@ pub fn router(state: AppState) -> Router {
             PublicSurface::AssetPage.path(),
             get(catalog_pages::asset_page_endpoint),
         )
+        .route(
+            PublicSurface::Favourite.path(),
+            post(catalog_pages::favourite_endpoint),
+        )
         .route(PublicSurface::Live.path(), get(http::health::live))
         .route(PublicSurface::Ready.path(), get(http::health::ready))
         .route(PublicSurface::Assets.path(), get(assets::asset))

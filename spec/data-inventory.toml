@@ -752,3 +752,17 @@ purpose = "The account being followed; indexed because the profile reads its fol
 [[table.column]]
 name = "created_at"
 purpose = "When the follow was made."
+
+[[table]]
+name = "favourite"
+retention = "Until the account unsaves the asset or either row is erased"
+deletion = "Unsaving deletes the row; an erased account or asset cascades it. A favourite grants nothing."
+[[table.column]]
+name = "account"
+purpose = "The account that saved the asset."
+[[table.column]]
+name = "asset"
+purpose = "The saved asset; the read applies the catalog's visibility rule."
+[[table.column]]
+name = "created_at"
+purpose = "When it was saved, which is the list's order."

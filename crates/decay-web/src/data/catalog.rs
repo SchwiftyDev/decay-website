@@ -876,7 +876,7 @@ pub struct OwnerUsage {
 }
 
 /// One asset row with its current version's hash and size, as every `PostgreSQL` read shapes it.
-fn row_asset(row: &sqlx::postgres::PgRow) -> Result<Asset> {
+pub(crate) fn row_asset(row: &sqlx::postgres::PgRow) -> Result<Asset> {
     let moderation: String = row.try_get("moderation")?;
     let custody: String = row.try_get("custody")?;
     let license: String = row.try_get("license")?;

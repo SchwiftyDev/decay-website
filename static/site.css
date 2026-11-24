@@ -3343,6 +3343,10 @@ html[data-viewer="pending"] .topbar__account {
   margin-block-start: var(--space-4);
 }
 
+.asset__favourite {
+  margin-block-end: var(--space-4);
+}
+
 .profile__presence {
   margin: var(--space-1) 0 0;
   color: var(--color-muted);

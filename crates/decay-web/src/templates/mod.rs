@@ -414,8 +414,8 @@ pub struct HomeCard {
 pub struct HomeView {
     /// Recently played or viewed.
     pub recent: Vec<HomeCard>,
-    /// Favourites.
-    pub favourites: Vec<HomeCard>,
+    /// Assets the signed-in person saved; empty when nobody is signed in.
+    pub favourites: Vec<CatalogCard>,
     /// Recommended.
     pub recommended: Vec<HomeCard>,
     /// The signed-in person's friends, already capped.
@@ -453,54 +453,11 @@ fn game_card(card: &HomeCard, tier_label: &str, playing_label: &str) -> Markup {
     }
 }
 
-fn home_rail(
-    slug: &str,
-    heading_key: &str,
-    href: &str,
-    cards: &[HomeCard],
-    locale: Locale,
-    i18n: &I18n,
-) -> Markup {
-    let heading = i18n.t(locale, heading_key);
-    let heading_id = format!("{slug}-heading");
-    let rail_id = format!("{slug}-rail");
-    let tier_label = i18n.t(locale, "home.recent.tier_label");
-    html! {
-        section class="carousel" aria-labelledby=(&heading_id) {
-            div class="section-header" {
-                (section_heading(&heading_id, href, &heading))
-            }
-            @if cards.is_empty() {
-                p class="rail__empty" { (i18n.t(locale, "home.empty.games")) }
-            } @else {
-                ul
-                    class="carousel__rail"
-                    id=(&rail_id)
-                    tabindex="0"
-                    aria-labelledby=(&heading_id) {
-                    @for card in cards.iter().take(HOME_RAIL_LIMIT) {
-                        li class="carousel__item" {
-                            (game_card(
-                                card,
-                                &tier_label,
-                                &i18n.format(
-                                    locale,
-                                    "home.recent.playing",
-                                    &[("count", &card.playing.to_string())],
-                                ),
-                            ))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 fn asset_rail(
     slug: &str,
     heading_key: &str,
     href: &str,
+    empty_key: &str,
     cards: &[CatalogCard],
     locale: Locale,
     i18n: &I18n,
@@ -513,7 +470,7 @@ fn asset_rail(
                 (section_heading(&heading_id, href, &heading))
             }
             @if cards.is_empty() {
-                p class="rail__empty" { (i18n.t(locale, "home.empty.assets")) }
+                p class="rail__empty" { (i18n.t(locale, empty_key)) }
             } @else {
                 ul class="catalog__grid" {
                     @for card in cards.iter().take(HOME_RAIL_LIMIT) {
@@ -667,10 +624,11 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeVie
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
             (support_section(locale, i18n))
-            (home_rail(
+            (asset_rail(
                 "favourites",
                 "home.favourites.heading",
                 "/discover/favourites",
+                "home.empty.favourites",
                 &view.favourites,
                 locale,
                 i18n,
@@ -680,6 +638,7 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeVie
                 "recent",
                 "home.recent.heading",
                 "/catalog?sort=recent",
+                "home.empty.assets",
                 &view.assets,
                 locale,
                 i18n,
@@ -2708,6 +2667,15 @@ pub struct AssetVersionRow {
     pub published: String,
 }
 
+/// The save form an asset page offers a signed-in reader.
+#[derive(Clone, Debug)]
+pub struct FavouriteAction {
+    /// Session-bound CSRF token.
+    pub csrf: String,
+    /// Whether this account has already saved the asset.
+    pub is_favourite: bool,
+}
+
 /// Everything an asset's page renders.
 #[derive(Clone, Debug)]
 pub struct AssetView {
@@ -2717,6 +2685,8 @@ pub struct AssetView {
     pub kind: String,
     /// The owner-scoped address.
     pub slug: String,
+    /// The asset's identity, which the favourite form carries.
+    pub id: String,
     /// Who made it, when they still exist.
     pub owner: Option<CatalogOwner>,
     /// What a buyer may do with it.
@@ -2733,6 +2703,8 @@ pub struct AssetView {
     pub updated: String,
     /// Every retained version, oldest first.
     pub versions: Vec<AssetVersionRow>,
+    /// The save form, when the reader is signed in and a store can answer.
+    pub favourite: Option<FavouriteAction>,
 }
 
 fn kind_href(kind: &str) -> String {
@@ -2901,6 +2873,19 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
                 }
             }
         }
+        @if let Some(favourite) = &view.favourite {
+            form class="asset__favourite" method="post" action="/catalog/favourite" {
+                input type="hidden" name="csrf_token" value=(&favourite.csrf);
+                input type="hidden" name="asset" value=(&view.id);
+                button class="button" type="submit" {
+                    @if favourite.is_favourite {
+                        (i18n.t(locale, "catalog.unfavourite"))
+                    } @else {
+                        (i18n.t(locale, "catalog.favourite"))
+                    }
+                }
+            }
+        }
         @if view.moderation != Moderation::Visible {
             p class="form-message" role="status" {
                 (i18n.t(locale, moderation_key(view.moderation)))
@@ -2972,6 +2957,58 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
         }
     };
     layout(locale, i18n, assets, "catalog.asset.title", None, content)
+}
+
+/// Everything the favourites page renders.
+#[derive(Clone, Debug, Default)]
+pub struct FavouritesView {
+    /// Whether a session exists.
+    pub signed_in: bool,
+    /// The saved assets, newest save first.
+    pub cards: Vec<CatalogCard>,
+}
+
+/// The account's saved assets, or the sentence explaining why there are none.
+#[must_use]
+pub fn favourites_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &FavouritesView,
+) -> Markup {
+    let heading = i18n.t(locale, "home.favourites.heading");
+    let lede = i18n.t(locale, "favourites.lede");
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (&heading) }
+                p class="page-lede" { (&lede) }
+            }
+        }
+        @if !view.signed_in {
+            p class="catalog__empty" {
+                (i18n.t(locale, "favourites.signed_out"))
+                " "
+                a href="/login" { (i18n.t(locale, "profile.sign_in_action")) }
+            }
+        } @else if view.cards.is_empty() {
+            p class="catalog__empty" { (i18n.t(locale, "favourites.empty")) }
+        } @else {
+            ul class="catalog__grid" {
+                @for card in &view.cards {
+                    (catalog_card(card, locale, i18n))
+                }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "favourites.title",
+        Some("/discover/favourites"),
+        content,
+    )
 }
 
 #[cfg(test)]
@@ -3110,11 +3147,7 @@ mod tests {
         assert!(page.contains("Nothing is published yet, so there is nothing to recommend."));
         assert!(!page.contains("class=\"game-card\""));
         assert!(!page.contains("class=\"carousel__rail\""));
-        assert!(
-            page.contains(
-                "No games are published yet. The first one will appear here when it ships."
-            )
-        );
+        assert!(page.contains("No favourites yet."));
         assert!(!page.contains("placeholder-game-name"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
@@ -3839,6 +3872,7 @@ mod tests {
                 title: "Wool Cap".to_owned(),
                 kind: "hair".to_owned(),
                 slug: "wool-cap".to_owned(),
+                id: "00000000-0000-0000-0000-000000000000".to_owned(),
                 owner: None,
                 license: License::Personal,
                 custody: Custody::Platform,
@@ -3852,6 +3886,10 @@ mod tests {
                     bytes: "4096".to_owned(),
                     published: "2026-11-24".to_owned(),
                 }],
+                favourite: Some(FavouriteAction {
+                    csrf: "token".to_owned(),
+                    is_favourite: true,
+                }),
             },
         )
         .into_string();
@@ -3862,6 +3900,7 @@ mod tests {
         assert!(asset.contains(">v3<"));
         assert!(asset.contains("4096 bytes"));
         assert!(asset.contains("Free"));
+        assert!(asset.contains("Remove from favourites"));
         assert!(!asset.contains("Nothing has been published yet"));
     }
 
@@ -3926,5 +3965,49 @@ mod tests {
             page.contains("href=\"/catalog?sort=recent\""),
             "the Recent heading leads to the newest-first catalog"
         );
+    }
+
+    #[test]
+    fn favourites_page_lists_saved_assets_or_explains_the_empty_state() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let saved = favourites_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            &FavouritesView {
+                signed_in: true,
+                cards: vec![CatalogCard {
+                    href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+                    title: "Wool Cap".to_owned(),
+                    kind: "hair".to_owned(),
+                    owner: None,
+                    license: License::Personal,
+                    version: 1,
+                    price: None,
+                }],
+            },
+        )
+        .into_string();
+        assert!(saved.contains("Wool Cap"));
+        assert!(saved.contains("Assets you saved, newest first."));
+
+        let empty = favourites_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            &FavouritesView {
+                signed_in: true,
+                cards: Vec::new(),
+            },
+        )
+        .into_string();
+        assert!(empty.contains("No favourites yet. Save one from its catalog page."));
+
+        let signed_out =
+            favourites_page(Locale::En, &i18n, &assets, &FavouritesView::default()).into_string();
+        assert!(signed_out.contains("Sign in to keep favourites."));
+        assert!(signed_out.contains("href=\"/login\""));
     }
 }

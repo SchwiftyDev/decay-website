@@ -108,6 +108,8 @@ pub enum PublicSurface {
     Catalogue,
     /// One asset's page.
     AssetPage,
+    /// Save or unsave one asset.
+    Favourite,
     /// The friends list and the form that sends a request.
     Friends,
     /// Incoming friend requests, which is the same page.
@@ -126,7 +128,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 57] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -176,6 +178,7 @@ impl PublicSurface {
         Self::Catalog,
         Self::Catalogue,
         Self::AssetPage,
+        Self::Favourite,
         Self::Friends,
         Self::FriendRequests,
         Self::FriendRequest,
@@ -238,6 +241,7 @@ impl PublicSurface {
             Self::Catalog => "/v1/catalog",
             Self::Catalogue => "/catalog",
             Self::AssetPage => "/catalog/{id}",
+            Self::Favourite => "/catalog/favourite",
             Self::Friends => "/friends",
             Self::FriendRequests => "/friends/requests",
             Self::FriendRequest => "/friends/request",
@@ -284,7 +288,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 56);
+        assert_eq!(PublicSurface::ALL.len(), 57);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

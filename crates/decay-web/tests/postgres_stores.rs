@@ -32,6 +32,7 @@ use decay_web::data::accounts::{
 };
 use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
 use decay_web::data::avatar::{AssetPin, AvatarStore, Look, PgAvatars, SaveOutcome};
+use decay_web::data::favourites::Favourites;
 use decay_web::data::follows::Follows;
 use decay_web::data::friends::{AcceptOutcome, Friends, RequestOutcome};
 use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
@@ -1220,4 +1221,97 @@ async fn d9_following_is_one_edge_and_the_counts_are_real() {
     );
     assert_eq!(follows.followers(them).await.expect("followers after"), 0);
     assert!(!follows.is_following(me, them).await.expect("still?"));
+}
+
+/// Create one published-looking asset owned by `owner`, so a favourite has something real to point at.
+async fn published_asset(pool: &PgPool, owner: Uuid, at: i64) -> Uuid {
+    sqlx::query(
+        "INSERT INTO asset_kind (kind, manifest_schema, validation_profile, runtime_policy, created_at) \
+         VALUES ('hair', 'manifest.schema.json', 'wearable', 'static', $1) \
+         ON CONFLICT (kind) DO NOTHING",
+    )
+    .bind(at)
+    .execute(pool)
+    .await
+    .expect("asset kind");
+    let id = Uuid::new_v4();
+    let slug = format!("a{}", &id.simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO asset (id, account_id, slug, title, kind, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'Wool Cap', 'hair', $4, $4)",
+    )
+    .bind(id)
+    .bind(owner)
+    .bind(slug)
+    .bind(at)
+    .execute(pool)
+    .await
+    .expect("asset");
+    id
+}
+
+#[tokio::test]
+async fn d10_favourites_are_one_pointer_with_the_catalogs_visibility() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (me, _) = account(&accounts, at).await;
+    let (owner, _) = account(&accounts, at + 1).await;
+    let asset = published_asset(&pool, owner, at + 2).await;
+    let favourites = Favourites::new(pool.clone());
+
+    assert!(favourites.add(me, asset, at + 3).await.expect("save"));
+    assert!(
+        !favourites.add(me, asset, at + 4).await.expect("save twice"),
+        "saving twice writes nothing and says so"
+    );
+    assert!(favourites.is_favourite(me, asset).await.expect("saved"));
+    assert_eq!(favourites.list(me, 10).await.expect("list").len(), 1);
+    assert!(
+        favourites
+            .list(owner, 10)
+            .await
+            .expect("owner list")
+            .is_empty(),
+        "the owner did not save it, so it is not in their list"
+    );
+
+    assert!(
+        !favourites
+            .toggle(me, asset, at + 5)
+            .await
+            .expect("toggle off"),
+        "a toggle removes an existing save"
+    );
+    assert!(!favourites.is_favourite(me, asset).await.expect("gone"));
+    assert!(favourites.list(me, 10).await.expect("empty").is_empty());
+
+    assert!(
+        favourites
+            .toggle(me, asset, at + 6)
+            .await
+            .expect("toggle on")
+    );
+    sqlx::query("UPDATE asset SET moderation = 'hidden' WHERE id = $1")
+        .bind(asset)
+        .execute(&pool)
+        .await
+        .expect("hide");
+    assert!(
+        favourites.list(me, 10).await.expect("hidden").is_empty(),
+        "a hidden asset is not shown to a stranger who saved it"
+    );
+    assert!(
+        favourites
+            .add(owner, asset, at + 7)
+            .await
+            .expect("owner saves")
+    );
+    assert_eq!(
+        favourites.list(owner, 10).await.expect("owner sees").len(),
+        1,
+        "the owner still sees their own hidden asset"
+    );
 }

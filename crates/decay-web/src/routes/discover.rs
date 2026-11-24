@@ -5,8 +5,13 @@ use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use crate::app::AppState;
+use crate::data::catalog::PAGE_LIMIT;
+use crate::data::favourites::Favourites;
+use crate::routes::catalog::viewer_account;
+use crate::routes::catalog_pages::{card, owners_of};
+use crate::routes::device::{current_session_checked, locale};
 use crate::routes::not_found;
-use crate::templates::recommended_page;
+use crate::templates::{FavouritesView, favourites_page, recommended_page};
 
 fn render(
     state: &AppState,
@@ -121,15 +126,37 @@ pub async fn recent() -> Redirect {
     Redirect::permanent("/catalog?sort=recent")
 }
 
-/// The favourites Recommended wall.
+/// The assets this account saved, or the sentence that says there are none.
 pub async fn favourites(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    render(
-        &state,
-        &headers,
-        "home.favourites.heading",
-        "favourites-heading",
-        "/discover/favourites",
-    )
+    let locale = locale(&state, &headers);
+    let signed_in = current_session_checked(&state, &headers)
+        .await
+        .ok()
+        .flatten()
+        .is_some();
+    let mut cards = Vec::new();
+    if let (Some(viewer), Some(db)) = (viewer_account(&state, &headers).await, state.db.as_ref()) {
+        match Favourites::new(db.pool().clone())
+            .list(viewer, PAGE_LIMIT)
+            .await
+        {
+            Ok(assets) => {
+                let owners = owners_of(&state, &assets).await;
+                cards = assets.iter().map(|asset| card(asset, &owners)).collect();
+            }
+            Err(error) => tracing::error!(error = %error, "favourites could not be read"),
+        }
+    }
+    let view = FavouritesView { signed_in, cards };
+    let markup = favourites_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
+    let mut response = Html(markup).into_response();
+    let response_headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
+        response_headers.insert(header::CONTENT_LANGUAGE, value);
+    }
+    response_headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
+    response_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 #[cfg(test)]
