@@ -23,8 +23,8 @@ use crate::error::AppError;
 use crate::routes::device::current_session_checked;
 use crate::routes::not_found::not_found_response;
 use crate::templates::{
-    ProfileActions, ProfileAsset, ProfileDesign, ProfileRelationship, ProfileStats, ProfileTab,
-    profile_page,
+    ProfileActions, ProfileAsset, ProfileDesign, ProfilePresence, ProfileRelationship,
+    ProfileStats, ProfileTab, profile_page,
 };
 
 /// Optional profile tab selection.
@@ -124,7 +124,13 @@ pub async fn profile(
     let is_self = viewer
         .as_ref()
         .is_some_and(|viewer| viewer.user_number == account.user_number);
-    let counts = counts_of(&state, account.id, viewer.as_ref().map(|viewer| viewer.id)).await;
+    let counts = counts_of(
+        &state,
+        account.id,
+        account.pseudonym.as_str(),
+        viewer.as_ref().map(|viewer| viewer.id),
+    )
+    .await;
     let design = if tab == ProfileTab::Design {
         ProfileDesign {
             assets: design_assets(&state, account.id, viewer.as_ref().map(|viewer| viewer.id))
@@ -260,7 +266,12 @@ async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> V
 
 /// The counts a profile shows, read from the friendship and follow tables. Without a database there is nothing to
 /// count, and the page says zero rather than inventing one.
-async fn counts_of(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> ProfileStats {
+async fn counts_of(
+    state: &AppState,
+    owner: Uuid,
+    owner_name: &str,
+    viewer: Option<Uuid>,
+) -> ProfileStats {
     let Some(db) = state.db.as_ref() else {
         return ProfileStats::default();
     };
@@ -285,11 +296,30 @@ async fn counts_of(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> Profi
         tracing::error!(error = %error, "following count could not be read for a profile");
         0
     });
+    let presence = presence_of(state, owner_name).await;
     ProfileStats {
         friends: count,
         mutual,
         followers,
         following,
+        presence,
+    }
+}
+
+/// What the owner is doing right now, from live presence rows. A row expires on its own, so an old session does not
+/// make a profile claim activity that has stopped.
+async fn presence_of(state: &AppState, owner_name: &str) -> ProfilePresence {
+    let Ok(account) = crate::ids::Pseudonym::parse(owner_name) else {
+        return ProfilePresence::Offline;
+    };
+    match state.presence.for_account(&account, state.now()).await {
+        Ok(rows) if rows.iter().any(|row| row.is_editor) => ProfilePresence::Editing,
+        Ok(rows) if !rows.is_empty() => ProfilePresence::Playing,
+        Ok(_) => ProfilePresence::Offline,
+        Err(error) => {
+            tracing::error!(error = %error, "presence could not be read for a profile");
+            ProfilePresence::Offline
+        }
     }
 }
 

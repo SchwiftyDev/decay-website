@@ -3325,6 +3325,12 @@ html[data-viewer="pending"] .topbar__account {
   margin-block-start: var(--space-4);
 }
 
+.profile__presence {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
 .settings-usage__facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

@@ -1145,6 +1145,28 @@ fn profile_actions(
     }
 }
 
+/// Whether the owner is in a game or the editor right now, read from the presence ledger rather than guessed.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ProfilePresence {
+    /// No live presence row.
+    #[default]
+    Offline,
+    /// At least one live row from a play session.
+    Playing,
+    /// At least one live row from an editor session.
+    Editing,
+}
+
+impl ProfilePresence {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Offline => "profile.presence.offline",
+            Self::Playing => "profile.presence.playing",
+            Self::Editing => "profile.presence.editing",
+        }
+    }
+}
+
 /// The numbers a profile can honestly show. `mutual` is `None` on your own profile and for a signed-out visitor.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ProfileStats {
@@ -1156,6 +1178,8 @@ pub struct ProfileStats {
     pub followers: i64,
     /// Accounts the owner follows.
     pub following: i64,
+    /// What the owner is doing right now, when the presence ledger knows.
+    pub presence: ProfilePresence,
 }
 
 fn profile_stats(locale: Locale, i18n: &I18n, stats: &ProfileStats) -> Markup {
@@ -1488,6 +1512,11 @@ pub fn profile_page(
                                     }
                                 }
                             }
+                        }
+                    }
+                    @if stats.presence != ProfilePresence::Offline {
+                        p class="profile__presence" {
+                            (i18n.t(locale, stats.presence.key()))
                         }
                     }
                     (profile_stats(locale, i18n, stats))
@@ -3241,6 +3270,7 @@ mod tests {
                 mutual: None,
                 followers: 2,
                 following: 1,
+                presence: ProfilePresence::default(),
             },
             &ProfileActions {
                 relationship: ProfileRelationship::SelfProfile,
@@ -3263,6 +3293,7 @@ mod tests {
                 mutual: Some(2),
                 followers: 7,
                 following: 3,
+                presence: ProfilePresence::Playing,
             },
             &ProfileActions {
                 relationship: ProfileRelationship::Stranger,
@@ -3427,6 +3458,7 @@ mod tests {
                 mutual: Some(4),
                 followers: 30,
                 following: 2,
+                presence: ProfilePresence::default(),
             },
             &ProfileActions::default(),
             &ProfileDesign::default(),
@@ -3437,6 +3469,31 @@ mod tests {
         assert!(page.contains(">4 Mutual Friends</button>"));
         assert!(page.contains(">30 Followers</button>"));
         assert!(page.contains(">2 Following</button>"));
+
+        let playing = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            2,
+            "Moon",
+            "moon",
+            false,
+            &ProfileStats {
+                friends: 0,
+                mutual: None,
+                followers: 0,
+                following: 0,
+                presence: ProfilePresence::Playing,
+            },
+            &ProfileActions::default(),
+            &ProfileDesign::default(),
+            ProfileTab::About,
+        )
+        .into_string();
+        assert!(
+            playing.contains("Playing right now"),
+            "a profile with a live play session says so"
+        );
 
         let own = profile_page(
             Locale::En,
