@@ -32,6 +32,7 @@ use decay_web::data::accounts::{
 };
 use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
 use decay_web::data::avatar::{AssetPin, AvatarStore, Look, PgAvatars, SaveOutcome};
+use decay_web::data::follows::Follows;
 use decay_web::data::friends::{AcceptOutcome, Friends, RequestOutcome};
 use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
 use decay_web::data::storage::Storage;
@@ -1177,4 +1178,46 @@ async fn d9_a_profile_counts_real_friends_and_real_mutuals() {
         0,
         "two friends who share nobody count nobody"
     );
+}
+
+#[tokio::test]
+async fn d9_following_is_one_edge_and_the_counts_are_real() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (me, _) = account(&accounts, at).await;
+    let (them, _) = account(&accounts, at + 1).await;
+    let follows = Follows::new(pool.clone());
+
+    assert!(follows.follow(me, them, at + 2).await.expect("follow"));
+    assert!(
+        !follows
+            .follow(me, them, at + 3)
+            .await
+            .expect("follow twice"),
+        "following twice writes nothing and says so"
+    );
+    assert!(follows.is_following(me, them).await.expect("is following"));
+    assert_eq!(follows.followers(them).await.expect("their followers"), 1);
+    assert_eq!(follows.following(me).await.expect("my following"), 1);
+
+    assert!(
+        !follows.follow(me, me, at + 4).await.expect("self follow"),
+        "nobody follows themselves"
+    );
+    assert_eq!(
+        follows.followers(me).await.expect("my own followers"),
+        0,
+        "a refused self follow left no row"
+    );
+
+    assert!(follows.unfollow(me, them).await.expect("unfollow"));
+    assert!(
+        !follows.unfollow(me, them).await.expect("unfollow twice"),
+        "unfollowing what is not there reports nothing removed"
+    );
+    assert_eq!(follows.followers(them).await.expect("followers after"), 0);
+    assert!(!follows.is_following(me, them).await.expect("still?"));
 }

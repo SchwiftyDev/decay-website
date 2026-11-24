@@ -205,6 +205,32 @@ impl Friends {
         Ok(count)
     }
 
+    /// Whether the two are accepted friends, in either direction.
+    pub async fn is_friend(&self, first: Uuid, second: Uuid) -> Result<bool> {
+        let exists = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM friendship WHERE state = 'accepted' \
+              AND ((requester = $1 AND addressee = $2) OR (requester = $2 AND addressee = $1)))",
+        )
+        .bind(first)
+        .bind(second)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(exists)
+    }
+
+    /// Whether `from` has an unanswered request to `to`.
+    pub async fn has_pending(&self, from: Uuid, to: Uuid) -> Result<bool> {
+        let exists = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM friendship \
+              WHERE requester = $1 AND addressee = $2 AND state = 'pending')",
+        )
+        .bind(from)
+        .bind(to)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(exists)
+    }
+
     /// Accepted friends, by handle.
     pub async fn friends(&self, account: Uuid) -> Result<Vec<Friend>> {
         let rows = sqlx::query(

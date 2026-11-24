@@ -674,14 +674,6 @@ pub(crate) async fn current_session_checked(
     Ok(session.is_valid_at(state.now()).then_some((token, session)))
 }
 
-/// Resolve a browser session for a page that cannot distinguish an outage from a signed-out visitor.
-pub(crate) async fn current_session(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Option<(SessionToken, Session)> {
-    current_session_checked(state, headers).await.ok().flatten()
-}
-
 pub(crate) fn locale(state: &AppState, headers: &HeaderMap) -> Locale {
     state.i18n.negotiate(
         headers

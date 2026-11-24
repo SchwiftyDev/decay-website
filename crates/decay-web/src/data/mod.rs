@@ -14,6 +14,7 @@ pub mod budget;
 pub mod catalog;
 pub mod catalogue;
 pub mod db;
+pub mod follows;
 pub mod friends;
 pub mod idempotency;
 pub mod inventory;
@@ -46,6 +47,7 @@ pub use catalog::{
 };
 pub use catalogue::{Catalogue, Entry, Moderation};
 pub use db::Db;
+pub use follows::Follows;
 pub use friends::{AcceptOutcome, Friend, Friends, LIST_LIMIT, RequestOutcome};
 pub use idempotency::{
     BeginOutcome, IdempotencyStore, MemoryIdempotency, PgIdempotency, StoredResponse,

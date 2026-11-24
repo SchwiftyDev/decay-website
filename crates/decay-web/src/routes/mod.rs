@@ -18,6 +18,7 @@ pub mod device;
 pub mod discord;
 pub mod discover;
 pub mod exchange;
+pub mod follows;
 pub mod friends;
 pub mod home;
 pub mod me;
@@ -249,6 +250,11 @@ fn friends_routes(router: Router<AppState>) -> Router<AppState> {
         .route(
             PublicSurface::FriendRemove.path(),
             post(friends::remove_endpoint),
+        )
+        .route(PublicSurface::Follow.path(), post(follows::follow_endpoint))
+        .route(
+            PublicSurface::Unfollow.path(),
+            post(follows::unfollow_endpoint),
         )
 }
 

@@ -114,11 +114,15 @@ pub enum PublicSurface {
     FriendAccept,
     /// Remove a friend, withdraw a request or decline one.
     FriendRemove,
+    /// Follow a profile's owner.
+    Follow,
+    /// Stop following a profile's owner.
+    Unfollow,
 }
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 54] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -171,6 +175,8 @@ impl PublicSurface {
         Self::FriendRequest,
         Self::FriendAccept,
         Self::FriendRemove,
+        Self::Follow,
+        Self::Unfollow,
     ];
 
     /// Route path registered on the public listener.
@@ -229,6 +235,8 @@ impl PublicSurface {
             Self::FriendRequest => "/friends/request",
             Self::FriendAccept => "/friends/accept",
             Self::FriendRemove => "/friends/remove",
+            Self::Follow => "/users/follow",
+            Self::Unfollow => "/users/unfollow",
         }
     }
 }
@@ -268,7 +276,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 52);
+        assert_eq!(PublicSurface::ALL.len(), 54);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

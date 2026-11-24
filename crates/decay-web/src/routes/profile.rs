@@ -16,11 +16,14 @@ use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::data::accounts::{AccountRow, Accounts, check_handle};
+use crate::data::follows::Follows;
 use crate::data::friends::Friends;
 use crate::error::AppError;
-use crate::routes::device::{current_session, current_session_checked};
+use crate::routes::device::current_session_checked;
 use crate::routes::not_found::not_found_response;
-use crate::templates::{ProfileStats, ProfileTab, profile_page};
+use crate::templates::{
+    ProfileActions, ProfileRelationship, ProfileStats, ProfileTab, profile_page,
+};
 
 /// Optional profile tab selection.
 #[derive(Debug, Deserialize)]
@@ -105,11 +108,29 @@ pub async fn profile(
     );
     let display_name = account.preferred_name().unwrap_or(handle);
     let tab = ProfileTab::from_query(query.tab.as_deref());
-    let viewer = viewer_account(&state, &headers).await;
+    let signed_in = current_session_checked(&state, &headers)
+        .await
+        .ok()
+        .flatten();
+    let viewer = match &signed_in {
+        Some((_token, session)) => account_by_pseudonym(&state, session.subject.as_str())
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
     let is_self = viewer
         .as_ref()
         .is_some_and(|viewer| viewer.user_number == account.user_number);
     let counts = counts_of(&state, account.id, viewer.as_ref().map(|viewer| viewer.id)).await;
+    let actions = actions_of(
+        &state,
+        signed_in.as_ref().map(|(token, _)| token),
+        viewer.as_ref(),
+        &account,
+        is_self,
+    )
+    .await;
     let page = profile_page(
         locale,
         &state.i18n,
@@ -119,6 +140,7 @@ pub async fn profile(
         handle,
         is_self,
         &counts,
+        &actions,
         tab,
     )
     .into_string();
@@ -182,16 +204,8 @@ async fn account_by_pseudonym(
         .await
 }
 
-async fn viewer_account(state: &AppState, headers: &HeaderMap) -> Option<AccountRow> {
-    let (_token, session) = current_session(state, headers).await?;
-    account_by_pseudonym(state, session.subject.as_str())
-        .await
-        .ok()
-        .flatten()
-}
-
-/// The counts a profile shows, read from the friendship table. Without a database there is nothing to count, and the
-/// page says zero rather than inventing one.
+/// The counts a profile shows, read from the friendship and follow tables. Without a database there is nothing to
+/// count, and the page says zero rather than inventing one.
 async fn counts_of(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> ProfileStats {
     let Some(db) = state.db.as_ref() else {
         return ProfileStats::default();
@@ -208,8 +222,79 @@ async fn counts_of(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> Profi
         Some(viewer) if viewer != owner => friends.mutual(viewer, owner).await.ok(),
         _ => None,
     };
+    let follows = Follows::new(db.pool().clone());
+    let followers = follows.followers(owner).await.unwrap_or_else(|error| {
+        tracing::error!(error = %error, "follower count could not be read for a profile");
+        0
+    });
+    let following = follows.following(owner).await.unwrap_or_else(|error| {
+        tracing::error!(error = %error, "following count could not be read for a profile");
+        0
+    });
     ProfileStats {
         friends: count,
         mutual,
+        followers,
+        following,
+    }
+}
+
+/// What the viewer can do here, as the page needs it: a token for the forms, and the two relationship answers.
+async fn actions_of(
+    state: &AppState,
+    token: Option<&crate::auth::session::SessionToken>,
+    viewer: Option<&AccountRow>,
+    owner: &AccountRow,
+    is_self: bool,
+) -> ProfileActions {
+    if is_self {
+        return ProfileActions {
+            relationship: ProfileRelationship::SelfProfile,
+            ..ProfileActions::default()
+        };
+    }
+    let Some(token) = token else {
+        return ProfileActions::default();
+    };
+    let csrf = state.csrf.issue(token.hash().as_bytes(), state.now()).ok();
+    let Some(viewer) = viewer else {
+        return ProfileActions {
+            relationship: ProfileRelationship::SignedOut,
+            csrf,
+            ..ProfileActions::default()
+        };
+    };
+    let (is_friend, request_pending, is_following) = match state.db.as_ref() {
+        Some(db) => {
+            let friends = Friends::new(db.pool().clone());
+            let follows = Follows::new(db.pool().clone());
+            (
+                friends
+                    .is_friend(viewer.id, owner.id)
+                    .await
+                    .unwrap_or(false),
+                friends
+                    .has_pending(viewer.id, owner.id)
+                    .await
+                    .unwrap_or(false),
+                follows
+                    .is_following(viewer.id, owner.id)
+                    .await
+                    .unwrap_or(false),
+            )
+        }
+        None => (false, false, false),
+    };
+    let relationship = if is_friend {
+        ProfileRelationship::Friend
+    } else if request_pending {
+        ProfileRelationship::RequestPending
+    } else {
+        ProfileRelationship::Stranger
+    };
+    ProfileActions {
+        relationship,
+        is_following,
+        csrf,
     }
 }

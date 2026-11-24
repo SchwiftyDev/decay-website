@@ -1174,16 +1174,45 @@ impl ProfileTab {
     }
 }
 
+/// The viewer's standing with a profile's owner. One value rather than four independent flags, because the four
+/// cases are exclusive and a page that took them separately could be told it is both a stranger and a friend.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ProfileRelationship {
+    /// The viewer owns this profile.
+    SelfProfile,
+    /// Nobody is signed in.
+    #[default]
+    SignedOut,
+    /// The viewer and the owner are friends.
+    Friend,
+    /// The viewer's request is waiting.
+    RequestPending,
+    /// Signed in, not friends, no request waiting.
+    Stranger,
+}
+
+/// What the viewer may do on a profile. Every form carries the session's CSRF token, so a page rendered without a
+/// session offers a way in rather than a button that cannot work.
+#[derive(Clone, Debug, Default)]
+pub struct ProfileActions {
+    /// How the viewer stands with the owner.
+    pub relationship: ProfileRelationship,
+    /// The viewer follows the owner.
+    pub is_following: bool,
+    /// The token the friend and follow forms carry.
+    pub csrf: Option<String>,
+}
+
 fn profile_actions(
-    is_self: bool,
-    friend: &str,
-    edit: &str,
-    confirm: &str,
-    actions_label: &str,
-    follow: &str,
-    message: &str,
+    locale: Locale,
+    i18n: &I18n,
+    number: i64,
+    handle: &str,
+    actions: &ProfileActions,
 ) -> Markup {
-    if is_self {
+    let edit = i18n.t(locale, "profile.edit");
+    let confirm = i18n.t(locale, "profile.confirm");
+    if actions.relationship == ProfileRelationship::SelfProfile {
         return html! {
             div class="profile__actions" {
                 button
@@ -1198,31 +1227,45 @@ fn profile_actions(
             }
         };
     }
+    let Some(csrf) = actions.csrf.as_deref() else {
+        return html! {
+            div class="profile__actions" {
+                a class="profile__primary-action" href="/login" {
+                    (i18n.t(locale, "profile.sign_in_action"))
+                }
+            }
+        };
+    };
+    let (friend_label, friend_is_badge) = match actions.relationship {
+        ProfileRelationship::Friend => (i18n.t(locale, "profile.friends_already"), true),
+        ProfileRelationship::RequestPending => (i18n.t(locale, "profile.request_pending"), true),
+        _ => (i18n.t(locale, "profile.friend"), false),
+    };
+    let follow_label = if actions.is_following {
+        i18n.t(locale, "profile.unfollow")
+    } else {
+        i18n.t(locale, "profile.follow")
+    };
+    let follow_action = if actions.is_following {
+        "/users/unfollow"
+    } else {
+        "/users/follow"
+    };
     html! {
         div class="profile__actions" {
-            button class="profile__primary-action" type="button" {
-                (friend)
-            }
-            button
-                class="profile__menu-toggle"
-                type="button"
-                popovertarget="profile-actions"
-                aria-label=(actions_label) {
-                (icon(IconName::CaretRight, "profile__menu-icon"))
-            }
-            div class="profile__menu-panel" id="profile-actions" popover="" {
-                button
-                    class="profile__menu-item"
-                    type="button"
-                    data-profile-action="follow" {
-                    (follow)
+            @if friend_is_badge {
+                span class="profile__badge" { (friend_label) }
+            } @else {
+                form method="post" action="/friends/request" {
+                    input type="hidden" name="csrf_token" value=(csrf);
+                    input type="hidden" name="handle" value=(handle);
+                    button class="profile__primary-action" type="submit" { (friend_label) }
                 }
-                button
-                    class="profile__menu-item"
-                    type="button"
-                    data-profile-action="message" {
-                    (message)
-                }
+            }
+            form method="post" action=(follow_action) {
+                input type="hidden" name="csrf_token" value=(csrf);
+                input type="hidden" name="number" value=(number);
+                button class="profile__secondary-action" type="submit" { (follow_label) }
             }
         }
     }
@@ -1235,6 +1278,10 @@ pub struct ProfileStats {
     pub friends: i64,
     /// Friends the viewer and the owner share.
     pub mutual: Option<i64>,
+    /// Accounts that follow the owner.
+    pub followers: i64,
+    /// Accounts the owner follows.
+    pub following: i64,
 }
 
 fn profile_stats(locale: Locale, i18n: &I18n, stats: &ProfileStats) -> Markup {
@@ -1242,6 +1289,16 @@ fn profile_stats(locale: Locale, i18n: &I18n, stats: &ProfileStats) -> Markup {
         locale,
         "profile.friends",
         &[("count", &stats.friends.to_string())],
+    );
+    let followers = i18n.format(
+        locale,
+        "profile.followers",
+        &[("count", &stats.followers.to_string())],
+    );
+    let following = i18n.format(
+        locale,
+        "profile.following",
+        &[("count", &stats.following.to_string())],
     );
     html! {
         ul class="profile__stats" {
@@ -1265,6 +1322,22 @@ fn profile_stats(locale: Locale, i18n: &I18n, stats: &ProfileStats) -> Markup {
                     type="button"
                     data-profile-stat="friends" {
                     (friends)
+                }
+            }
+            li {
+                button
+                    class="profile__stat"
+                    type="button"
+                    data-profile-stat="followers" {
+                    (followers)
+                }
+            }
+            li {
+                button
+                    class="profile__stat"
+                    type="button"
+                    data-profile-stat="following" {
+                    (following)
                 }
             }
         }
@@ -1502,6 +1575,7 @@ pub fn profile_page(
     handle: &str,
     is_self: bool,
     stats: &ProfileStats,
+    actions: &ProfileActions,
     tab: ProfileTab,
 ) -> Markup {
     let current_path = format!("/users/{id}/{handle}");
@@ -1542,15 +1616,7 @@ pub fn profile_page(
                         }
                     }
                     (profile_stats(locale, i18n, stats))
-                    (profile_actions(
-                        is_self,
-                        &i18n.t(locale, "profile.friend"),
-                        &i18n.t(locale, "profile.edit"),
-                        &i18n.t(locale, "profile.confirm"),
-                        &i18n.t(locale, "profile.actions_label"),
-                        &i18n.t(locale, "profile.follow"),
-                        &i18n.t(locale, "profile.message"),
-                    ))
+                    (profile_actions(locale, i18n, id, handle, actions))
                 }
             }
             (profile_bio(locale, i18n))
@@ -2993,6 +3059,12 @@ mod tests {
             &ProfileStats {
                 friends: 3,
                 mutual: None,
+                followers: 2,
+                following: 1,
+            },
+            &ProfileActions {
+                relationship: ProfileRelationship::SelfProfile,
+                ..ProfileActions::default()
             },
             ProfileTab::About,
         )
@@ -3008,6 +3080,13 @@ mod tests {
             &ProfileStats {
                 friends: 5,
                 mutual: Some(2),
+                followers: 7,
+                following: 3,
+            },
+            &ProfileActions {
+                relationship: ProfileRelationship::Stranger,
+                csrf: Some("token".to_owned()),
+                ..ProfileActions::default()
             },
             ProfileTab::About,
         )
@@ -3027,8 +3106,8 @@ mod tests {
             assert!(page.contains("href=\"?tab=design\""));
             assert!(page.contains("class=\"profile__stats\""));
             assert!(page.contains("class=\"profile__stat\""));
-            assert!(!page.contains("Followers"));
             assert!(page.contains(" Friends</button>"));
+            assert!(!page.contains("Mutual Followers"));
             assert!(page.contains("class=\"profile__bio\" aria-label=\"Bio\""));
             assert!(page.find("profile__bio").unwrap() < page.find("profile__tabs").unwrap());
             assert!(page.contains("data-bio-toolbar"));
@@ -3077,11 +3156,12 @@ mod tests {
         assert!(!own.contains("18+"));
         assert!(!other.contains("profile-display-name-prompt"));
         assert!(!other.contains("profile-username-prompt"));
-        assert!(other.contains(">Friend<"));
-        assert!(other.contains("data-profile-action=\"follow\""));
-        assert!(other.contains("data-profile-action=\"message\""));
-        assert!(other.contains(">Follow<"));
-        assert!(other.contains(">Message<"));
+        assert!(other.contains("method=\"post\" action=\"/friends/request\""));
+        assert!(other.contains("method=\"post\" action=\"/users/follow\""));
+        assert!(other.contains(">Friend</button>"));
+        assert!(other.contains(">Follow</button>"));
+        assert!(other.contains("name=\"csrf_token\" value=\"token\""));
+        assert!(!other.contains(">Message<"));
         assert!(own.contains("href=\"/users/me\" aria-current=\"page\""));
         assert!(other.contains("href=\"/users/me\" aria-current=\"page\""));
     }
@@ -3105,6 +3185,10 @@ mod tests {
             "moon",
             true,
             &ProfileStats::default(),
+            &ProfileActions {
+                relationship: ProfileRelationship::SelfProfile,
+                ..ProfileActions::default()
+            },
             ProfileTab::Design,
         )
         .into_string();
@@ -3126,6 +3210,10 @@ mod tests {
             "different-name",
             true,
             &ProfileStats::default(),
+            &ProfileActions {
+                relationship: ProfileRelationship::SelfProfile,
+                ..ProfileActions::default()
+            },
             ProfileTab::About,
         )
         .into_string();
@@ -3149,13 +3237,17 @@ mod tests {
             &ProfileStats {
                 friends: 12,
                 mutual: Some(4),
+                followers: 30,
+                following: 2,
             },
+            &ProfileActions::default(),
             ProfileTab::About,
         )
         .into_string();
         assert!(page.contains(">12 Friends</button>"));
         assert!(page.contains(">4 Mutual Friends</button>"));
-        assert!(!page.contains("Followers"));
+        assert!(page.contains(">30 Followers</button>"));
+        assert!(page.contains(">2 Following</button>"));
 
         let own = profile_page(
             Locale::En,
@@ -3166,6 +3258,10 @@ mod tests {
             "moon",
             true,
             &ProfileStats::default(),
+            &ProfileActions {
+                relationship: ProfileRelationship::SelfProfile,
+                ..ProfileActions::default()
+            },
             ProfileTab::About,
         )
         .into_string();

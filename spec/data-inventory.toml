@@ -738,3 +738,17 @@ purpose = "When the request was sent."
 [[table.column]]
 name = "updated_at"
 purpose = "When the row last changed: requested or accepted."
+
+[[table]]
+name = "follow"
+retention = "Until the follower stops following or an account is erased"
+deletion = "Either side cascades with the account; unfollowing deletes the edge. There is no pending state."
+[[table.column]]
+name = "follower"
+purpose = "The account doing the following."
+[[table.column]]
+name = "followed"
+purpose = "The account being followed; indexed because the profile reads its follower count."
+[[table.column]]
+name = "created_at"
+purpose = "When the follow was made."
