@@ -1,34 +1,35 @@
 //! Public foundation pages.
+//!
+//! The home page renders what exists: the signed-in person's friends from the friendship table, and one sentence in
+//! every rail where nothing is published yet. There is no sample card and no invented friend, because a card that
+//! points nowhere is worse than an empty rail that says so.
 
-use axum::extract::{Query, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use serde::Deserialize;
+use uuid::Uuid;
 
 use crate::app::AppState;
-use crate::templates::{HOME_RECOMMENDED_BATCH, home_page, listings_page, recommended_items};
-
-/// Bounded cursor for the Recommended fragment endpoint.
-#[derive(Debug, Deserialize)]
-pub struct RecommendedFeedQuery {
-    /// Number of placeholders already rendered on the page.
-    #[serde(default)]
-    offset: usize,
-}
+use crate::auth::session::Session;
+use crate::data::accounts::Accounts;
+use crate::data::friends::Friends;
+use crate::routes::device::current_session_checked;
+use crate::templates::{FriendRow, HOME_FRIEND_LIMIT, HomeView, home_page, listings_page};
 
 /// Redirect the bare origin to the canonical home path.
 pub async fn root() -> Redirect {
     Redirect::permanent("/home")
 }
 
-/// The shell home with placeholder sections.
+/// The home page: the support card, the real friends, and the rails that say what they do not have.
 pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let locale = state.i18n.negotiate(
         headers
             .get(header::ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok()),
     );
-    let page = home_page(locale, &state.i18n, &state.asset_urls).into_string();
+    let view = home_view(&state, &headers).await;
+    let page = home_page(locale, &state.i18n, &state.asset_urls, &view).into_string();
     let mut response = Html(page).into_response();
     let response_headers = response.headers_mut();
     if let Ok(value) = HeaderValue::from_str(locale.tag()) {
@@ -42,7 +43,61 @@ pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Response
     response
 }
 
-/// Stacked listing rails built from the Recent carousel.
+/// The real part of the home page: friends and waiting requests, when somebody is signed in and a database exists.
+async fn home_view(state: &AppState, headers: &HeaderMap) -> HomeView {
+    let mut view = HomeView::default();
+    let Ok(Some((_token, session))) = current_session_checked(state, headers).await else {
+        return view;
+    };
+    view.signed_in = true;
+    let Some(db) = state.db.as_ref() else {
+        return view;
+    };
+    let Some(account) = account_of(&session, db).await else {
+        return view;
+    };
+    let friends = Friends::new(db.pool().clone());
+    match friends.friends(account).await {
+        Ok(rows) => {
+            view.friends = rows
+                .into_iter()
+                .take(HOME_FRIEND_LIMIT)
+                .map(friend_row)
+                .collect();
+        }
+        Err(error) => tracing::error!(error = %error, "friends could not be read for /home"),
+    }
+    match friends.incoming(account).await {
+        Ok(rows) => view.has_requests = !rows.is_empty(),
+        Err(error) => tracing::error!(error = %error, "requests could not be read for /home"),
+    }
+    view
+}
+
+async fn account_of(session: &Session, db: &crate::data::Db) -> Option<Uuid> {
+    match Accounts::new(db.pool().clone())
+        .find_by_pseudonym(session.subject.as_str())
+        .await
+    {
+        Ok(Some(account)) => Some(account.id),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for /home");
+            None
+        }
+    }
+}
+
+fn friend_row(friend: crate::data::friends::Friend) -> FriendRow {
+    FriendRow {
+        account: friend.account.to_string(),
+        handle: friend.handle.clone(),
+        display_name: friend.display_name.unwrap_or(friend.handle),
+        user_number: friend.user_number.to_string(),
+    }
+}
+
+/// Listing rails, one section per discovery heading, each saying what it does not have yet.
 pub async fn listings(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let locale = state.i18n.negotiate(
         headers
@@ -63,31 +118,7 @@ pub async fn listings(State(state): State<AppState>, headers: HeaderMap) -> Resp
     response
 }
 
-/// A server-rendered batch of Recommended placeholders. The template caps the
-/// offset and count, so an arbitrary query cannot exceed the 400-card wall.
-pub async fn recommended_feed(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<RecommendedFeedQuery>,
-) -> Response {
-    let locale = state.i18n.negotiate(
-        headers
-            .get(header::ACCEPT_LANGUAGE)
-            .and_then(|value| value.to_str().ok()),
-    );
-    let fragment =
-        recommended_items(locale, &state.i18n, query.offset, HOME_RECOMMENDED_BATCH).into_string();
-    let mut response = Html(fragment).into_response();
-    let response_headers = response.headers_mut();
-    if let Ok(value) = HeaderValue::from_str(locale.tag()) {
-        response_headers.insert(header::CONTENT_LANGUAGE, value);
-    }
-    response_headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
-    response_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-/// The site is not indexed while it only has placeholder surfaces.
+/// The site is not indexed while it has no published games to index.
 pub async fn robots() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],

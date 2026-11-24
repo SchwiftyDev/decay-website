@@ -327,8 +327,8 @@ fn mobile_footer(locale: Locale, i18n: &I18n) -> Markup {
     }
 }
 
-const HOME_FRIEND_LIMIT: usize = 14;
-const HOME_RECENT_LIMIT: usize = 8;
+/// Most friends the home rail shows before the list belongs on `/friends`.
+pub const HOME_FRIEND_LIMIT: usize = 14;
 const PROFILE_BIO_LIMIT: usize = 300;
 const PROFILE_BIO_FONTS: [(&str, &str); 8] = [
     ("roboto", "Roboto"),
@@ -540,25 +540,9 @@ const PROFILE_COUNTRIES: &[&str] = &[
 const PROFILE_AGE_BANDS: &[&str] = &["13–15", "16–17", "18–20", "21+"];
 const EXCHANGE_FILTER_LIMIT: usize = 4;
 const EXCHANGE_ITEM_LIMIT: usize = 48;
-/// Seven per rail keeps all eight listing rails inside the 100 KiB page budget.
-const LISTINGS_CAROUSEL_LIMIT: usize = 7;
-
-/// Recommended is a finite, scroll-fed wall of 100 logical four-card rows.
-/// The first batch is server-rendered; later batches use the same markup from
-/// the fragment endpoint. The existing flex-basis breakpoints reflow the list
-/// into fewer columns on smaller screens without changing the 400-card cap.
-const HOME_RECOMMENDED_ROWS: usize = 100;
-const HOME_RECOMMENDED_PER_ROW: usize = 4;
-const HOME_RECOMMENDED_TOTAL: usize = HOME_RECOMMENDED_ROWS * HOME_RECOMMENDED_PER_ROW;
-pub(crate) const HOME_RECOMMENDED_BATCH: usize = 40;
-
-const HOME_TIERS: [&str; 5] = [
-    "home.recent.tier.legacy",
-    "home.recent.tier.light",
-    "home.recent.tier.standard",
-    "home.recent.tier.heavy",
-    "home.recent.tier.extreme",
-];
+/// A rail is a list of what exists, never a fixed-length shape. While nothing is published the rail is one sentence,
+/// so a reader is never shown a card that goes nowhere.
+const HOME_RAIL_LIMIT: usize = 12;
 
 const LISTING_SECTIONS: [(&str, &str, &str); 8] = [
     (
@@ -610,101 +594,100 @@ fn section_heading(id: &str, href: &str, label: &str) -> Markup {
     }
 }
 
-fn game_card_content(
-    title: &str,
-    creator: &str,
-    tier_label: &str,
-    tier: &str,
-    playing: &str,
-) -> Markup {
+/// One card on a home or discovery rail. Every field is real or the card is not rendered.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HomeCard {
+    /// What the game is called.
+    pub title: String,
+    /// Who made it.
+    pub handle: String,
+    /// Where the card points.
+    pub href: String,
+    /// The performance tier, already worded.
+    pub tier: String,
+    /// How many people are playing now.
+    pub playing: i64,
+}
+
+/// Everything the home page renders. An empty vector is the honest answer while nothing is published.
+#[derive(Clone, Debug, Default)]
+pub struct HomeView {
+    /// Recently played or viewed.
+    pub recent: Vec<HomeCard>,
+    /// Favourites.
+    pub favourites: Vec<HomeCard>,
+    /// Recommended.
+    pub recommended: Vec<HomeCard>,
+    /// The signed-in person's friends, already capped.
+    pub friends: Vec<FriendRow>,
+    /// Whether there is a session, which decides between "no friends yet" and "sign in".
+    pub signed_in: bool,
+    /// Whether a request is waiting, which the friends header shows as a link.
+    pub has_requests: bool,
+}
+
+fn game_card(card: &HomeCard, tier_label: &str, playing_label: &str) -> Markup {
     html! {
-        div class="game-card__art" aria-hidden="true" {}
-        div class="game-card__body" {
-            div class="game-card__heading" {
-                span class="game-card__title" { (title) }
-                span class="game-card__tier" {
-                    span class="visually-hidden" { (tier_label) }
-                    (tier)
+        a class="game-card" href=(&card.href) draggable="false" {
+            div class="game-card__art" aria-hidden="true" {}
+            div class="game-card__body" {
+                div class="game-card__heading" {
+                    span class="game-card__title" { (&card.title) }
+                    span class="game-card__tier" {
+                        span class="visually-hidden" { (tier_label) }
+                        (&card.tier)
+                    }
                 }
-            }
-            div class="game-card__meta" {
-                span class="game-card__creator" { (creator) }
-                span class="game-card__players" {
-                    (icon(IconName::Users, "game-card__players-icon"))
-                    span class="visually-hidden" { (playing) }
-                    span class="game-card__players-count" aria-hidden="true" { "0" }
+                div class="game-card__meta" {
+                    span class="game-card__creator" { (&card.handle) }
+                    span class="game-card__players" {
+                        (icon(IconName::Users, "game-card__players-icon"))
+                        span class="visually-hidden" { (playing_label) }
+                        span class="game-card__players-count" aria-hidden="true" { (card.playing) }
+                    }
                 }
             }
         }
     }
 }
 
-fn game_card(title: &str, creator: &str, tier_label: &str, tier: &str, playing: &str) -> Markup {
-    html! {
-        a class="game-card" href="/games/1/placeholder-game-name" draggable="false" {
-            (game_card_content(title, creator, tier_label, tier, playing))
-        }
-    }
-}
-
-fn listing_carousel(
-    section_index: usize,
+fn home_rail(
     slug: &str,
     heading_key: &str,
     href: &str,
+    cards: &[HomeCard],
     locale: Locale,
     i18n: &I18n,
 ) -> Markup {
     let heading = i18n.t(locale, heading_key);
-    let previous = i18n.t(locale, "listings.previous");
-    let next = i18n.t(locale, "listings.next");
-    let card_title = i18n.t(locale, "home.recent.title");
-    let card_creator = i18n.t(locale, "home.recent.creator");
-    let playing = i18n.format(locale, "home.recent.playing", &[("count", "0")]);
-    let tier_label = i18n.t(locale, "home.recent.tier_label");
-    let tiers = HOME_TIERS.map(|key| i18n.t(locale, key));
     let heading_id = format!("{slug}-heading");
     let rail_id = format!("{slug}-rail");
+    let tier_label = i18n.t(locale, "home.recent.tier_label");
     html! {
-        section class="carousel" data-carousel="" aria-labelledby=(&heading_id) {
+        section class="carousel" aria-labelledby=(&heading_id) {
             div class="section-header" {
                 (section_heading(&heading_id, href, &heading))
-                div class="carousel__controls" {
-                    button
-                        class="carousel__arrow"
-                        type="button"
-                        data-carousel-previous=""
-                        aria-label=(&previous)
-                        aria-controls=(&rail_id)
-                        disabled="" {
-                        (icon(IconName::ArrowLeft, "carousel__arrow-icon"))
-                    }
-                    button
-                        class="carousel__arrow"
-                        type="button"
-                        data-carousel-next=""
-                        aria-label=(&next)
-                        aria-controls=(&rail_id)
-                        disabled="" {
-                        (icon(IconName::ArrowRight, "carousel__arrow-icon"))
-                    }
-                }
             }
-            ul
-                class="carousel__rail"
-                id=(&rail_id)
-                data-carousel-rail=""
-                tabindex="0"
-                aria-labelledby=(&heading_id) {
-                @for index in 0..LISTINGS_CAROUSEL_LIMIT {
-                    li class="carousel__item" {
-                        (game_card(
-                            &card_title,
-                            &card_creator,
-                            &tier_label,
-                            &tiers[(index + section_index) % tiers.len()],
-                            &playing,
-                        ))
+            @if cards.is_empty() {
+                p class="rail__empty" { (i18n.t(locale, "home.empty.games")) }
+            } @else {
+                ul
+                    class="carousel__rail"
+                    id=(&rail_id)
+                    tabindex="0"
+                    aria-labelledby=(&heading_id) {
+                    @for card in cards.iter().take(HOME_RAIL_LIMIT) {
+                        li class="carousel__item" {
+                            (game_card(
+                                card,
+                                &tier_label,
+                                &i18n.format(
+                                    locale,
+                                    "home.recent.playing",
+                                    &[("count", &card.playing.to_string())],
+                                ),
+                            ))
+                        }
                     }
                 }
             }
@@ -712,181 +695,37 @@ fn listing_carousel(
     }
 }
 
-/// Render a bounded batch of Recommended placeholder cards.
-#[must_use]
-pub fn recommended_items(locale: Locale, i18n: &I18n, start: usize, count: usize) -> Markup {
-    let title = i18n.t(locale, "home.recent.title");
-    let creator = i18n.t(locale, "home.recent.creator");
-    let playing = i18n.format(locale, "home.recent.playing", &[("count", "0")]);
-    let tier_label = i18n.t(locale, "home.recent.tier_label");
-    let tiers = HOME_TIERS.map(|key| i18n.t(locale, key));
-    let start = start.min(HOME_RECOMMENDED_TOTAL);
-    let end = start.saturating_add(count).min(HOME_RECOMMENDED_TOTAL);
-    html! {
-        @for index in start..end {
-            li class="recommended__item" data-recommended-item="" {
-                a
-                    class="game-card"
-                    href="/games/1/placeholder-game-name"
-                    draggable="false" {
-                    (game_card_content(
-                        &title,
-                        &creator,
-                        &tier_label,
-                        &tiers[index % tiers.len()],
-                        &playing,
-                    ))
-                }
-            }
-        }
-    }
-}
-
-fn friends_section(locale: Locale, i18n: &I18n, friend_count: usize) -> Markup {
+fn friends_section(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
     let heading = i18n.t(locale, "home.friends.heading");
-    let display_name = i18n.t(locale, "home.friends.display_name");
-    let requests = i18n.t(locale, "home.friends.requests");
-    let badge = i18n.t(locale, "home.friends.badge");
+    let empty_key = if view.signed_in {
+        "home.empty.friends"
+    } else {
+        "home.empty.friends_signed_out"
+    };
     html! {
         section class="friends" aria-labelledby="friends-heading" {
             div class="section-header" {
                 (section_heading("friends-heading", "/friends", &heading))
             }
-            ul class="friends__list" data-friends-list="" {
-                @for _ in 0..friend_count.min(HOME_FRIEND_LIMIT) {
-                    li class="friends__item" {
-                        a class="friend" href="/users/2/placeholder-username" {
-                            span class="friend__avatar" aria-hidden="true" {}
-                            span class="friend__name" { (&display_name) }
-                        }
-                    }
-                }
-                li class="friends__item" data-friends-request="" {
-                    a class="friend" href="/friends/requests" {
-                        span class="friend__avatar" aria-hidden="true" {
-                            (icon(IconName::UserPlus, "friend__avatar-icon"))
-                        }
-                        span class="friend__name" { (requests) }
-                        span class="friend__badge" {
-                            span class="visually-hidden" {
-                                (i18n.t(locale, "home.friends.badge_label"))
+            @if view.friends.is_empty() {
+                p class="friends__empty" { (i18n.t(locale, empty_key)) }
+            } @else {
+                ul class="friends__list" {
+                    @for friend in view.friends.iter().take(HOME_FRIEND_LIMIT) {
+                        li class="friends__item" {
+                            a
+                                class="friend"
+                                href=(format!("/users/{}/{}", friend.user_number, friend.handle)) {
+                                span class="friend__avatar" aria-hidden="true" {}
+                                span class="friend__name" { (&friend.display_name) }
                             }
-                            span aria-hidden="true" { (badge) }
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-struct RecommendedSection<'a> {
-    heading: &'a str,
-    heading_id: &'a str,
-    show_heading: bool,
-    status_key: &'static str,
-    load_more_key: &'static str,
-    no_js_key: &'static str,
-}
-
-fn recommended_section(locale: Locale, i18n: &I18n, section: &RecommendedSection<'_>) -> Markup {
-    let status_template = i18n.t(locale, section.status_key);
-    let shown = HOME_RECOMMENDED_BATCH.to_string();
-    let status = i18n.format(locale, section.status_key, &[("shown", &shown)]);
-    let load_more = i18n.t(locale, section.load_more_key);
-    let no_js = i18n.t(locale, section.no_js_key);
-    html! {
-        section class="recommended" aria-labelledby=(section.heading_id) {
-            @if section.show_heading {
-                div class="section-header" {
-                    h2 class="section-heading" id=(section.heading_id) {
-                        (section.heading)
-                    }
-                }
-            }
-            ul
-                class="recommended__grid"
-                data-recommended-list=""
-                data-recommended-batch=(HOME_RECOMMENDED_BATCH)
-                data-recommended-status-template=(status_template) {
-                (recommended_items(locale, i18n, 0, HOME_RECOMMENDED_BATCH))
-            }
-            p
-                class="visually-hidden"
-                data-recommended-status=""
-                role="status"
-                aria-live="polite"
-                aria-atomic="true" {
-                (status)
-            }
-            button
-                class="recommended__more"
-                type="button"
-                data-recommended-more="" {
-                (load_more)
-            }
-            noscript {
-                p class="recommended__note" { (no_js) }
-            }
-        }
-    }
-}
-
-fn home_carousel(prefix: &str, slug: &str, href: &str, locale: Locale, i18n: &I18n) -> Markup {
-    let heading_key = format!("{prefix}.heading");
-    let previous_key = format!("{prefix}.previous");
-    let next_key = format!("{prefix}.next");
-    let heading = i18n.t(locale, &heading_key);
-    let previous = i18n.t(locale, &previous_key);
-    let next = i18n.t(locale, &next_key);
-    let card_title = i18n.t(locale, "home.recent.title");
-    let card_creator = i18n.t(locale, "home.recent.creator");
-    let playing = i18n.format(locale, "home.recent.playing", &[("count", "0")]);
-    let tier_label = i18n.t(locale, "home.recent.tier_label");
-    let tiers = HOME_TIERS.map(|key| i18n.t(locale, key));
-    let heading_id = format!("{slug}-heading");
-    let rail_id = format!("{slug}-rail");
-    html! {
-        section class="carousel" data-carousel="" aria-labelledby=(&heading_id) {
-            div class="section-header" {
-                (section_heading(&heading_id, href, &heading))
-                div class="carousel__controls" {
-                    button
-                        class="carousel__arrow"
-                        type="button"
-                        data-carousel-previous=""
-                        aria-label=(&previous)
-                        aria-controls=(&rail_id)
-                        disabled="" {
-                        (icon(IconName::ArrowLeft, "carousel__arrow-icon"))
-                    }
-                    button
-                        class="carousel__arrow"
-                        type="button"
-                        data-carousel-next=""
-                        aria-label=(&next)
-                        aria-controls=(&rail_id)
-                        disabled="" {
-                        (icon(IconName::ArrowRight, "carousel__arrow-icon"))
-                    }
-                }
-            }
-            ul
-                class="carousel__rail"
-                id=(&rail_id)
-                data-carousel-rail=""
-                tabindex="0"
-                aria-labelledby=(&heading_id) {
-                @for index in 0..HOME_RECENT_LIMIT {
-                    li class="carousel__item" {
-                        (game_card(
-                            &card_title,
-                            &card_creator,
-                            &tier_label,
-                            &tiers[index % tiers.len()],
-                            &playing,
-                        ))
-                    }
+            @if view.has_requests {
+                p class="friends__requests" {
+                    a href="/friends/requests" { (i18n.t(locale, "home.friends.requests")) }
                 }
             }
         }
@@ -992,33 +831,53 @@ fn support_section(locale: Locale, i18n: &I18n) -> Markup {
 
 /// Shell home.
 #[must_use]
-pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
+pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeView) -> Markup {
     let recommended_heading = i18n.t(locale, "home.recommended.heading");
     let content = html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
             (support_section(locale, i18n))
-            (home_carousel(
-                "home.favourites",
+            (home_rail(
                 "favourites",
+                "home.favourites.heading",
                 "/discover/favourites",
+                &view.favourites,
                 locale,
                 i18n,
             ))
-            (friends_section(locale, i18n, HOME_FRIEND_LIMIT))
-            (home_carousel("home.recent", "recent", "/recent", locale, i18n))
-            (recommended_section(
+            (friends_section(locale, i18n, view))
+            (home_rail(
+                "recent",
+                "home.recent.heading",
+                "/recent",
+                &view.recent,
                 locale,
                 i18n,
-                &RecommendedSection {
-                    heading: &recommended_heading,
-                    heading_id: "recommended-heading",
-                    show_heading: true,
-                    status_key: "home.recommended.status",
-                    load_more_key: "home.recommended.load_more",
-                    no_js_key: "home.recommended.no_js",
-                },
             ))
+            section class="recommended" aria-labelledby="recommended-heading" {
+                div class="section-header" {
+                    h2 class="section-heading" id="recommended-heading" { (&recommended_heading) }
+                }
+                @if view.recommended.is_empty() {
+                    p class="rail__empty" { (i18n.t(locale, "home.empty.recommended")) }
+                } @else {
+                    ul class="recommended__grid" {
+                        @for card in view.recommended.iter().take(HOME_RAIL_LIMIT) {
+                            li class="recommended__item" {
+                                (game_card(
+                                    card,
+                                    &i18n.t(locale, "home.recent.tier_label"),
+                                    &i18n.format(
+                                        locale,
+                                        "home.recent.playing",
+                                        &[("count", &card.playing.to_string())],
+                                    ),
+                                ))
+                            }
+                        }
+                    }
+                }
+            }
         }
     };
     layout(
@@ -1031,14 +890,24 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
     )
 }
 
-/// Listing rails, built from the same recent-game carousel as the home page.
+/// Listing rails, one section per discovery heading. Each says what it does not have yet.
 #[must_use]
 pub fn listings_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup {
+    let empty = i18n.t(locale, "home.empty.games");
     let content = html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.listings.heading")) }
         div class="home-sections" {
-            @for (index, (slug, heading_key, href)) in LISTING_SECTIONS.iter().enumerate() {
-                (listing_carousel(index, slug, heading_key, href, locale, i18n))
+            @for (slug, heading_key, href) in LISTING_SECTIONS {
+                section class="carousel" aria-labelledby=(format!("{slug}-heading")) {
+                    div class="section-header" {
+                        (section_heading(
+                            &format!("{slug}-heading"),
+                            href,
+                            &i18n.t(locale, heading_key),
+                        ))
+                    }
+                    p class="rail__empty" { (&empty) }
+                }
             }
         }
     };
@@ -1052,7 +921,7 @@ pub fn listings_page(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Markup 
     )
 }
 
-/// A standalone 400-card Recommended wall with a non-clickable title.
+/// A discovery wall: its heading, and a sentence while nothing is published.
 #[must_use]
 pub fn recommended_page(
     locale: Locale,
@@ -1070,18 +939,7 @@ pub fn recommended_page(
             }
         }
         div class="home-sections" {
-            (recommended_section(
-                locale,
-                i18n,
-                &RecommendedSection {
-                    heading: &title,
-                    heading_id,
-                    show_heading: false,
-                    status_key: "discover.status",
-                    load_more_key: "discover.load_more",
-                    no_js_key: "discover.no_js",
-                },
-            ))
+            p class="rail__empty" { (i18n.t(locale, "home.empty.games")) }
         }
     };
     layout(locale, i18n, assets, title_key, Some(path), content)
@@ -3076,20 +2934,6 @@ mod tests {
         (directory, store)
     }
 
-    fn assert_placeholder_destinations(page: &str) {
-        assert!(page.contains("class=\"rail__link\" href=\"/users/me\""));
-        assert_eq!(
-            page.matches("class=\"friend\" href=\"/users/2/placeholder-username\"")
-                .count(),
-            HOME_FRIEND_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
-                .count(),
-            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
-        );
-    }
-
     fn assert_account_links(page: &str) {
         // The account links are the whole action area, matching the static site's topbar.
         assert!(page.contains("<div class=\"topbar__account\""));
@@ -3136,7 +2980,17 @@ mod tests {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
-        let page = home_page(Locale::En, &i18n, &assets).into_string();
+        let view = HomeView {
+            friends: vec![FriendRow {
+                account: "0b5f2b7e-0000-0000-0000-000000000000".to_owned(),
+                handle: "moon".to_owned(),
+                display_name: "Moon".to_owned(),
+                user_number: "7".to_owned(),
+            }],
+            signed_in: true,
+            ..HomeView::default()
+        };
+        let page = home_page(Locale::En, &i18n, &assets, &view).into_string();
         assert!(page.len() < 100_000);
         assert!(page.starts_with("<!DOCTYPE html>"));
         assert!(page.contains("lang=\"en\""));
@@ -3150,7 +3004,6 @@ mod tests {
         assert!(page.contains("class=\"brand\" href=\"/home\""));
         assert!(page.contains("class=\"rail__link\" href=\"/home\" aria-current=\"page\""));
         assert_account_links(&page);
-        assert_placeholder_destinations(&page);
         assert!(page.contains("id=\"welcome-heading\""));
         assert!(
             page.find("id=\"welcome-heading\"").unwrap()
@@ -3171,19 +3024,18 @@ mod tests {
         assert!(page.contains("/carousel.js\""));
         assert!(page.contains(" id=\"favourites-heading\""));
         assert!(page.contains("class=\"section-heading__link\" href=\"/discover/favourites\""));
-        assert!(page.contains("Previous favourite games"));
+        assert!(!page.contains("Previous favourite games"));
         assert!(
             page.find("id=\"favourites-heading\"").unwrap()
                 < page.find("id=\"friends-heading\"").unwrap()
         );
         assert!(page.contains(" id=\"friends-heading\""));
         assert!(page.contains("class=\"section-heading__link\" href=\"/friends\""));
-        assert!(page.contains("data-friends-list"));
-        assert!(page.contains("data-friends-request"));
-        assert!(page.contains("href=\"/friends/requests\""));
-        assert_eq!(page.matches("class=\"friend\"").count(), 15);
-        assert_eq!(page.matches("class=\"friend__name\"").count(), 15);
-        assert_eq!(page.matches(">Display Name<").count(), 14);
+        assert_eq!(page.matches("class=\"friend\"").count(), 1);
+        assert!(page.contains("href=\"/users/7/moon\""));
+        assert!(page.contains("class=\"friend__name\">Moon</span>"));
+        assert!(!page.contains("Display Name"));
+        assert!(!page.contains("href=\"/friends/requests\""));
         assert!(
             page.find("id=\"friends-heading\"").unwrap()
                 < page.find("id=\"recent-heading\"").unwrap()
@@ -3195,40 +3047,16 @@ mod tests {
                 "<h2 class=\"section-heading\" id=\"recommended-heading\">Recommended</h2>"
             )
         );
-        assert!(page.contains("class=\"recommended__grid\""));
+        assert!(!page.contains("class=\"recommended__grid\""));
+        assert!(page.contains("Nothing is published yet, so there is nothing to recommend."));
+        assert!(!page.contains("class=\"game-card\""));
+        assert!(!page.contains("class=\"carousel__rail\""));
         assert!(
-            page.find("id=\"recent-heading\"").unwrap()
-                < page.find("id=\"recommended-heading\"").unwrap()
+            page.contains(
+                "No games are published yet. The first one will appear here when it ships."
+            )
         );
-        assert!(page.contains("data-recommended-list"));
-        assert!(page.contains("data-recommended-more=\"\""));
-        assert!(!page.contains("data-recommended-sentinel"));
-        assert!(!page.contains("recommended__tile"));
-        assert!(!page.contains("href=\"/recommended\""));
-        assert_eq!(
-            page.matches("recommended__item").count(),
-            HOME_RECOMMENDED_BATCH
-        );
-        assert_eq!(
-            page.matches("class=\"game-card\"").count(),
-            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
-        );
-        assert_eq!(
-            page.matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
-                .count(),
-            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
-        );
-        assert_eq!(
-            page.matches("class=\"game-card__heading\"").count(),
-            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
-        );
-        assert_eq!(
-            page.matches("class=\"game-card__tier\"").count(),
-            HOME_RECENT_LIMIT * 2 + HOME_RECOMMENDED_BATCH
-        );
-        for tier in ["Legacy", "Light", "Standard", "Heavy", "Extreme"] {
-            assert!(page.contains(tier));
-        }
+        assert!(!page.contains("placeholder-game-name"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
         assert!(!page.contains("http://"));
@@ -3329,7 +3157,7 @@ mod tests {
     }
 
     #[test]
-    fn f19_listings_page_stacks_eight_recent_carousels() {
+    fn f19_listings_page_stacks_eight_named_sections() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
@@ -3344,28 +3172,20 @@ mod tests {
         assert!(page.contains("<h1 class=\"visually-hidden\">Listings</h1>"));
         assert!(page.contains("<div class=\"home-sections\">"));
         assert_eq!(
-            page.matches("class=\"carousel\" data-carousel=\"\"")
-                .count(),
-            8
+            page.matches("class=\"carousel\"").count(),
+            LISTING_SECTIONS.len()
         );
         assert_eq!(page.matches("class=\"section-heading__link\"").count(), 8);
-        assert_eq!(page.matches("class=\"carousel__arrow\"").count(), 16);
-        assert_eq!(
-            page.matches("class=\"game-card\"").count(),
-            LISTING_SECTIONS.len() * LISTINGS_CAROUSEL_LIMIT
-        );
-        assert_eq!(
-            page.matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
-                .count(),
-            LISTING_SECTIONS.len() * LISTINGS_CAROUSEL_LIMIT
-        );
+        assert!(!page.contains("class=\"game-card\""));
+        assert!(!page.contains("placeholder-game-name"));
         for (slug, _, href) in LISTING_SECTIONS {
             assert!(page.contains(&format!("id=\"{slug}-heading\"")));
-            assert!(page.contains(&format!("id=\"{slug}-rail\"")));
-            assert!(page.contains(&format!("aria-labelledby=\"{slug}-heading\"")));
-            assert!(page.contains(&format!("aria-controls=\"{slug}-rail\"")));
             assert!(page.contains(&format!("class=\"section-heading__link\" href=\"{href}\"")));
         }
+        assert_eq!(
+            page.matches("No games are published yet.").count(),
+            LISTING_SECTIONS.len()
+        );
         for heading in [
             "Featured",
             "Popular",
@@ -3434,17 +3254,9 @@ mod tests {
             assert!(!page.contains("class=\"section-heading\""));
             assert!(!page.contains("class=\"section-heading__link\""));
             assert!(!page.contains("data-carousel"));
-            assert_eq!(page.matches("class=\"recommended__grid\"").count(), 1);
-            assert_eq!(
-                page.matches("data-recommended-item").count(),
-                HOME_RECOMMENDED_BATCH
-            );
-            assert_eq!(
-                page.matches("class=\"game-card\"").count(),
-                HOME_RECOMMENDED_BATCH
-            );
-            assert!(page.contains("data-recommended-more=\"\""));
-            assert!(!page.contains("data-recommended-sentinel"));
+            assert!(!page.contains("class=\"game-card\""));
+            assert!(page.contains("No games are published yet."));
+            assert!(!page.contains("data-recommended"));
             assert!(
                 page.contains(&format!("href=\"{path}\" aria-current=\"page\""))
                     || path == "/recent"
@@ -3454,51 +3266,39 @@ mod tests {
     }
 
     #[test]
-    fn f19_recommended_feed_batches_are_bounded() {
+    fn f19_home_friends_are_real_rows_or_a_sentence() {
         let i18n = I18n::builtin("en", false).unwrap();
-        let first = recommended_items(Locale::En, &i18n, 0, HOME_RECOMMENDED_BATCH).into_string();
-        assert_eq!(
-            first.matches("data-recommended-item").count(),
-            HOME_RECOMMENDED_BATCH
-        );
-        assert!(!first.contains("data-recommended-item=\"\" aria-hidden=\"true\""));
-        assert_eq!(
-            first
-                .matches("class=\"game-card\" href=\"/games/1/placeholder-game-name\"")
-                .count(),
-            HOME_RECOMMENDED_BATCH
-        );
-        assert!(first.contains(">Legacy<"));
-
-        let tail = recommended_items(Locale::En, &i18n, 380, HOME_RECOMMENDED_BATCH).into_string();
-        assert_eq!(tail.matches("data-recommended-item").count(), 20);
-        assert!(
-            recommended_items(Locale::En, &i18n, HOME_RECOMMENDED_TOTAL, 40)
-                .into_string()
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn f19_friends_section_shows_only_requests_without_friends() {
-        let i18n = I18n::builtin("en", false).unwrap();
-        let markup = friends_section(Locale::En, &i18n, 0).into_string();
+        let row = FriendRow {
+            account: "0b5f2b7e-0000-0000-0000-000000000000".to_owned(),
+            handle: "moon".to_owned(),
+            display_name: "Moon".to_owned(),
+            user_number: "7".to_owned(),
+        };
+        let signed_in = HomeView {
+            friends: vec![row],
+            signed_in: true,
+            ..HomeView::default()
+        };
+        let markup = friends_section(Locale::En, &i18n, &signed_in).into_string();
         assert_eq!(markup.matches("class=\"friend\"").count(), 1);
-        assert_eq!(markup.matches("class=\"friend__name\"").count(), 1);
-        assert!(markup.contains("href=\"/friends/requests\""));
-        assert!(markup.contains(">Friend Requests<"));
+        assert!(markup.contains("href=\"/users/7/moon\""));
+        assert!(markup.contains(">Moon</span>"));
         assert!(!markup.contains("Display Name"));
-    }
+        assert!(!markup.contains("href=\"/friends/requests\""));
 
-    #[test]
-    fn f19_friends_section_is_capped_at_fourteen() {
-        let i18n = I18n::builtin("en", false).unwrap();
-        let markup = friends_section(Locale::En, &i18n, usize::MAX).into_string();
-        assert_eq!(
-            markup.matches("class=\"friend\"").count(),
-            HOME_FRIEND_LIMIT + 1
-        );
-        assert_eq!(markup.matches(">Display Name<").count(), HOME_FRIEND_LIMIT);
+        let signed_out = friends_section(Locale::En, &i18n, &HomeView::default()).into_string();
+        assert!(!signed_out.contains("class=\"friend\""));
+        assert!(signed_out.contains("Sign in to see the people you have added."));
+
+        let requesting = HomeView {
+            signed_in: true,
+            has_requests: true,
+            ..HomeView::default()
+        };
+        let markup = friends_section(Locale::En, &i18n, &requesting).into_string();
+        assert!(markup.contains("href=\"/friends/requests\""));
+        assert!(markup.contains("No friends yet."));
+        assert_eq!(markup.matches("class=\"friend\"").count(), 0);
     }
 
     fn profile_pages() -> (String, String) {

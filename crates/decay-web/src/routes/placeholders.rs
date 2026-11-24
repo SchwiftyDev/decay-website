@@ -1,30 +1,24 @@
-//! Canonical redirects for paths whose name the catalogue has not resolved yet.
+//! Paths whose real page does not exist yet.
+//!
+//! A numeric game path used to redirect to `/games/{id}/placeholder-game-name`, which named a game nobody published.
+//! There is no game page until the catalogue serves one (D10), so the path answers a real 404 with the site's own
+//! error page: a missing page is a fact, and a fabricated name is not.
 //!
 //! User profiles are not here: `/users/...` is rendered from the account row in [`crate::routes::profile`].
-//!
-//! @requirements F-02
 
-use axum::extract::Path;
-use axum::response::Redirect;
+use axum::extract::{Path, State};
+use axum::http::HeaderMap;
+use axum::response::Response;
 
-/// Send a numeric game path to its canonical placeholder game name.
-pub async fn game(Path(id): Path<u64>) -> Redirect {
-    Redirect::permanent(&format!("/games/{id}/placeholder-game-name"))
-}
+use crate::app::AppState;
+use crate::routes::not_found;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::http::{StatusCode, header};
-    use axum::response::IntoResponse;
-
-    #[tokio::test]
-    async fn numeric_game_path_redirects_to_the_placeholder_game_name() {
-        let response = game(Path(1)).await.into_response();
-        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT);
-        assert_eq!(
-            response.headers().get(header::LOCATION).unwrap(),
-            "/games/1/placeholder-game-name"
-        );
-    }
+/// A numeric game path, which has no page yet.
+pub async fn game(
+    State(state): State<AppState>,
+    Path(id): Path<u64>,
+    headers: HeaderMap,
+) -> Response {
+    let path = format!("/games/{id}");
+    not_found::not_found_response(&state, &headers, Some(&path))
 }

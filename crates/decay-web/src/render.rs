@@ -21,8 +21,8 @@ use crate::data::catalogue::{Catalogue, Moderation};
 use crate::error::{Error, Result};
 use crate::i18n::{I18n, Locale};
 use crate::templates::{
-    CharacterBody, CharacterView, ExchangeCategory, GameFacts, character_editor_page, error_page,
-    exchange_page, experience_page, home_page, listings_page, recommended_page,
+    CharacterBody, CharacterView, ExchangeCategory, GameFacts, HomeView, character_editor_page,
+    error_page, exchange_page, experience_page, home_page, listings_page, recommended_page,
 };
 use serde::{Deserialize, Serialize};
 
@@ -239,7 +239,7 @@ pub fn fallback_pages(
         (
             "/home/".to_owned(),
             200,
-            home_page(locale, i18n, assets).into_string(),
+            home_page(locale, i18n, assets, &HomeView::default()).into_string(),
         ),
         (
             "/listings/".to_owned(),

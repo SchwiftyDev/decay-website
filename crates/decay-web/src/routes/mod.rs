@@ -80,10 +80,6 @@ pub fn router(state: AppState) -> Router {
         .route(PublicSurface::Exchange.path(), get(exchange::exchange))
         .route(PublicSurface::Game.path(), get(placeholders::game))
         .route(
-            PublicSurface::RecommendedFeed.path(),
-            get(home::recommended_feed),
-        )
-        .route(
             PublicSurface::Catalog.path(),
             get(catalog::catalog_endpoint),
         )

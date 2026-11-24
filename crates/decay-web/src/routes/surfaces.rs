@@ -44,8 +44,6 @@ pub enum PublicSurface {
     Exchange,
     /// Numeric game placeholder redirect.
     Game,
-    /// Server-rendered Recommended batches.
-    RecommendedFeed,
     /// Content-addressed static assets.
     Assets,
     /// Robots policy.
@@ -120,7 +118,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 52] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -138,7 +136,6 @@ impl PublicSurface {
         Self::CharacterRecord,
         Self::Exchange,
         Self::Game,
-        Self::RecommendedFeed,
         Self::Assets,
         Self::Robots,
         Self::Live,
@@ -197,7 +194,6 @@ impl PublicSurface {
             Self::CharacterRecord => "/v1/character",
             Self::Exchange => "/exchange",
             Self::Game => "/games/{id}",
-            Self::RecommendedFeed => "/recommended-feed",
             Self::Assets => "/assets/{hash}/{*path}",
             Self::Robots => "/robots.txt",
             Self::Live => "/healthz",
@@ -272,7 +268,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 53);
+        assert_eq!(PublicSurface::ALL.len(), 52);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());
