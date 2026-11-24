@@ -3302,6 +3302,24 @@ html[data-viewer="pending"] .topbar__account {
   color: var(--color-muted);
 }
 
+.catalog__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
+}
+
+.catalog__kind-link {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-hover);
+  color: inherit;
+}
+
+.catalog__kind-link[aria-current="page"] {
+  font-weight: 700;
+}
+
 .asset__facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

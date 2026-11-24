@@ -2685,6 +2685,8 @@ pub struct CatalogPageView {
     pub kind: Option<String>,
     /// The search the reader typed, when the list is a search result.
     pub query: Option<String>,
+    /// The kinds that have a visible asset, so the filter is built from data.
+    pub kinds: Vec<String>,
     /// One page of assets.
     pub cards: Vec<CatalogCard>,
     /// The next page's address, when there is one.
@@ -2731,6 +2733,13 @@ pub struct AssetView {
     pub updated: String,
     /// Every retained version, oldest first.
     pub versions: Vec<AssetVersionRow>,
+}
+
+fn kind_href(kind: &str) -> String {
+    format!(
+        "/catalog?kind={}",
+        url::form_urlencoded::byte_serialize(kind.as_bytes()).collect::<String>()
+    )
 }
 
 fn catalog_card(card: &CatalogCard, locale: Locale, i18n: &I18n) -> Markup {
@@ -2812,6 +2821,21 @@ pub fn catalog_page(
                     spellcheck="false";
                 button class="search__submit" type="submit" {
                     (i18n.t(locale, "catalog.search_submit"))
+                }
+            }
+        }
+        @if !view.kinds.is_empty() {
+            nav class="catalog__kinds" aria-label=(i18n.t(locale, "catalog.kinds_label")) {
+                a class="catalog__kind-link" href="/catalog" {
+                    (i18n.t(locale, "catalog.all_kinds"))
+                }
+                @for kind in &view.kinds {
+                    a
+                        class="catalog__kind-link"
+                        href=(kind_href(kind))
+                        aria-current=(if view.kind.as_deref() == Some(kind.as_str()) { "page" } else { "false" }) {
+                        (kind)
+                    }
                 }
             }
         }
@@ -3770,6 +3794,7 @@ mod tests {
             &CatalogPageView {
                 kind: Some("hair".to_owned()),
                 query: Some("wool".to_owned()),
+                kinds: vec!["hair".to_owned(), "shirt".to_owned()],
                 cards: vec![CatalogCard {
                     href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
                     title: "Wool Cap".to_owned(),
@@ -3790,6 +3815,12 @@ mod tests {
         assert!(list.contains("Showing only hair"));
         assert!(list.contains("Results for \u{201c}wool\u{201d}"));
         assert!(list.contains("name=\"q\" value=\"wool\""));
+        assert!(
+            list.contains("href=\"/catalog?kind=hair\" aria-current=\"page\""),
+            "the kinds come from the assets that exist and the current one is marked"
+        );
+        assert!(list.contains("href=\"/catalog?kind=shirt\""));
+        assert!(list.contains(">All<"));
         assert!(list.contains("Wool Cap"));
         assert!(list.contains("href=\"/users/1/moon\""));
         assert!(list.contains("Commercial licence"));

@@ -96,6 +96,7 @@ pub async fn catalog_page_endpoint(
         }
     };
 
+    let kinds = kinds_of(&state, viewer).await;
     let owners = owners_of(&state, &page.items).await;
     let cards = page
         .items
@@ -109,6 +110,7 @@ pub async fn catalog_page_endpoint(
     let view = CatalogPageView {
         kind,
         query: search,
+        kinds,
         cards,
         next,
         recent: newest_first,
@@ -203,6 +205,20 @@ async fn read_page(
         }
     } else {
         state.catalog.page(query).map_err(PageFailure::Refused)
+    }
+}
+
+/// Every kind a reader can narrow to, read from the assets they may see rather than from a fixed list.
+async fn kinds_of(state: &AppState, viewer: Option<Uuid>) -> Vec<String> {
+    let Some(db) = state.db.as_ref() else {
+        return state.catalog.kinds(viewer);
+    };
+    match PgCatalog::new(db.pool().clone()).kinds(viewer).await {
+        Ok(kinds) => kinds,
+        Err(error) => {
+            tracing::error!(error = %error, "catalog kinds could not be read");
+            Vec::new()
+        }
     }
 }
 

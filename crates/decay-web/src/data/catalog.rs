@@ -587,6 +587,20 @@ impl Catalog {
         self.assets.iter().find(|asset| asset.id == id)
     }
 
+    /// The kinds that have at least one visible asset, in name order.
+    #[must_use]
+    pub fn kinds(&self, viewer: Option<Uuid>) -> Vec<String> {
+        let mut kinds: Vec<String> = self
+            .assets
+            .iter()
+            .filter(|asset| asset.visible_to(viewer))
+            .map(|asset| asset.kind.clone())
+            .collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        kinds
+    }
+
     /// The newest visible assets, most recently changed first.
     #[must_use]
     pub fn recent(&self, viewer: Option<Uuid>, limit: usize) -> Vec<Asset> {
@@ -907,6 +921,23 @@ impl PgCatalog {
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// The kinds that have at least one visible asset, in name order.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database error.
+    pub async fn kinds(&self, viewer: Option<Uuid>) -> Result<Vec<String>> {
+        let kinds = sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT kind FROM asset \
+              WHERE (moderation = 'visible' OR account_id = $1::UUID) \
+              ORDER BY kind",
+        )
+        .bind(viewer)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(kinds)
     }
 
     /// The newest visible assets, most recently changed first.
