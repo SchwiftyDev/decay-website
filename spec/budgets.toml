@@ -17,11 +17,13 @@ unsafe_blocks = 0
 [web]
 html_uncompressed_bytes = 100_000
 # Per file, enforced by assets.rs when a script is loaded. This is the "one small
-# enhancement" limit, not the size of the whole shipped set.
-javascript_bytes = 10_240
-# The whole set of first-party scripts the shell can serve. Measured 24,197 on
-# 2026-11-24 (carousel, drag, viewer, viewer-hint, date-entry); 40 KiB leaves room
-# for one more island step without hiding growth.
+# enhancement" limit, not the size of the whole shipped set. 14 KiB is the D8
+# island host budget; the body viewer measured 12,315 bytes and is the largest
+# first-party script.
+javascript_bytes = 14_336
+# The whole set of first-party scripts the shell can serve. Measured 36,506 on
+# 2026-11-24 (carousel, drag, avatar, viewer, viewer-hint, date-entry); 40 KiB
+# leaves room for one more island step without hiding growth.
 javascript_total_bytes = 40_960
 third_party_requests = 0
 type_sizes = 6
@@ -29,11 +31,10 @@ palette_colors = 8
 motion_ms = 200
 
 [assets]
-# Measured 629,570 on 2026-11-24: fonts (eight files) and two stylesheets are the
-# bulk. This line was 524,288 and had never been measured because xtask was a stub;
-# 640 KiB is the measured baseline with a little headroom, and it now fails when
-# the tree grows past it.
-static_total_bytes = 655_360
+# Measured 953,885 on 2026-11-24: fonts and two stylesheets plus the two 150 KiB
+# body preview bundles. 1 MiB leaves room for the wardrobe previews without
+# making an unbounded growth path; it still fails when the tree grows past it.
+static_total_bytes = 1_048_576
 single_asset_bytes = 262_144
 
 [operations]

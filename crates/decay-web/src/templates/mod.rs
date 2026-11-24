@@ -732,6 +732,40 @@ pub fn character_editor_page(
         @if view.saved {
             p class="settings-message" role="status" { (i18n.t(locale, "character.editor.saved")) }
         }
+        @if view.csrf.is_some() {
+            @if let (Some(body_a), Some(body_b), Some(script), Some(model_a), Some(model_b)) = (
+                view.bodies.first(),
+                view.bodies.get(1),
+                assets.avatar_js.as_deref(),
+                assets.body_a_glb.as_deref(),
+                assets.body_b_glb.as_deref(),
+            ) {
+                section class="character__viewer" aria-labelledby="character-preview-heading" {
+                    h2 class="section-heading" id="character-preview-heading" {
+                        (i18n.t(locale, "character.preview.heading"))
+                    }
+                    canvas
+                        id="character-preview"
+                        class="character__viewer-canvas"
+                        width="480"
+                        height="640"
+                        tabindex="0"
+                        aria-label=(i18n.t(locale, "character.preview.label"))
+                        data-body=(view.body)
+                        data-body-a=(body_a.value)
+                        data-body-b=(body_b.value)
+                        data-model-a=(model_a)
+                        data-model-b=(model_b)
+                        data-loading=(i18n.t(locale, "character.preview.loading"))
+                        data-unavailable=(i18n.t(locale, "character.preview.unavailable"))
+                    {
+                        (i18n.t(locale, "character.preview.unavailable"))
+                    }
+                    p id="character-preview-status" class="character__viewer-status" role="status" aria-live="polite" {}
+                    script type="module" src=(script) {}
+                }
+            }
+        }
         @if let Some(csrf) = view.csrf.as_deref() {
             form method="post" action="/character" class="settings-form character__form" {
                 (csrf_field(csrf))
@@ -3128,6 +3162,52 @@ mod tests {
         assert!(page.contains("selected"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
+    }
+
+    #[test]
+    fn f19_the_character_viewer_is_one_module_on_the_signed_in_page() {
+        let (_directory, store) = fixture();
+        let mut assets = AssetUrls::from_store(&store).unwrap();
+        assets.avatar_js = Some("/static/avatar/avatar.js".to_owned());
+        assets.body_a_glb = Some("/static/a/models/body_a.glb".to_owned());
+        assets.body_b_glb = Some("/static/b/models/body_b.glb".to_owned());
+        let i18n = I18n::builtin("en", false).unwrap();
+        let view = CharacterView {
+            csrf: Some("token".to_owned()),
+            body: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+            bodies: vec![
+                CharacterBody {
+                    value: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+                    label: "Body A".to_owned(),
+                },
+                CharacterBody {
+                    value: "b490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+                    label: "Body B".to_owned(),
+                },
+            ],
+            fit: Vec::new(),
+            tint: Vec::new(),
+            revision: 1,
+            message: None,
+            saved: false,
+        };
+        let page = character_editor_page(Locale::En, &i18n, &assets, &view).into_string();
+        assert!(page.contains("class=\"character__viewer\""));
+        assert!(page.contains("id=\"character-preview\""));
+        assert!(page.contains("type=\"module\" src=\"/static/avatar/avatar.js\""));
+        assert!(page.contains("data-model-a=\"/static/a/models/body_a.glb\""));
+        assert!(page.contains("data-model-b=\"/static/b/models/body_b.glb\""));
+        assert!(!page.contains("<script>alert"));
+        assert_eq!(page.matches("id=\"character-preview\"").count(), 1);
+
+        let signed_out = CharacterView {
+            csrf: None,
+            bodies: view.bodies.clone(),
+            ..view
+        };
+        let page = character_editor_page(Locale::En, &i18n, &assets, &signed_out).into_string();
+        assert!(!page.contains("character__viewer"));
+        assert!(!page.contains("avatar.js"));
     }
 
     #[test]

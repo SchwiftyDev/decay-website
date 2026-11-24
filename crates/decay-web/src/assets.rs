@@ -26,7 +26,7 @@ pub const MAX_SINGLE_ASSET_BYTES: u64 = 262_144;
 /// total caps (`spec/cloudflare.toml`) remain the outer limit for what may be served.
 pub const MAX_TOTAL_ASSET_BYTES: u64 = 8_388_608;
 /// Maximum size of the first-party JavaScript island.
-pub const MAX_JAVASCRIPT_BYTES: u64 = 10_240;
+pub const MAX_JAVASCRIPT_BYTES: u64 = 14_336;
 
 const REQUIRED_ASSETS: &[&str] = &[
     "tokens.css",
@@ -124,6 +124,12 @@ pub struct AssetUrls {
     pub carousel_js: String,
     /// Immutable URL for the date entry helper.
     pub date_entry_js: String,
+    /// Immutable URL for the `/character` body viewer, when this deployment has one.
+    pub avatar_js: Option<String>,
+    /// Immutable URL for the Body A preview bundle.
+    pub body_a_glb: Option<String>,
+    /// Immutable URL for the Body B preview bundle.
+    pub body_b_glb: Option<String>,
 }
 
 impl AssetUrls {
@@ -158,6 +164,9 @@ impl AssetUrls {
             favicon: resolve("favicon.svg")?,
             carousel_js: resolve("carousel.js")?,
             date_entry_js: resolve("date-entry.js")?,
+            avatar_js: store.url_with_prefix(prefix, "avatar.js"),
+            body_a_glb: store.url_with_prefix(prefix, "models/body_a.glb"),
+            body_b_glb: store.url_with_prefix(prefix, "models/body_b.glb"),
         })
     }
 }
@@ -429,6 +438,7 @@ fn mime_for(extension: &str) -> Option<&'static str> {
         "woff2" => Some("font/woff2"),
         "otf" => Some("font/otf"),
         "ico" => Some("image/x-icon"),
+        "glb" => Some("model/gltf-binary"),
         "txt" => Some("text/plain; charset=utf-8"),
         _ => None,
     }
@@ -566,6 +576,43 @@ mod tests {
         let asset = store.lookup(&hash, "carousel.js").unwrap();
         assert_eq!(asset.content_type(), "text/javascript; charset=utf-8");
         assert!(!asset.bytes().is_empty());
+    }
+
+    #[test]
+    fn f19_glb_is_allowlisted_as_a_model() {
+        let directory = tempdir().unwrap();
+        fs::write(directory.path().join("tokens.css"), ":root{}").unwrap();
+        fs::write(directory.path().join("site.css"), "body{margin:0}").unwrap();
+        fs::write(directory.path().join("favicon.svg"), "<svg></svg>").unwrap();
+        fs::write(directory.path().join("carousel.js"), "void 0;").unwrap();
+        fs::create_dir(directory.path().join("models")).unwrap();
+        fs::write(directory.path().join("models/body_a.glb"), b"glTF").unwrap();
+        let store = AssetStore::load(directory.path()).unwrap();
+        let hash = store.lookup_hash_for_test("models/body_a.glb");
+        let asset = store.lookup(&hash, "models/body_a.glb").unwrap();
+        assert_eq!(asset.content_type(), "model/gltf-binary");
+    }
+
+    #[test]
+    fn f19_the_production_tree_ships_the_character_viewer() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../static");
+        let store = AssetStore::load(&root).unwrap();
+        let urls = AssetUrls::for_origin(&store).unwrap();
+        assert!(
+            urls.avatar_js
+                .as_deref()
+                .is_some_and(|url| url.ends_with("/avatar.js"))
+        );
+        assert!(
+            urls.body_a_glb
+                .as_deref()
+                .is_some_and(|url| url.ends_with("/models/body_a.glb"))
+        );
+        assert!(
+            urls.body_b_glb
+                .as_deref()
+                .is_some_and(|url| url.ends_with("/models/body_b.glb"))
+        );
     }
 
     #[test]

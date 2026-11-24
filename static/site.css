@@ -1129,6 +1129,45 @@ svg {
   min-block-size: 0;
 }
 
+.character__viewer {
+  margin-block-end: var(--space-6, 2rem);
+  padding: var(--space-4, 1rem);
+  border: var(--border-width, 1px) solid var(--color-border, #34363b);
+  border-radius: var(--radius-lg, 0.75rem);
+  background: var(--color-surface, #111317);
+}
+
+.character__viewer .section-heading {
+  margin-block-end: var(--space-3, 0.75rem);
+}
+
+.character__viewer-canvas {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 30rem;
+  aspect-ratio: 3 / 4;
+  margin-inline: auto;
+  border-radius: var(--radius-md, 0.5rem);
+  background: var(--color-bg, #0a0b0c);
+  cursor: grab;
+  touch-action: none;
+}
+
+.character__viewer-canvas:active {
+  cursor: grabbing;
+}
+
+.character__viewer-canvas:focus-visible {
+  outline: 2px solid var(--color-focus, #8ab4ff);
+  outline-offset: 2px;
+}
+
+.character__viewer-status {
+  min-block-size: 1.5em;
+  margin-block-start: var(--space-2, 0.5rem);
+  color: var(--color-muted, #9aa0a8);
+}
+
 .character__stage {
   position: relative;
   flex: 1;

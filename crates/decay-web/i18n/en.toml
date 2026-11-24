@@ -86,6 +86,10 @@
 "character.editor.save" = "Save character"
 "character.editor.saved" = "Saved."
 "character.editor.signed_out" = "Sign in to edit your character."
+"character.preview.heading" = "Preview"
+"character.preview.label" = "3D preview of your saved body. Drag or use the arrow keys to turn it."
+"character.preview.loading" = "Loading preview…"
+"character.preview.unavailable" = "The 3D preview could not load. The form still saves your character."
 "character.editor.conflict" = "Somebody else saved revision {current} while this form was open. Your values are still here; save again to replace theirs."
 
 "listings.previous" = "Previous games"

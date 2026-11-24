@@ -355,9 +355,12 @@ Enter closes the menu.
 **The character editor at `/character` is a server-rendered form.** It reads the signed-in
 account's saved look and writes it back with a CSRF field, an `expected_revision` for conflict
 detection, a body selector, a fit field per declared channel, and a tint field per channel. A
-signed-out reader gets a sign-in link instead of the form. The form is the whole editor today; the
-viewer island and the wardrobe picker are not built, so do not describe a three-column shell or
-loading tiles that do not exist.
+signed-out reader gets a sign-in link instead of the form. A signed-in page also mounts one external
+WebGL2 module, `avatar.js`, which draws the selected BodyA/BodyB preview bundle from
+`/static/models`; it is hidden on narrow viewports and when `saveData` is set, and it adds no WASM,
+inline script or third-party request. The form remains the editor of record, the wardrobe picker is
+still absent, and fit/tint values are saved without deforming the preview. Do not describe a
+three-column shell or loading tiles that do not exist.
 
 **The exchange shell is deleted; `/exchange` permanently redirects to `/catalog`.**
 The six category pages, the forty-eight empty tiles, the eight filter popovers and the
