@@ -1458,31 +1458,43 @@ fn profile_actions(
     }
 }
 
-fn profile_stats(mutual_friends: &str, mutual_followers: &str, followers: &str) -> Markup {
+/// The numbers a profile can honestly show. `mutual` is `None` on your own profile and for a signed-out visitor.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ProfileStats {
+    /// Accepted friends of the profile's owner.
+    pub friends: i64,
+    /// Friends the viewer and the owner share.
+    pub mutual: Option<i64>,
+}
+
+fn profile_stats(locale: Locale, i18n: &I18n, stats: &ProfileStats) -> Markup {
+    let friends = i18n.format(
+        locale,
+        "profile.friends",
+        &[("count", &stats.friends.to_string())],
+    );
     html! {
         ul class="profile__stats" {
-            li {
-                button
-                    class="profile__stat"
-                    type="button"
-                    data-profile-stat="mutual-friends" {
-                    (mutual_friends)
+            @if let Some(mutual) = stats.mutual {
+                li {
+                    button
+                        class="profile__stat"
+                        type="button"
+                        data-profile-stat="mutual-friends" {
+                        (i18n.format(
+                            locale,
+                            "profile.mutual_friends",
+                            &[("count", &mutual.to_string())],
+                        ))
+                    }
                 }
             }
             li {
                 button
                     class="profile__stat"
                     type="button"
-                    data-profile-stat="mutual-followers" {
-                    (mutual_followers)
-                }
-            }
-            li {
-                button
-                    class="profile__stat"
-                    type="button"
-                    data-profile-stat="followers" {
-                    (followers)
+                    data-profile-stat="friends" {
+                    (friends)
                 }
             }
         }
@@ -1803,12 +1815,10 @@ pub fn profile_page(
     display_name: &str,
     handle: &str,
     is_self: bool,
+    stats: &ProfileStats,
     tab: ProfileTab,
 ) -> Markup {
     let age = i18n.t(locale, "profile.age");
-    let mutual_friends = i18n.format(locale, "profile.mutual_friends", &[("count", "0")]);
-    let followers = i18n.format(locale, "profile.followers", &[("count", "0")]);
-    let mutual_followers = i18n.format(locale, "profile.mutual_followers", &[("count", "0")]);
     let current_path = format!("/users/{id}/{handle}");
     let content = html! {
         section class="profile" aria-labelledby="profile-name" {
@@ -1863,7 +1873,7 @@ pub fn profile_page(
                             }
                         }
                     }
-                    (profile_stats(&mutual_friends, &mutual_followers, &followers))
+                    (profile_stats(locale, i18n, stats))
                     (profile_actions(
                         is_self,
                         &i18n.t(locale, "profile.friend"),
@@ -3313,6 +3323,10 @@ mod tests {
             "Moon",
             "moon",
             true,
+            &ProfileStats {
+                friends: 3,
+                mutual: None,
+            },
             ProfileTab::About,
         )
         .into_string();
@@ -3324,6 +3338,10 @@ mod tests {
             "Moon",
             "moon",
             false,
+            &ProfileStats {
+                friends: 5,
+                mutual: Some(2),
+            },
             ProfileTab::About,
         )
         .into_string();
@@ -3345,11 +3363,9 @@ mod tests {
             assert!(page.contains("href=\"?tab=about\" aria-current=\"page\""));
             assert!(page.contains("href=\"?tab=design\""));
             assert!(page.contains("class=\"profile__stats\""));
-            assert_eq!(page.matches("class=\"profile__stat\"").count(), 3);
-            let mutual_friends = page.find(">0 Mutual Friends<").unwrap();
-            let mutual_followers = page.find(">0 Mutual Followers<").unwrap();
-            let followers = page.find(">0 Followers<").unwrap();
-            assert!(mutual_friends < mutual_followers && mutual_followers < followers);
+            assert!(page.contains("class=\"profile__stat\""));
+            assert!(!page.contains("Followers"));
+            assert!(page.contains(" Friends</button>"));
             assert!(page.contains("class=\"profile__bio\" aria-label=\"Bio\""));
             assert!(page.find("profile__bio").unwrap() < page.find("profile__tabs").unwrap());
             assert!(page.contains("data-bio-toolbar"));
@@ -3444,6 +3460,7 @@ mod tests {
             "Moon",
             "moon",
             true,
+            &ProfileStats::default(),
             ProfileTab::Design,
         )
         .into_string();
@@ -3464,11 +3481,52 @@ mod tests {
             "Different Name",
             "different-name",
             true,
+            &ProfileStats::default(),
             ProfileTab::About,
         )
         .into_string();
         assert!(page.contains("class=\"profile__handle\">@different-name</p>"));
         assert!(page.contains("class=\"profile__name\" id=\"profile-name\">Different Name</h1>"));
+    }
+
+    #[test]
+    fn profile_stats_show_only_real_numbers() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "Moon",
+            "moon",
+            false,
+            &ProfileStats {
+                friends: 12,
+                mutual: Some(4),
+            },
+            ProfileTab::About,
+        )
+        .into_string();
+        assert!(page.contains(">12 Friends</button>"));
+        assert!(page.contains(">4 Mutual Friends</button>"));
+        assert!(!page.contains("Followers"));
+
+        let own = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "Moon",
+            "moon",
+            true,
+            &ProfileStats::default(),
+            ProfileTab::About,
+        )
+        .into_string();
+        assert!(!own.contains("Mutual Friends"));
+        assert!(own.contains(">0 Friends</button>"));
     }
 
     #[test]

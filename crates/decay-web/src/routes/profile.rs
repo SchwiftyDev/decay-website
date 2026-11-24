@@ -12,12 +12,15 @@ use axum::http::{HeaderMap, HeaderValue, Uri, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use serde::Deserialize;
 
+use uuid::Uuid;
+
 use crate::app::AppState;
 use crate::data::accounts::{AccountRow, Accounts, check_handle};
+use crate::data::friends::Friends;
 use crate::error::AppError;
 use crate::routes::device::{current_session, current_session_checked};
 use crate::routes::not_found::not_found_response;
-use crate::templates::{ProfileTab, profile_page};
+use crate::templates::{ProfileStats, ProfileTab, profile_page};
 
 /// Optional profile tab selection.
 #[derive(Debug, Deserialize)]
@@ -102,7 +105,11 @@ pub async fn profile(
     );
     let display_name = account.preferred_name().unwrap_or(handle);
     let tab = ProfileTab::from_query(query.tab.as_deref());
-    let is_self = viewer_number(&state, &headers).await == Some(account.user_number);
+    let viewer = viewer_account(&state, &headers).await;
+    let is_self = viewer
+        .as_ref()
+        .is_some_and(|viewer| viewer.user_number == account.user_number);
+    let counts = counts_of(&state, account.id, viewer.as_ref().map(|viewer| viewer.id)).await;
     let page = profile_page(
         locale,
         &state.i18n,
@@ -111,6 +118,7 @@ pub async fn profile(
         display_name,
         handle,
         is_self,
+        &counts,
         tab,
     )
     .into_string();
@@ -174,11 +182,34 @@ async fn account_by_pseudonym(
         .await
 }
 
-async fn viewer_number(state: &AppState, headers: &HeaderMap) -> Option<i64> {
+async fn viewer_account(state: &AppState, headers: &HeaderMap) -> Option<AccountRow> {
     let (_token, session) = current_session(state, headers).await?;
     account_by_pseudonym(state, session.subject.as_str())
         .await
         .ok()
         .flatten()
-        .map(|account| account.user_number)
+}
+
+/// The counts a profile shows, read from the friendship table. Without a database there is nothing to count, and the
+/// page says zero rather than inventing one.
+async fn counts_of(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> ProfileStats {
+    let Some(db) = state.db.as_ref() else {
+        return ProfileStats::default();
+    };
+    let friends = Friends::new(db.pool().clone());
+    let count = match friends.count(owner).await {
+        Ok(count) => count,
+        Err(error) => {
+            tracing::error!(error = %error, "friend count could not be read for a profile");
+            return ProfileStats::default();
+        }
+    };
+    let mutual = match viewer {
+        Some(viewer) if viewer != owner => friends.mutual(viewer, owner).await.ok(),
+        _ => None,
+    };
+    ProfileStats {
+        friends: count,
+        mutual,
+    }
 }

@@ -166,6 +166,7 @@
 "profile.actions_label" = "More profile actions"
 "profile.follow" = "Follow"
 "profile.message" = "Message"
+"profile.friends" = "{count} Friends"
 "profile.mutual_friends" = "{count} Mutual Friends"
 "profile.followers" = "{count} Followers"
 "profile.mutual_followers" = "{count} Mutual Followers"

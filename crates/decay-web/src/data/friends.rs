@@ -173,6 +173,38 @@ impl Friends {
         Ok(removed > 0)
     }
 
+    /// How many accepted friends one account has.
+    pub async fn count(&self, account: Uuid) -> Result<i64> {
+        let count = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM friendship \
+              WHERE state = 'accepted' AND (requester = $1 OR addressee = $1)",
+        )
+        .bind(account)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(count)
+    }
+
+    /// How many accepted friends two accounts share. The pair itself is not counted unless they are friends, in which
+    /// case neither is the other in the shared list, so the answer is the intersection only.
+    pub async fn mutual(&self, first: Uuid, second: Uuid) -> Result<i64> {
+        let count = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM ( \
+               SELECT CASE WHEN f1.requester = $1 THEN f1.addressee ELSE f1.requester END AS other \
+                 FROM friendship f1 \
+                WHERE f1.state = 'accepted' AND (f1.requester = $1 OR f1.addressee = $1) \
+             ) mine \
+             JOIN friendship f2 ON f2.state = 'accepted' \
+              AND ((f2.requester = $2 AND f2.addressee = mine.other) \
+                OR (f2.addressee = $2 AND f2.requester = mine.other))",
+        )
+        .bind(first)
+        .bind(second)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(count)
+    }
+
     /// Accepted friends, by handle.
     pub async fn friends(&self, account: Uuid) -> Result<Vec<Friend>> {
         let rows = sqlx::query(

@@ -1120,3 +1120,61 @@ async fn d9_accept_and_remove_are_mutual_and_leave_nothing_behind() {
         "removing what is not there reports that nothing was removed"
     );
 }
+
+#[tokio::test]
+async fn d9_a_profile_counts_real_friends_and_real_mutuals() {
+    let Some(pool) = database().await else {
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000;
+    let (first, _) = account(&accounts, at).await;
+    let (second, _) = account(&accounts, at + 1).await;
+    let (shared, _) = account(&accounts, at + 2).await;
+    let (only_first, _) = account(&accounts, at + 3).await;
+    let friends = Friends::new(pool.clone());
+
+    let pair = |asker: Uuid, asked: Uuid, when: i64| {
+        let pool = pool.clone();
+        async move {
+            let asked_handle = handle_of(&pool, asked).await;
+            let store = Friends::new(pool);
+            store
+                .request(asker, &asked_handle, when)
+                .await
+                .expect("request");
+            assert_eq!(
+                store.accept(asked, asker, when + 1).await.expect("accept"),
+                AcceptOutcome::Accepted
+            );
+        }
+    };
+    pair(first, second, at + 10).await;
+    pair(first, shared, at + 20).await;
+    pair(second, shared, at + 30).await;
+    pair(first, only_first, at + 40).await;
+
+    assert_eq!(
+        friends.count(first).await.expect("count first"),
+        3,
+        "first has three accepted friends"
+    );
+    assert_eq!(
+        friends.count(second).await.expect("count second"),
+        2,
+        "second has the pair and the shared friend"
+    );
+    assert_eq!(
+        friends.mutual(first, second).await.expect("mutual"),
+        1,
+        "first and second share exactly one friend"
+    );
+    assert_eq!(
+        friends
+            .mutual(first, only_first)
+            .await
+            .expect("mutual pair"),
+        0,
+        "two friends who share nobody count nobody"
+    );
+}
