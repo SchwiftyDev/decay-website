@@ -894,18 +894,7 @@ def market_page(template, *, heading, title, categories, active, href_base, acti
     return doc
 
 
-for slug, label in EXCHANGE_CATEGORIES:
-    doc = market_page(
-        EXCHANGE,
-        heading="The Exchange",
-        title=f"{label} · Exchange · Decay",
-        categories=EXCHANGE_CATEGORIES,
-        active=slug,
-        href_base="/exchange/",
-        action="/exchange",
-        section="Exchange",
-    )
-    write("exchange/" + (slug + "/" if slug else "") + "index.html", doc)
+# The exchange shell was deleted; /exchange permanently redirects to /catalog, so there is no exchange tree to build.
 
 # The store root stands in for its first tab (Hats); a market page is never
 # tabless, so it has a current category and a tab name above the search.

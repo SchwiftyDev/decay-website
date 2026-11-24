@@ -124,15 +124,15 @@ changes, assert computed values for type size, line height, colors, topbar heigh
 target height, and active weight rather than relying on the image.
 
 **The rendered shell is the quickest way to verify the final asset URL and breakpoint behavior.**
-The home page at `/home` is the primary mounted page; `/users/{id}/{username}` mounts a placeholder
-profile shell, `/character` mounts the customization shell, `/exchange` mounts the categorized
-marketplace shell, and `/recommended-feed` exists only as an internal HTML fragment. The bare `/`
+The home page at `/home` is the primary mounted page; `/users/{number}/{handle}` renders a profile from
+the account row, `/character` mounts the customization shell, `/catalog` lists published assets and
+`/exchange` permanently redirects there, and `/recommended-feed` no longer exists. The bare `/`
 permanently redirects to `/home`, and all home links use the canonical path. Other trailing-slash
 paths permanently redirect to their no-slash form with the query string preserved; unknown paths
-fall through to the styled 404 with no active rail item. Use
-`/users/1/placeholder-username` to verify the profile page and active Profile state, `/character` for
-the active Character state, `/exchange?category=jobs` to verify the exchange title and selected
-category, and `/nope` to test the no-selection state.
+fall through to the styled 404 with no active rail item. Use a real
+account's `/users/{number}/{handle}` to verify the profile page and active Profile state, `/character`
+for the active Character state, `/catalog` and `/catalog?sort=recent` to verify the asset list, and
+`/nope` to test the no-selection state.
 
 **The home-page test has a 100,000-byte limit and rejects script tags, inline handlers, and
 third-party URLs.** It also rejects `href="#"`. Keep new navigation hrefs real, even while the
@@ -290,30 +290,18 @@ modes if the interaction changes.
 ## Content and navigation
 
 **The topbar labels live in `crates/decay-web/i18n/en.toml`; the templates consume key names.**
-The Marketplace surface is now “The Exchange” (`nav.exchange`) and links to `/exchange`. The
-product route is not mounted, like `/store`, `/design`, and `/transactions`; changing the label
-does not create the destination. `/listings` is mounted as a placeholder page. Placeholder identities use
-`/users/1/placeholder-username` for Profile, `/users/2/placeholder-username` for each friend, and
-`/games/1/placeholder-game-name` for each Recent game card. Numeric `/users/{id}` and `/games/{id}`
-paths permanently redirect to their canonical placeholder names.
+The catalog link is “Catalog” (`nav.catalog`) and points at `/catalog`. `/exchange` is a permanent
+redirect to `/catalog`, not a second storefront, and the old exchange pages are deleted. `/listings`
+is mounted and says what it does not have. `/games/{id}` answers a real 404 rather than redirecting
+to a placeholder name.
 
-**The user profile is a placeholder shell, not account data.** `/users/{id}/{username}` validates
-the URL handle as a platform `Pseudonym` and renders a `no-store` page. The visible `@handle` is always
-`PLACEHOLDER_USERNAME` and is deliberately not derived from the URL. Every user gets the same centered
-profile layout: banner, an avatar inside the profile width that overlaps the banner and bottom-aligns
-with the name/handle/meta block, display name and handle, an inline US-flag SVG with `18+`, and
-About/Design tabs backed by `?tab=about` or `?tab=design`. The banner and profile avatar are empty
-`--color-surface` placeholders with the same synchronized glint as cards and friend avatars; do
-not restore the old user glyph or the lighter avatar fill. Other users get a Friend button with a
-native Follow/Message popover; user `1` is treated as self and gets only an Edit button. Action
-buttons and tabs are borderless light fills; keep borders on the popover menu, the short bio panel,
-and the About/Design content panel. Three borderless, clickable stats sit in one row between the
-identity and action controls, ordered "0 Mutual Friends", "0 Mutual Followers", "0 Followers".
-Style them like rail links: 14px/500, 40px targets, and a `--color-hover` fill on hover. A shorter
-bio panel sits above the About/Design tabs. Do not use the Unicode flag emoji: Windows renders
-`🇺🇸` as "US" initials, so the template draws the flag inline. There is no authentication or account lookup yet, and all current profile and friend links
-point at users `1` and `2`; the rail's Profile item is active only for user `1` because that is the
-link it represents. Do not treat this as the real profile feature.
+**The user profile is account data, not a placeholder shell.** `/users/{number}/{handle}` reads the
+account row, redirects a stale handle to the canonical one, and answers a real 404 for a number that
+names no live account. The page shows the chosen display name and handle, real friend, mutual,
+follower and following counts from the friendship and follow tables, and a presence line only when
+the presence ledger has a live row. Friend, follow and unfollow are CSRF-bound forms; the Message
+control is gone because there is no messaging. The Design tab lists the owner's published assets
+from the catalog, and an empty tab or profile says so instead of painting a placeholder identity.
 
 **The self-profile bio is a local-only editor state, not a save flow.** User `1` gets an Edit button
 that becomes Confirm and reveals a curated font picker plus Bold, Italic, Underline,
@@ -377,35 +365,16 @@ aspect-ratio art sizes its row instead of overlapping. Tabs are real
 `70rem` the catalog moves below the slots and preview; at `40rem` everything stacks and the slots
 become a horizontal scroll row.
 
-**The exchange at `/exchange` is a categorized loading shell, not a storefront.** Assets, Items,
-Character, Plugins, Games, and Jobs are real `?category={slug}` links in a scrollable left column.
-The page title is always the surface, "The Exchange" or "Store", and does not change with the tab;
-`/store` stands in for its first tab, Hats, so every market page has a current tab. The toolbar is
-an exact 2x5 grid on desktop with five equal columns: the selected tab's name fills row one of the
-first column and the search fills row two, so both align with the eight filters that fill the
-other four columns, two rows deep. The exchange search reuses the navbar `.search` markup,
-including its left submit icon and right clear button; because the compact topbar rule sets `grid-area: search` on
-every `.search`, the toolbar needs the more specific `.exchange__toolbar .exchange__search`
-override, or it creates implicit grid columns and crushes the filters. Filters are custom native
-popovers (`popovertarget` + `popover=""`) opened by `.exchange-filter__summary` buttons, not native
-`<select>` or `<details>` elements, so no platform dropdown chrome appears and outside-click and
-Escape dismiss them. Each menu sets `position-anchor: auto`; without that opt-in the invoker is not
-used as the implicit anchor, `anchor()` is invalid, and the fixed menu renders at the viewport
-origin instead of under its button. Each button and menu is named `Filter N of 8`; the visible
-label stays "Filter", but eight identical controls need distinct names for assistive tech. The
-search input stretches to fill its pill, so the whole 40px field focuses it. Static shells are not
-marked `aria-busy`: nothing resolves a permanent busy state, so the build strips it. Each ends with exactly one non-interactive "No filters yet" placeholder.
-The item grid mirrors `/character`: six columns of 1:1 glinting art with the same centered 14px muted
-"Item name" placeholder label underneath, `grid-auto-rows: max-content`, and a 16–24px gap; it drops to five,
-four, and three columns as the viewport narrows.
-At `40rem` the categories become a horizontal scroll row and the toolbar becomes two columns,
-with the tab name and search spanning both above the filters.
+**The exchange shell is deleted; `/exchange` permanently redirects to `/catalog`.**
+The six category pages, the forty-eight empty tiles, the eight filter popovers and the
+generated edge pages are gone, along with their route entries, because the catalog is the
+one place assets are listed. The topbar link is `nav.catalog` and points at `/catalog`.
 
-**The settings menu uses the native Popover API, not JavaScript.** Signed in, the topbar shows The Exchange link and the gear, never the person's name and never a separate sign-out link: a name is not a destination, and a sign-out link beside the gear is a second control for something the menu already holds. The button has `aria-label="Settings"` and `popovertarget="settings-menu"`. The right-aligned panel starts with the account's name as a muted label, then four 40px rows in this order: "Debucks" -> `/transactions`, "Buy Debucks" -> `/store`, "Settings" -> `/settings`, and "Sign out" -> `/signout`. `/signout` answers a GET by ending the session immediately; there is no confirmation page. This gives click/keyboard toggling, outside-click light dismissal, and Escape dismissal without script. Anchor positioning places the panel under the gear where supported, with a fixed top-right fallback. Do not replace this with `<details>` (no light dismissal) or add JavaScript just for dismissal.
+**The settings menu uses the native Popover API, not JavaScript.** Signed in, the topbar shows the Catalog link and the gear, never the person's name and never a separate sign-out link: a name is not a destination, and a sign-out link beside the gear is a second control for something the menu already holds. The button has `aria-label="Settings"` and `popovertarget="settings-menu"`. The right-aligned panel starts with the account's name as a muted label, then four 40px rows in this order: "Debucks" -> `/transactions`, "Buy Debucks" -> `/store`, "Settings" -> `/settings`, and "Sign out" -> `/signout`. `/signout` answers a GET by ending the session immediately; there is no confirmation page. This gives click/keyboard toggling, outside-click light dismissal, and Escape dismissal without script. Anchor positioning places the panel under the gear where supported, with a fixed top-right fallback. Do not replace this with `<details>` (no light dismissal) or add JavaScript just for dismissal.
 
 **The home carousel is progressively enhanced.** Favourites sits above Friends and Recent below
 Friends; both are native horizontal scroll-snap lists with the same placeholder cards. The
-Favourites heading links to `/discover/favourites`, and Recent to `/recent`, each with a trailing
+Favourites heading links to `/discover/favourites`, and Recent to `/catalog?sort=recent`, each with a trailing
 right arrow like the sidebar. `static/carousel.js` adds mouse/pen drag, click suppression, and
 arrow paging; touch scrolling, keyboard scrolling, and every link work without it. Keep the
 `[data-carousel]` hooks and `carousel`/`game-card` classes generic for future rails. The

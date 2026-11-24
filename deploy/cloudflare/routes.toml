@@ -26,54 +26,6 @@ index = false
 cache = "public, max-age=60, must-revalidate"
 
 [[routes]]
-path = "/exchange/"
-file = "exchange/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
-path = "/exchange/items/"
-file = "exchange/items/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
-path = "/exchange/character/"
-file = "exchange/character/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
-path = "/exchange/plugins/"
-file = "exchange/plugins/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
-path = "/exchange/games/"
-file = "exchange/games/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
-path = "/exchange/jobs/"
-file = "exchange/jobs/index.html"
-status = 200
-shell = "public"
-index = false
-cache = "public, max-age=60, must-revalidate"
-
-[[routes]]
 path = "/character/"
 file = "character/index.html"
 status = 200

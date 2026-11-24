@@ -77,7 +77,7 @@
       );
 
       menu.append(button, panel);
-      slot.replaceChildren(link("/exchange", "The Exchange"), menu);
+      slot.replaceChildren(link("/catalog", "Catalog"), menu);
       reveal();
     })
     .catch(() => {
