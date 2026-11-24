@@ -222,6 +222,46 @@ impl Look {
         Ok(())
     }
 
+    /// Mirror one worn piece to the other side.
+    ///
+    /// Mirroring is a record operation, not a render one: the side flips, the X offset and the Y and Z rotations
+    /// negate, and the two entries are independent afterwards. A piece that is on both sides has no other side to move
+    /// to, and an index the channel does not hold is refused rather than ignored.
+    ///
+    /// # Errors
+    ///
+    /// Refuses an unknown channel, an index the channel does not hold, and a piece that is on both sides.
+    pub fn mirror(&mut self, channel: &str, index: usize) -> std::result::Result<(), LookRefusal> {
+        if channel_max(channel).is_none() {
+            return Err(LookRefusal::UnknownChannel(channel.to_owned()));
+        }
+        let piece = self
+            .slots
+            .get_mut(channel)
+            .and_then(|pieces| pieces.get_mut(index))
+            .ok_or_else(|| LookRefusal::NoSuchPiece {
+                channel: channel.to_owned(),
+                index,
+            })?;
+        piece.side = match piece.side {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+            Side::Both => {
+                return Err(LookRefusal::NotASide {
+                    field: format!("slots.{channel}[{index}].side"),
+                });
+            }
+        };
+        if let Some(adjust) = piece.adjust.as_mut() {
+            // The frame mirrors about the body's own YZ plane, so the offset across it and the two rotations that
+            // swing across it change sign; the up offset and the twist about X do not.
+            adjust.t_mm[0] = adjust.t_mm[0].saturating_neg();
+            adjust.r_mdeg[1] = adjust.r_mdeg[1].saturating_neg();
+            adjust.r_mdeg[2] = adjust.r_mdeg[2].saturating_neg();
+        }
+        Ok(())
+    }
+
     /// Check every rule the canonical record has to satisfy.
     ///
     /// # Errors
@@ -452,6 +492,18 @@ pub enum LookRefusal {
         /// The repeated entry.
         index: usize,
     },
+    /// The channel has no entry at that index.
+    NoSuchPiece {
+        /// The channel.
+        channel: String,
+        /// The index that was asked for.
+        index: usize,
+    },
+    /// A piece on both sides has no other side to mirror to.
+    NotASide {
+        /// Dotted path to the field.
+        field: String,
+    },
     /// The side is not `both`, `l` or `r`.
     BadSide {
         /// Dotted path to the field.
@@ -525,6 +577,13 @@ impl fmt::Display for LookRefusal {
                     "{field} is {value:?}; use \"l\", \"r\" or leave it out"
                 )
             }
+            Self::NoSuchPiece { channel, index } => {
+                write!(formatter, "slots.{channel}[{index}] is not worn")
+            }
+            Self::NotASide { field } => write!(
+                formatter,
+                "{field} is on both sides; mirroring needs a piece that is on one"
+            ),
             Self::BadColour { field } => {
                 write!(formatter, "{field} is not a lower-case #rrggbb colour")
             }
@@ -1725,6 +1784,61 @@ mod tests {
         look.tint.insert("skin".to_owned(), "#e0b090".to_owned());
         look.fit.insert("height".to_owned(), 1_000);
         look
+    }
+
+    #[test]
+    fn a_mirrored_piece_flips_side_and_negates_only_across_the_body() {
+        let mut look = sample();
+        look.slots.get_mut("hat").unwrap()[0].adjust = Some(Adjust {
+            t_mm: [12, 20, -3],
+            r_mdeg: [4, 7, 9],
+            s_permille: 1_050,
+        });
+        look.mirror("hat", 0).unwrap();
+        let mirrored = &look.slots["hat"][0];
+        assert_eq!(mirrored.side, Side::Right);
+        let adjust = mirrored.adjust.expect("the adjustment stays");
+        assert_eq!(
+            adjust.t_mm,
+            [-12, 20, -3],
+            "the offset across the body flips and the others do not"
+        );
+        assert_eq!(adjust.r_mdeg, [4, -7, -9]);
+        assert_eq!(adjust.s_permille, 1_050, "scale is not a mirror");
+        look.validate().unwrap();
+    }
+
+    #[test]
+    fn mirroring_twice_restores_the_record_and_its_hash() {
+        let mut look = sample();
+        look.slots.get_mut("hat").unwrap()[0].adjust = Some(Adjust {
+            t_mm: [12, 20, -3],
+            r_mdeg: [4, 7, 9],
+            s_permille: 1_050,
+        });
+        let before = look.hash();
+        look.mirror("hat", 0).unwrap();
+        look.mirror("hat", 0).unwrap();
+        assert_eq!(look.hash(), before);
+    }
+
+    #[test]
+    fn a_refused_mirror_leaves_the_record_alone() {
+        let mut look = sample();
+        let before = look.hash();
+        assert!(matches!(
+            look.mirror("hair", 0),
+            Err(LookRefusal::NotASide { .. })
+        ));
+        assert_eq!(look.hash(), before);
+        assert!(matches!(
+            look.mirror("hat", 4),
+            Err(LookRefusal::NoSuchPiece { index: 4, .. })
+        ));
+        assert!(matches!(
+            look.mirror("tail", 0),
+            Err(LookRefusal::UnknownChannel(_))
+        ));
     }
 
     #[test]
