@@ -545,6 +545,16 @@ released rather than deleted: deleting the last reference to an `avatar_look` se
 a look another account still wears keeps it at `NULL`. `audit_log` rows stay, because the chain is append-only and
 carries no account foreign key; the caller appends one entry naming the pseudonym instead.
 
+**Retention runs on a timer, not on a page view.** `maintenance.rs` holds one bounded pass (`sweep_once`) and the loop
+`serve` starts beside the listeners, every `SWEEP_INTERVAL` (30 minutes), on the same shutdown signal. The pass
+deletes only rows whose window has already closed, so a second run in the same second removes nothing: looks, stored
+objects and content objects past their seven day grace that nothing still names, plus browser sessions that expired or
+were revoked, device codes and launch codes that lapsed, and presence heartbeats whose TTL passed. It reports the
+counts in one log line and as `decay_retention_swept_total`. Every window is in Unix seconds, which is why
+`0020_content_window_units.sql` exists: 0019's release trigger wrote milliseconds, so a released content object would
+never have come due. A sweep error is logged and retried on the next tick rather than stopping the loop. The pass
+returns immediately when no database is configured, because the in-memory stores keep no windows.
+
 **A static page must not paint the account chip it cannot know.** Pages documents ship the signed-out chip, so a
 signed-in visitor used to see "Sign in" on every navigation and watch it swap. `viewer-hint.js` reads the readable
 `decay_viewer` hint before the body paints and sets `data-viewer="pending"`, which hides the chip; `viewer.js` reveals

@@ -33,6 +33,8 @@ pub mod names {
     pub const AUTH_FAILURES: &str = "decay_auth_failures_total";
     /// Content moderation outcomes.
     pub const MODERATION: &str = "decay_moderation_total";
+    /// Rows removed by the retention sweep.
+    pub const RETENTION_SWEPT: &str = "decay_retention_swept_total";
     /// Build info, value 1.
     pub const BUILD_INFO: &str = "decay_build_info";
 }
@@ -127,6 +129,11 @@ impl Metrics {
     pub fn auth_failure(&self) {
         metrics::counter!(names::AUTH_FAILURES).increment(1);
     }
+
+    /// Count rows removed by the retention sweep.
+    pub fn retention_swept(&self, rows: u64) {
+        metrics::counter!(names::RETENTION_SWEPT).increment(rows);
+    }
 }
 
 fn describe() {
@@ -151,6 +158,10 @@ fn describe() {
         "Authentication failures, no identifiers attached."
     );
     metrics::describe_counter!(names::MODERATION, "Content moderation outcomes.");
+    metrics::describe_counter!(
+        names::RETENTION_SWEPT,
+        "Rows removed by the retention sweep."
+    );
     metrics::describe_gauge!(
         names::BUILD_INFO,
         "Build information; the value is always 1."
@@ -176,6 +187,7 @@ mod tests {
             names::RATE_LIMITED,
             names::AUTH_FAILURES,
             names::MODERATION,
+            names::RETENTION_SWEPT,
             names::BUILD_INFO,
         ];
         assert!(all.iter().all(|name| name.starts_with("decay_")));

@@ -43,6 +43,7 @@ pub mod error;
 pub mod http;
 pub mod i18n;
 pub mod ids;
+pub mod maintenance;
 pub mod platform;
 pub mod play;
 pub mod play_pg;

@@ -289,6 +289,13 @@ pub async fn serve(settings: Settings) -> Result<()> {
         let shutdown = shutdown.clone();
         tokio::spawn(async move { shutdown.wait_for_ctrl_c().await })
     };
+    // Retention runs beside the listeners rather than inside a request: the windows belong to the schema, and a pass
+    // that only happened when somebody visited a page would be a pass that never happened.
+    let sweeper = {
+        let state = state.clone();
+        let shutdown = shutdown.clone();
+        tokio::spawn(async move { crate::maintenance::run(state, shutdown).await })
+    };
     tracing::info!(
         address = %public_addr,
         admin = %admin_addr,
@@ -308,6 +315,7 @@ pub async fn serve(settings: Settings) -> Result<()> {
     )
     .with_graceful_shutdown(async move { admin_shutdown.wait().await });
     let result = tokio::try_join!(public_server, admin_server);
+    sweeper.abort();
     ctrl_c.abort();
     if let Some(db) = &state.db {
         db.close().await;

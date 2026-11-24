@@ -1327,6 +1327,233 @@ async fn f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans() {
 }
 
 #[tokio::test]
+async fn f23_retention_sweep_removes_rows_past_their_window() {
+    let Some(pool) = database().await else {
+        eprintln!("skipped: TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let accounts = Accounts::new(pool.clone());
+    let at = 1_700_000_000_i64;
+    let (id, pseudonym) = account(&accounts, at).await;
+    let handle = handle_of(&pool, id).await;
+    let hash = || format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let digest = || {
+        let mut bytes = [0_u8; 32];
+        bytes[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+        bytes[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+        bytes
+    };
+
+    // A look whose last reference went at `at`, and one an account still wears.
+    let stale_look = hash();
+    let worn_look = hash();
+    sqlx::query(
+        "INSERT INTO avatar_look (hash, bytes, created_at, reclaim_after) VALUES ($1, '{}', $2, $2)",
+    )
+    .bind(&stale_look)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("stale look");
+    sqlx::query("INSERT INTO avatar_look (hash, bytes, created_at) VALUES ($1, '{}', $2)")
+        .bind(&worn_look)
+        .bind(at)
+        .execute(&pool)
+        .await
+        .expect("worn look");
+    sqlx::query(
+        "INSERT INTO avatar (account_id, look_hash, revision, updated_at) VALUES ($1, $2, 1, $3)",
+    )
+    .bind(id)
+    .bind(&worn_look)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("avatar");
+
+    // A content object whose last version went, and a stored object that reached zero references.
+    let content = hash();
+    sqlx::query(
+        "INSERT INTO content_object (hash, bytes, refcount, committed_at, reclaim_after) \
+         VALUES ($1, 1024, 0, $2, $2)",
+    )
+    .bind(&content)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("content object");
+    let experience = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(experience)
+    .bind(id)
+    .bind(&handle)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("experience");
+    sqlx::query(
+        "INSERT INTO storage_object \
+           (experience_id, hash, bytes, refcount, committed_at, reclaim_after) \
+         VALUES ($1, $2, 2048, 0, $3, $3)",
+    )
+    .bind(experience)
+    .bind(hash())
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("stored object");
+
+    // Two sessions that can never authenticate again, one that still can, and a code and heartbeat that lapsed.
+    let expired = digest();
+    let revoked = digest();
+    let live = digest();
+    sqlx::query(
+        "INSERT INTO web_session \
+           (session_hash, subject_pseudonym, auth_level, issued_at, expires_at) \
+         VALUES ($1, $2, 'authenticated', $3, $4)",
+    )
+    .bind(expired.as_slice())
+    .bind(pseudonym.as_str())
+    .bind(at - 3_600)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("expired session");
+    sqlx::query(
+        "INSERT INTO web_session \
+           (session_hash, subject_pseudonym, auth_level, issued_at, expires_at, revoked_at) \
+         VALUES ($1, $2, 'authenticated', $3, $4, $3)",
+    )
+    .bind(revoked.as_slice())
+    .bind(pseudonym.as_str())
+    .bind(at)
+    .bind(at + 3_600)
+    .execute(&pool)
+    .await
+    .expect("revoked session");
+    sqlx::query(
+        "INSERT INTO web_session \
+           (session_hash, subject_pseudonym, auth_level, issued_at, expires_at) \
+         VALUES ($1, $2, 'authenticated', $3, $4)",
+    )
+    .bind(live.as_slice())
+    .bind(pseudonym.as_str())
+    .bind(at - 60)
+    .bind(at + 3_600)
+    .execute(&pool)
+    .await
+    .expect("live session");
+
+    sqlx::query(
+        "INSERT INTO device_code \
+           (id, code_hash, user_code, device_name, platform, created_at, expires_at) \
+         VALUES ($1, $2, $3, 'Editor', 'windows', $4, $5)",
+    )
+    .bind(Uuid::new_v4())
+    .bind([3_u8; 32].as_slice())
+    .bind(Uuid::new_v4().simple().to_string()[..8].to_uppercase())
+    .bind(at - 600)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("expired device code");
+    sqlx::query(
+        "INSERT INTO launch_code \
+           (code_hash, account_pseudonym, experience, origin, jti, created_at, expires_at) \
+         VALUES ($1, $2, $3, 'https://d8.ie', $4, $5, $6)",
+    )
+    .bind([5_u8; 32].as_slice())
+    .bind(pseudonym.as_str())
+    .bind(experience)
+    .bind(Uuid::new_v4())
+    .bind(at - 600)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("expired launch code");
+    sqlx::query(
+        "INSERT INTO presence \
+           (account_pseudonym, experience, session, region, is_editor, joined_ms, expires_at) \
+         VALUES ($1, $2, $3, 'local', false, $4, $5)",
+    )
+    .bind(pseudonym.as_str())
+    .bind(experience)
+    .bind(Uuid::new_v4())
+    .bind(at * 1_000)
+    .bind(at)
+    .execute(&pool)
+    .await
+    .expect("lapsed presence");
+
+    let db = decay_web::data::Db::from_pool(pool.clone());
+    let swept = decay_web::maintenance::sweep_once(&db, at)
+        .await
+        .expect("run one retention pass");
+    assert!(swept.looks >= 1, "the unreferenced look came due");
+    assert!(swept.contents >= 1, "the unreferenced content came due");
+    assert!(
+        swept.objects >= 1,
+        "the unreferenced stored object came due"
+    );
+    assert!(swept.sessions >= 2, "expired and revoked sessions go");
+    assert!(swept.codes >= 2, "expired device and launch codes go");
+    assert!(swept.presence >= 1, "a lapsed heartbeat is not presence");
+
+    let remaining = |table: &str, column: &str, value: &str| {
+        let pool = pool.clone();
+        let table = table.to_owned();
+        let column = column.to_owned();
+        let value = value.to_owned();
+        async move {
+            let sql = format!("SELECT count(*) FROM \"{table}\" WHERE \"{column}\"::text = $1");
+            sqlx::query_scalar::<_, i64>(&sql)
+                .bind(value)
+                .fetch_one(&pool)
+                .await
+                .expect("count remaining rows")
+        }
+    };
+    assert_eq!(remaining("avatar_look", "hash", &stale_look).await, 0);
+    assert_eq!(
+        remaining("avatar_look", "hash", &worn_look).await,
+        1,
+        "a look somebody still wears is never swept"
+    );
+    assert_eq!(remaining("content_object", "hash", &content).await, 0);
+    assert_eq!(
+        remaining("web_session", "subject_pseudonym", pseudonym.as_str()).await,
+        1,
+        "only the session that can still authenticate survives"
+    );
+    let live_hash: Vec<u8> = live.to_vec();
+    let survived: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM web_session WHERE session_hash = $1")
+            .bind(live_hash)
+            .fetch_one(&pool)
+            .await
+            .expect("count live session");
+    assert_eq!(survived, 1);
+    let codes: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM device_code WHERE code_hash = $1) \
+              + (SELECT count(*) FROM launch_code WHERE code_hash = $2)",
+    )
+    .bind([3_u8; 32].as_slice())
+    .bind([5_u8; 32].as_slice())
+    .fetch_one(&pool)
+    .await
+    .expect("count codes");
+    assert_eq!(codes, 0, "expired codes are gone, not filtered forever");
+    let heartbeats: i64 = sqlx::query_scalar("SELECT count(*) FROM presence WHERE experience = $1")
+        .bind(experience)
+        .fetch_one(&pool)
+        .await
+        .expect("count presence");
+    assert_eq!(heartbeats, 0);
+}
+
+#[tokio::test]
 async fn f04_profiles_are_numbered_in_creation_order() {
     let Some(pool) = database().await else {
         return;
