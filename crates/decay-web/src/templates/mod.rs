@@ -1030,8 +1030,11 @@ fn wardrobe_fieldset(locale: Locale, i18n: &I18n, slots: &[CharacterSlot]) -> Ma
             fieldset class="character__wardrobe" {
                 legend { (i18n.t(locale, "character.editor.wardrobe")) }
                 @for slot in slots {
-                    div class="character__slot" {
-                        label for=(format!("slot-{}", slot.channel)) {
+                    // One channel is one instrument row: the piece names itself, and a worn piece carries its two
+                    // numbers underneath. An empty channel shows only the select, because a control with nothing to
+                    // change is noise (docs/design/product-surface.md).
+                    div class="character__piece" {
+                        label class="character__piece-name" for=(format!("slot-{}", slot.channel)) {
                             (i18n.t(locale, &format!("character.slot.{}", slot.channel)))
                         }
                         select id=(format!("slot-{}", slot.channel)) name=(format!("slot.{}", slot.channel)) {
@@ -1041,34 +1044,40 @@ fn wardrobe_fieldset(locale: Locale, i18n: &I18n, slots: &[CharacterSlot]) -> Ma
                             }
                         }
                         @if !slot.worn.is_empty() {
-                            label class="character__adjust" for=(format!("adjust-{}", slot.channel)) {
-                                (i18n.t(locale, "character.adjust.label"))
-                            }
-                            input
-                                id=(format!("adjust-{}", slot.channel))
-                                class="character__adjust"
-                                name=(format!("adjust.{}", slot.channel))
-                                type="text"
-                                maxlength="64"
-                                placeholder=(i18n.t(locale, "character.adjust.hint"))
-                                value=(&slot.adjust);
-                            label class="character__side" for=(format!("side-{}", slot.channel)) {
-                                (i18n.t(locale, "character.side.label"))
-                            }
-                            // Moving a piece across the body mirrors its placement; the server does that, so this is a
-                            // plain choice rather than a second action to remember.
-                            select
-                                id=(format!("side-{}", slot.channel))
-                                class="character__side"
-                                name=(format!("side.{}", slot.channel))
-                            {
-                                @for (value, key) in [
-                                    ("both", "character.side.both"),
-                                    ("l", "character.side.left"),
-                                    ("r", "character.side.right"),
-                                ] {
-                                    option value=(value) selected[slot.side == value] {
-                                        (i18n.t(locale, key))
+                            div class="character__piece-controls" {
+                                div class="character__piece-field" {
+                                    label class="character__adjust" for=(format!("adjust-{}", slot.channel)) {
+                                        (i18n.t(locale, "character.adjust.label"))
+                                    }
+                                    input
+                                        id=(format!("adjust-{}", slot.channel))
+                                        class="character__adjust"
+                                        name=(format!("adjust.{}", slot.channel))
+                                        type="text"
+                                        maxlength="64"
+                                        placeholder=(i18n.t(locale, "character.adjust.hint"))
+                                        value=(&slot.adjust);
+                                }
+                                div class="character__piece-field" {
+                                    label class="character__side" for=(format!("side-{}", slot.channel)) {
+                                        (i18n.t(locale, "character.side.label"))
+                                    }
+                                    // Moving a piece across the body mirrors its placement; the server does that, so
+                                    // this is a plain choice rather than a second action to remember.
+                                    select
+                                        id=(format!("side-{}", slot.channel))
+                                        class="character__side"
+                                        name=(format!("side.{}", slot.channel))
+                                    {
+                                        @for (value, key) in [
+                                            ("both", "character.side.both"),
+                                            ("l", "character.side.left"),
+                                            ("r", "character.side.right"),
+                                        ] {
+                                            option value=(value) selected[slot.side == value] {
+                                                (i18n.t(locale, key))
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1106,10 +1115,11 @@ pub fn character_editor_page(
         @if view.saved {
             p class="settings-message" role="status" { (i18n.t(locale, "character.editor.saved")) }
         }
-        @if view.csrf.is_some() {
-            (avatar_stage(locale, i18n, assets, &stage))
-        }
         @if let Some(csrf) = view.csrf.as_deref() {
+            // The studio: the stage on one side, the record's controls on the other, collapsing to one column. The
+            // stage is the only image on the page; everything beside it is a field the server reads.
+            div class="character__studio" {
+            (avatar_stage(locale, i18n, assets, &stage))
             form method="post" action="/character" class="settings-form character__form" {
                 (csrf_field(csrf))
                 input type="hidden" name="expected_revision" value=(view.revision);
@@ -1137,6 +1147,7 @@ pub fn character_editor_page(
                 }
                 (wardrobe_fieldset(locale, i18n, &view.wardrobe))
                 button type="submit" class="button button--primary" { (i18n.t(locale, "character.editor.save")) }
+            }
             }
             (preset_panel(csrf, view, locale, i18n))
             (revision_panel(csrf, view, locale, i18n))

@@ -707,3 +707,15 @@ and the save mirrors the adjustment when the choice crosses the body's own plane
 side select therefore *is* the mirror control: there is no separate action, and a person who edits the numbers and
 the side in one submit gets their numbers mirrored rather than silently kept in the old frame. The live drill is
 twenty-nine steps.
+
+**The surface is a studio, and its CSS had been fighting it.** The editor became a settings form while `site.css`,
+`focused.css` and `product-theme.css` still carried the five-tab shell's rules; `.character__slot` sized a round slot
+to 4.5rem, so each wardrobe row the form rendered was 72 px wide inside a 12rem grid column - the controls were there
+and unusable. Dead CSS is a collision, not a reserve. `scripts/prune_character_css.py` drops any rule whose selectors
+are all dead (a mixed list keeps its live selectors), which removed 32 rules and two empty media blocks and left no
+`character__slot` reference anywhere. The page is a two-column studio now: the stage sticks beside the record, and each
+channel is one instrument row carrying the adjustment and the side under the piece's name - and only when something is
+worn. `docs/design/product-surface.md` states the theory: the body is the only image, every control is a field the
+server reads, adjustments are physical units, the side is the mirror, bodies are bases with declared channels, and the
+store states facts before it asks for anything. The public stylesheet is byte-identical to the local one (75,358
+bytes) and the drill is still twenty-nine steps.
