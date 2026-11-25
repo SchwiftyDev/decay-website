@@ -15,7 +15,9 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::app::AppState;
+use crate::cli::first_party_garments;
 use crate::data::accounts::{AccountRow, Accounts};
+use crate::data::avatar::{AssetPin, Look, Piece, SaveOutcome};
 use crate::data::catalog::{
     Asset, CatalogCursor, CatalogPage, CatalogQuery, PAGE_LIMIT, PgCatalog,
 };
@@ -195,6 +197,7 @@ pub async fn asset_page_endpoint(
             })
             .collect(),
         favourite: favourite_action(&state, &headers, viewer, asset.id).await,
+        wear: wear_action(&state, &headers, asset.id).await,
         contract: contract.map(|contract| AssetKindContractView {
             capabilities: contract.capabilities,
             manifest_schema: contract.manifest_schema,
@@ -209,6 +212,120 @@ pub async fn asset_page_endpoint(
         asset_page(locale, &state.i18n, &state.asset_urls, &view),
         StatusCode::OK,
     )
+}
+
+/// The form that wears one of the platform's garments.
+#[derive(Debug, Deserialize)]
+pub struct WearForm {
+    /// Session-bound CSRF token.
+    pub csrf_token: String,
+}
+
+/// `POST /catalog/{id}/wear`: put a shipped garment on and open the editor.
+///
+/// The catalog names every first-party garment, so the page that shows one can offer it. The write is an ordinary look
+/// save carrying the revision it read, retried once on a conflict, so a click here cannot silently overwrite an edit
+/// somebody is making in another tab.
+pub async fn wear_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(form): Form<WearForm>,
+) -> Response {
+    let Some((token, session)) = current_session_checked(&state, &headers)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return redirect_no_store("/login");
+    };
+    if !state
+        .csrf
+        .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
+    {
+        return redirect_no_store("/catalog");
+    }
+    let Some(asset) = Uuid::parse_str(id.trim()).ok() else {
+        return AppError::NotFound.into_response();
+    };
+    let Some(garment) = first_party_garments()
+        .iter()
+        .find(|garment| garment.id == asset)
+    else {
+        return AppError::NotFound.into_response();
+    };
+    let Some(db) = state.db.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let account = match Accounts::new(db.pool().clone())
+        .find_by_pseudonym(session.subject.as_str())
+        .await
+    {
+        Ok(Some(account)) => account,
+        Ok(None) => return redirect_no_store("/login"),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a wear form");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    for _ in 0..2 {
+        let stored = match state.avatars.load(account.id).await {
+            Ok(stored) => stored,
+            Err(error) => {
+                tracing::error!(error = %error, "saved look could not be read for a wear form");
+                return AppError::Unavailable.into_response();
+            }
+        };
+        let (mut look, revision) = stored.map_or_else(
+            || {
+                (
+                    Look::new(AssetPin {
+                        asset: default_body(),
+                        version: 1,
+                    }),
+                    0,
+                )
+            },
+            |saved| (saved.look, saved.revision),
+        );
+        look.slots
+            .insert(garment.channel.to_owned(), vec![Piece::new(garment.id, 1)]);
+        if let Err(refusal) = look.validate() {
+            tracing::error!(refusal = %refusal, "a worn garment made the look invalid");
+            return AppError::BadRequest.into_response();
+        }
+        match state
+            .avatars
+            .save(account.id, &look, Some(revision), state.now())
+            .await
+        {
+            Ok(SaveOutcome::Saved { .. }) => return redirect_no_store("/character?saved=1"),
+            // Another tab wrote between the read and the save: read again and retry once.
+            Ok(SaveOutcome::Conflict { .. }) => {}
+            Err(error) => {
+                tracing::error!(error = %error, "a worn garment could not be saved");
+                return AppError::Unavailable.into_response();
+            }
+        }
+    }
+    // Two conflicts means another tab is writing. The editor shows the current look, so nothing is hidden by that.
+    redirect_no_store("/character")
+}
+
+/// The body a first save starts from: the platform's own, so a garment worn from the catalog always has a body.
+fn default_body() -> Uuid {
+    crate::cli::first_party_bodies()
+        .first()
+        .map_or(Uuid::nil(), |(id, _)| *id)
+}
+
+/// The wear form's token, when the asset is a shipped garment and the reader is signed in.
+async fn wear_action(state: &AppState, headers: &HeaderMap, asset: Uuid) -> Option<String> {
+    first_party_garments()
+        .iter()
+        .find(|garment| garment.id == asset)?;
+    let (token, _) = current_session_checked(state, headers).await.ok()??;
+    state.csrf.issue(token.hash().as_bytes(), state.now()).ok()
 }
 
 /// The form that saves or unsaves one asset.

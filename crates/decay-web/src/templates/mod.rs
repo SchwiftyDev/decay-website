@@ -2958,6 +2958,8 @@ pub struct AssetView {
     pub versions: Vec<AssetVersionRow>,
     /// The save form, when the reader is signed in and a store can answer.
     pub favourite: Option<FavouriteAction>,
+    /// The wear form's token, when the asset is one of the platform's garments and the reader is signed in.
+    pub wear: Option<String>,
     /// The kind's registry contract, when a store has one.
     pub contract: Option<AssetKindContractView>,
     /// The body fit channels a fit-surface kind supports.
@@ -3141,6 +3143,14 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
                     } @else {
                         (i18n.t(locale, "catalog.favourite"))
                     }
+                }
+            }
+        }
+        @if let Some(wear) = &view.wear {
+            form class="asset__wear" method="post" action=(format!("/catalog/{}/wear", view.id)) {
+                input type="hidden" name="csrf_token" value=(wear);
+                button class="button button--primary" type="submit" {
+                    (i18n.t(locale, "catalog.wear"))
                 }
             }
         }
@@ -4589,6 +4599,7 @@ mod tests {
                     csrf: "token".to_owned(),
                     is_favourite: true,
                 }),
+                wear: None,
                 contract: Some(AssetKindContractView {
                     capabilities: vec!["fit-surface".to_owned()],
                     manifest_schema: "decay.outfit.v1".to_owned(),

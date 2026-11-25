@@ -608,6 +608,13 @@ stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `ch
 `clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
 function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
 
+**The catalog can put a garment on.** Its pages listed the platform's own garments and then dead-ended: a person could
+read the facts and nothing else. `POST /catalog/{id}/wear` turns a shipped garment's page into the shortest route to
+wearing it - one click, no trip to the editor first. It is an ordinary look save carrying the revision it just read,
+retried once on a conflict, so a click here cannot silently overwrite an edit in another tab; two conflicts send the
+person to the editor, which shows the current look. The form appears only when the asset's id is one of
+`first_party_garments()` and somebody is signed in, so the button never names something the platform cannot wear.
+
 **A worn piece can be adjusted.** The record has always carried `Adjust` (offsets in millimetres, rotations in
 millidegrees, scale in per-mille, bounded at ±250 mm, ±180° and 0.5×–2×), and nothing has ever set one. Each worn row
 on `/character` now has an `adjust.<channel>` field taking `tx,ty,tz,rx,ry,rz,scale`; the server refuses one without a

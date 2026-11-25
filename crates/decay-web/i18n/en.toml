@@ -103,6 +103,7 @@
 "character.presets.delete" = "Delete"
 "character.preset.limit" = "You already keep {max} looks; delete one first."
 "character.preset.conflict" = "Another tab saved look {current}. Reload before wearing this one."
+"catalog.wear" = "Wear this"
 "character.adjust.label" = "Adjust"
 "character.adjust.hint" = "0,0,0,0,0,0,1000"
 "character.revisions.heading" = "Earlier looks"

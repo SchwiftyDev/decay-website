@@ -200,6 +200,21 @@ def main():
         )
         step("the named look is deleted", status == 200 and "Drill Look" not in page, f"{status}")
 
+    tee = TEE.split("@")[0]
+    status, url, page = request(f"/catalog/{tee}")
+    token = csrf(page)
+    step(
+        "the catalogue offers to wear a shipped garment",
+        status == 200 and f'action="/catalog/{tee}/wear"' in page,
+        f"{status}",
+    )
+    status, url, page = request(f"/catalog/{tee}/wear", {"csrf_token": token or ""})
+    step(
+        "wearing from the catalogue saves the look",
+        status == 200 and "Saved" in page and f'value="{TEE}" selected' in page,
+        f"{status} {url}",
+    )
+
     status, url, page = request("/users/me")
     step("profile resolves", status == 200 and handle in page, f"{status} {url}")
     step(

@@ -122,6 +122,8 @@ pub enum PublicSurface {
     AssetPage,
     /// Save or unsave one asset.
     Favourite,
+    /// Wear one of the platform's garments from its catalog page.
+    WearAsset,
     /// Every visible published experience, one page at a time.
     Experiences,
     /// One experience's page, its documents and its launch form.
@@ -146,7 +148,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 67] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -203,6 +205,7 @@ impl PublicSurface {
         Self::Catalogue,
         Self::AssetPage,
         Self::Favourite,
+        Self::WearAsset,
         Self::Experiences,
         Self::ExperiencePage,
         Self::ExperiencePlay,
@@ -274,6 +277,7 @@ impl PublicSurface {
             Self::Catalog => "/v1/catalog",
             Self::Catalogue => "/catalog",
             Self::AssetPage => "/catalog/{id}",
+            Self::WearAsset => "/catalog/{id}/wear",
             Self::Favourite => "/catalog/favourite",
             Self::Experiences => "/experiences",
             Self::ExperiencePage => "/experiences/{handle}",
@@ -324,7 +328,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 66);
+        assert_eq!(PublicSurface::ALL.len(), 67);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());
