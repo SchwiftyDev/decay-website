@@ -1058,24 +1058,32 @@ fn wardrobe_fieldset(locale: Locale, i18n: &I18n, slots: &[CharacterSlot]) -> Ma
                                         placeholder=(i18n.t(locale, "character.adjust.hint"))
                                         value=(&slot.adjust);
                                 }
+                                // Moving a piece across the body mirrors its placement; the server does that, so
+                                // this is a plain choice of three, which is a segmented group and not a menu.
                                 div class="character__piece-field" {
-                                    label class="character__side" for=(format!("side-{}", slot.channel)) {
+                                    span
+                                        class="character__piece-label"
+                                        id=(format!("side-label-{}", slot.channel))
+                                    {
                                         (i18n.t(locale, "character.side.label"))
                                     }
-                                    // Moving a piece across the body mirrors its placement; the server does that, so
-                                    // this is a plain choice rather than a second action to remember.
-                                    select
-                                        id=(format!("side-{}", slot.channel))
-                                        class="character__side"
-                                        name=(format!("side.{}", slot.channel))
+                                    div
+                                        class="segmented"
+                                        role="radiogroup"
+                                        aria-labelledby=(format!("side-label-{}", slot.channel))
                                     {
                                         @for (value, key) in [
                                             ("both", "character.side.both"),
                                             ("l", "character.side.left"),
                                             ("r", "character.side.right"),
                                         ] {
-                                            option value=(value) selected[slot.side == value] {
-                                                (i18n.t(locale, key))
+                                            label class="segmented__option" {
+                                                input
+                                                    type="radio"
+                                                    name=(format!("side.{}", slot.channel))
+                                                    value=(value)
+                                                    checked[slot.side == value];
+                                                span { (i18n.t(locale, key)) }
                                             }
                                         }
                                     }
@@ -1146,7 +1154,19 @@ pub fn character_editor_page(
                     }
                 }
                 (wardrobe_fieldset(locale, i18n, &view.wardrobe))
-                button type="submit" class="button button--primary" { (i18n.t(locale, "character.editor.save")) }
+                // The dock is where a save lives: the record's revision on the left, the one action on the right.
+                div class="character__dock" {
+                    p class="character__dock-note" {
+                        (i18n.format(
+                            locale,
+                            "character.editor.revision",
+                            &[("revision", &view.revision.to_string())],
+                        ))
+                    }
+                    button type="submit" class="button button--primary" {
+                        (i18n.t(locale, "character.editor.save"))
+                    }
+                }
             }
             }
             (preset_panel(csrf, view, locale, i18n))
@@ -4261,8 +4281,8 @@ mod tests {
         assert!(page.contains("name=\"adjust.hat\""));
         assert!(page.contains("name=\"side.hat\""));
         assert!(
-            page.contains("value=\"l\" selected"),
-            "the stored side is the one selected"
+            page.contains("name=\"side.hat\" value=\"l\" checked"),
+            "the stored side is the one checked"
         );
         assert!(page.contains("value=\"0,20,0,0,45,0,1100\""));
     }

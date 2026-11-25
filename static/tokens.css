@@ -108,4 +108,20 @@
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-glint: 2s;
+
+  /* Field controls: the fill and edge every select and typed input shares. The edge brightens in two
+     steps, hover then focus, and a refusal uses the danger pair. */
+  --control-block-size: 2.625rem;
+  --color-field-fill-top: color-mix(in srgb, var(--color-text) 7%, var(--color-canvas));
+  --color-field-fill-bottom: color-mix(in srgb, var(--color-text) 4%, var(--color-canvas));
+  --color-field-fill-top-hover: color-mix(in srgb, var(--color-text) 8%, var(--color-canvas));
+  --color-field-fill-bottom-hover: color-mix(in srgb, var(--color-text) 5%, var(--color-canvas));
+  --color-field-fill-top-focus: color-mix(in srgb, var(--color-text) 9%, var(--color-canvas));
+  --color-field-fill-bottom-focus: color-mix(in srgb, var(--color-text) 5%, var(--color-canvas));
+  --color-field-edge-top: #4b4d53;
+  --color-field-edge-bottom: #2d2e33;
+  --color-field-edge-hover: #55575e;
+  --color-field-edge-focus: #7a7c85;
+  --color-danger-edge: #c9605f;
+  --color-danger-text: #e57372;
 }

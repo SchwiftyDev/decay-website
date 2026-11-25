@@ -727,3 +727,13 @@ and whether its placement is adjusted - so a signed-out reader is told "Worn in 
 wearing this in Shirt." It is the same look the editor renders, which is why the line cannot disagree with
 `/character`, and a read that fails says nothing rather than guessing. The drill checks it right after wearing the tee
 from the catalogue (thirty steps).
+
+**One control, by element.** The house already had the treatment the reference sketches in `.textfield` - a fill two
+steps above the canvas and an edge drawn as a two-stop gradient with `background-clip: padding-box/border-box` - but it
+was applied by class and its edges were literal hexes, so a `<select>` in the editor looked like a different product
+from the sign-in card. `scripts/apply_control_language.py` moved the edge colours into tokens (`--color-field-edge-*`,
+`--color-danger-*`) and put the treatment on `select` and every typed input as element rules, with the chevron drawn
+from two gradients so no literal colour rides along; the search pill's inner input is the one documented opt-out. The
+editor's own control colours are deleted, the side choice is a segmented radio group (one tab stop, works without
+JavaScript) instead of a menu, and the save sits in a dock beside the revision it writes. `site.css` is 81,634 bytes
+and `docs/design/product-surface.md` carries the control-language section.

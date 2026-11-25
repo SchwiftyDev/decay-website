@@ -113,6 +113,7 @@
 "character.side.both" = "Both sides"
 "character.side.left" = "Left"
 "character.side.right" = "Right"
+"character.editor.revision" = "Revision {revision}"
 "character.revisions.heading" = "Earlier looks"
 "character.revisions.empty" = "Earlier looks appear here once you save a change."
 "character.revisions.restore" = "Restore look {revision}"

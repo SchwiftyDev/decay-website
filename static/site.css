@@ -1074,24 +1074,14 @@ svg{
   font-weight: 600;
 }
 
-.character__form select,.character__form input{
+.character__form select,
+.character__form input:not([type="radio"]){
   display: block;
   inline-size: 100%;
-  min-block-size: var(--size-tap);
   margin-block-start: var(--space-1);
-  padding-block: var(--space-1);
-  padding-inline: var(--space-2);
-  border: var(--border-width) solid var(--color-control-border);
-  border-radius: var(--radius);
-  background: var(--color-canvas);
-  color: var(--color-text);
-  font: inherit;
 }
 
-.character__form select:focus-visible,.character__form input:focus-visible{
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
+/* The element rule's focus-visible outline is the one ring; the editor does not add a second. */
 
 .character__fit,.character__tint,.character__wardrobe{
   display: grid;
@@ -2918,7 +2908,7 @@ h1{
         color-mix(in srgb, var(--color-text) 4%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#4b4d53, #2d2e33) border-box;
+    linear-gradient(var(--color-field-edge-top), var(--color-field-edge-bottom)) border-box;
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-md);
@@ -2931,7 +2921,7 @@ h1{
         color-mix(in srgb, var(--color-text) 5%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#55575e, #55575e) border-box;
+    linear-gradient(var(--color-field-edge-hover), var(--color-field-edge-hover)) border-box;
 }
 
 .textfield:focus{
@@ -2942,12 +2932,127 @@ h1{
         color-mix(in srgb, var(--color-text) 5%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#7a7c85, #7a7c85) border-box;
+    linear-gradient(var(--color-field-edge-focus), var(--color-field-edge-focus)) border-box;
 }
 
 .textfield::placeholder{
   color: var(--color-muted);
   opacity: 1;
+}
+
+/* ---- One control, by element ------------------------------------------------------------------------------------
+ * A select is not a different object from a typed field. The editor's wardrobe, the catalogue's filters and the
+ * sign-in card show the same fill, the same gradient edge and the same two steps of brightening, because the rule is
+ * on the element and a page cannot forget to ask for it. The chevron is two gradients rather than an SVG, so no
+ * literal colour and no extra element ride along with it. */
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+input[type="email"],
+input[type="password"] {
+  block-size: var(--control-block-size);
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius);
+  background:
+    linear-gradient(var(--color-field-fill-top), var(--color-field-fill-bottom)) padding-box,
+    linear-gradient(var(--color-field-edge-top), var(--color-field-edge-bottom)) border-box;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+select {
+  padding-inline-end: var(--space-7);
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--color-muted) 50%)
+      calc(100% - 1.05rem) 1.15rem / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--color-muted) 50%, transparent 50%)
+      calc(100% - 0.7rem) 1.15rem / 5px 5px no-repeat,
+    linear-gradient(var(--color-field-fill-top), var(--color-field-fill-bottom)) padding-box,
+    linear-gradient(var(--color-field-edge-top), var(--color-field-edge-bottom)) border-box;
+}
+
+select option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+input[type="email"],
+input[type="password"]:hover {
+  background:
+    linear-gradient(var(--color-field-fill-top-hover), var(--color-field-fill-bottom-hover)) padding-box,
+    linear-gradient(var(--color-field-edge-hover), var(--color-field-edge-hover)) border-box;
+}
+
+select:hover {
+  background:
+    linear-gradient(45deg, transparent 50%, var(--color-muted) 50%)
+      calc(100% - 1.05rem) 1.15rem / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--color-muted) 50%, transparent 50%)
+      calc(100% - 0.7rem) 1.15rem / 5px 5px no-repeat,
+    linear-gradient(var(--color-field-fill-top-hover), var(--color-field-fill-bottom-hover)) padding-box,
+    linear-gradient(var(--color-field-edge-hover), var(--color-field-edge-hover)) border-box;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+input[type="email"],
+input[type="password"]:focus {
+  outline: none;
+  background:
+    linear-gradient(var(--color-field-fill-top-focus), var(--color-field-fill-bottom-focus)) padding-box,
+    linear-gradient(var(--color-field-edge-focus), var(--color-field-edge-focus)) border-box;
+}
+
+select:focus {
+  background:
+    linear-gradient(45deg, transparent 50%, var(--color-muted) 50%)
+      calc(100% - 1.05rem) 1.15rem / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--color-muted) 50%, transparent 50%)
+      calc(100% - 0.7rem) 1.15rem / 5px 5px no-repeat,
+    linear-gradient(var(--color-field-fill-top-focus), var(--color-field-fill-bottom-focus)) padding-box,
+    linear-gradient(var(--color-field-edge-focus), var(--color-field-edge-focus)) border-box;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+input[type="email"],
+input[type="password"]:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+input[type="email"],
+input[type="password"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The search pill owns its own inner input; the element rule must not give it a second fill or a height of its own. */
+.search .search__input {
+  block-size: auto;
+  padding-inline: var(--space-2) calc(var(--size-tap) + var(--space-1));
+  border: 0;
+  background: transparent;
 }
 
 /* A typed date is three fields in one well: month, day and year, with no calendar to open. */
@@ -2965,7 +3070,7 @@ h1{
         color-mix(in srgb, var(--color-text) 4%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#4b4d53, #2d2e33) border-box;
+    linear-gradient(var(--color-field-edge-top), var(--color-field-edge-bottom)) border-box;
   font-family: var(--font-jetbrains);
   font-variant-numeric: tabular-nums;
 }
@@ -2977,7 +3082,7 @@ h1{
         color-mix(in srgb, var(--color-text) 5%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#55575e, #55575e) border-box;
+    linear-gradient(var(--color-field-edge-hover), var(--color-field-edge-hover)) border-box;
 }
 
 .datefield:focus-within{
@@ -2987,7 +3092,7 @@ h1{
         color-mix(in srgb, var(--color-text) 5%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#7a7c85, #7a7c85) border-box;
+    linear-gradient(var(--color-field-edge-focus), var(--color-field-edge-focus)) border-box;
 }
 
 .datefield__part{
@@ -3028,7 +3133,7 @@ h1{
         color-mix(in srgb, var(--color-red) 4%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#c9605f, #c9605f) border-box;
+    linear-gradient(var(--color-danger-edge), var(--color-danger-edge)) border-box;
 }
 
 .textfield--date{
@@ -3042,11 +3147,11 @@ h1{
         color-mix(in srgb, var(--color-red) 4%, var(--color-canvas))
       )
       padding-box,
-    linear-gradient(#c9605f, #c9605f) border-box;
+    linear-gradient(var(--color-danger-edge), var(--color-danger-edge)) border-box;
 }
 
 .field--invalid .field__msg{
-  color: #e57372;
+  color: var(--color-danger-text);
 }
 
 @media (forced-colors: active) {
@@ -3254,7 +3359,7 @@ html[data-viewer="pending"] .topbar__account{
 
 .character__piece-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 11rem);
   gap: var(--space-3);
 }
 
@@ -3264,8 +3369,13 @@ html[data-viewer="pending"] .topbar__account{
   min-inline-size: 0;
 }
 
-.character__form .character__side {
-  inline-size: 100%;
+.character__form .character__piece-label{
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .character__form .character__piece-controls label {
@@ -3284,4 +3394,78 @@ html[data-viewer="pending"] .topbar__account{
   .asset__preview {
     margin-inline: 0;
   }
+}
+
+/* A choice of exactly three is a segmented group, not a menu: the options are visible, the current one is filled, and
+ * the whole control is one tab stop. The radio stays in the tree, so the choice works with JavaScript off. */
+.character__form .segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-block-start: var(--space-1);
+  padding: 3px;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-canvas);
+}
+
+.character__form .segmented__option {
+  position: relative;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.character__form .segmented__option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.character__form .segmented__option span {
+  display: grid;
+  place-items: center;
+  min-block-size: calc(var(--size-tap) - 8px);
+  padding-inline: var(--space-2);
+  border-radius: calc(var(--radius) - 3px);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.character__form .segmented__option:hover span {
+  color: var(--color-text);
+}
+
+.character__form .segmented__option input:checked + span {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.character__form .segmented__option input:focus-visible + span {
+  outline: var(--border-width-strong) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* The dock: the record's revision on the left, the one action on the right, held at the foot of the form. */
+.character__dock {
+  position: sticky;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+  padding-block: var(--space-3) var(--space-1);
+  border-block-start: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.character__dock-note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }

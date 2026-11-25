@@ -85,3 +85,27 @@ hover, focus or selection, and nothing moves on its own.
 - A "disabled" copy of a control that the server would have refused anyway.
 - Two pages styling the same record differently: the stage is one helper, and every page that shows
   a look calls it.
+
+## The control language
+
+One appearance for anything you type into or choose from, defined on the element rather than on a page:
+
+- **Height and shape.** `--control-block-size` (2.625rem), `--radius`, a fill two steps above the canvas, and an edge
+  drawn as a two-stop gradient with `background-clip: padding-box/border-box`. That technique is why there is no SVG
+  and no wrapper element to keep in step with the input.
+- **Three states, not five.** Base, hover (edge `--color-field-edge-hover`, fill one step up) and focus (edge
+  `--color-field-edge-focus`, plus a `focus-visible` ring). A refusal uses `--color-danger-edge` and
+  `--color-danger-text`, and it is never the only signal: the message names the field.
+- **A select is not a different object.** Same fill, same edge, same three states, and a chevron drawn from two
+  gradients so no literal colour rides along. The search pill's inner input is the one explicit opt-out, because the
+  pill is the control there and the input is its text.
+- **An exclusive choice of three is a segmented group.** Radios in the tree, labels as segments, `:checked` filled,
+  one tab stop for the group, and it works with JavaScript off. A menu that hides two of three options is for long
+  lists, not for this.
+- **State is a chip, action is a button.** A chip has no border and a quiet fill; anything that writes is a button.
+- **One primary per view**: light fill, dark text. Every other action is the quiet button, so the primary is a promise
+  about where the click goes.
+- **The save lives in the dock**, at the foot of the form beside the revision it will write.
+
+A page may change a control's layout - its width, its grid column, its order - and nothing else. If a page needs a
+different edge or fill, the token is wrong, not the page.
