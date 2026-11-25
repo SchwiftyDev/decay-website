@@ -753,3 +753,18 @@ stale-hash answer `no-cache`, so the next navigation picks up the current hash.
 
 **States are written per selector.** `a, b, c:hover` styles only `c`. `scripts/audit_css.py` now fails on that shape and
 on a `var(--x)` that is never defined - the two defects that render silently, found in `site.css` on the same pass.
+
+## The static face is rendered, not authored
+`decay-web pages` writes `deploy/cloudflare/edge/` from the fragments under `pages/` plus the app's own
+`topbar`, `rail` and `mobile_footer`. The tree used to carry eleven hand-kept copies of that chrome, so a change to
+the rail reached the app and none of the pages — that is how the two halves grew different top bars while every gate
+passed. One command now renders all of them, and `deploy_pages.sh` runs it before the gate.
+
+The same command exports the asset store under `/assets/<hash>/` and prunes generations the store no longer has, so a
+hashed URL in a page always exists at that hash. A hand-copied subset drifted a generation behind the document naming
+it; the mirror cannot.
+
+## A nav entry must be a page
+`/fandoms` and `/disputes` were rail links whose only implementation was a `_redirects` bounce to `/home`; `/store`
+and `/design` were top-bar links that redirected to `/catalog` or off the site entirely. They are gone from the
+chrome, and the redirects stay for old URLs. A control that does not lead where it says is worse than no control.

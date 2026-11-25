@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EDGE = ROOT / "deploy" / "cloudflare" / "edge"
 STATIC = ROOT / "static"
 SKIP_REF = ("http://", "https://", "mailto:", "tel:", "#", "data:", "javascript:")
-RETIRED = ("experience", "creator", "connection")
+# Retired chrome vocabulary. "experience" is deliberately absent: `/experiences` is a live surface again, and a ban
+# on a word the product uses would fail the gate for a correct page. The chrome bans below are explicit instead.
+RETIRED = ("creator", "connection")
 # Legal documents define their own terms; the UI vocabulary ban does not apply.
 LEGAL_PAGES = {"terms/index.html", "privacy/index.html", "cookies/index.html"}
 RAIL = re.compile(r'<aside class="rail".*?</aside>', re.S)
@@ -231,7 +233,16 @@ def main() -> int:
             fail(f"{name}: expected exactly one account chip in the top bar")
         if markup.count('class="topbar__link" href="/login"') != 1:
             fail(f"{name}: expected exactly one Sign in link in the top bar")
-        if markup.count("topbar__link--cta") != 1:
+        # The CTA is asserted by destination and by carrying a call-to-action class, not by one class name: the
+        # top bar is rendered from the app's own templates now, and a design change may style the same link with
+        # `.button--primary` instead of `.topbar__link--cta`.
+        signups = [
+            tag
+            for tag in re.findall(r"<a\b[^>]*>", markup)
+            if 'href="/signup"' in tag
+            and ("topbar__link--cta" in tag or "button--primary" in tag)
+        ]
+        if len(signups) != 1:
             fail(f"{name}: expected exactly one Sign up link in the top bar")
         if 'src="/viewer-hint.js?v=' not in markup:
             fail(f"{name}: the account chip has no versioned hint script")
@@ -257,8 +268,13 @@ def main() -> int:
     # The stylesheet is deliberately not content-addressed: a page cached for even
     # a minute must never point at a file the next deploy has deleted.
     assert_copy(STATIC / "site.css", EDGE / "site.css", "site.css")
-    if list((EDGE / "assets").glob("*/site.css")):
-        fail("site.css must be served at /site.css, not under a hashed path")
+    # The store exports its whole contents under `/assets/<hash>/`, so a hashed `site.css` legitimately exists there
+    # as a mirror of `static/`. What must never happen is a *document* naming it: the file Pages serves at the name is
+    # the one the page has to link, or a cached page outlives the stylesheet it names.
+    for page in pages:
+        markup = page.read_text(encoding="utf-8")
+        if re.search(r"/assets/[0-9a-f]+/site\.css", markup):
+            fail(f"{page.name}: names site.css by hash instead of by path")
 
     if not (EDGE / "_redirects").is_file():
         fail("_redirects missing")

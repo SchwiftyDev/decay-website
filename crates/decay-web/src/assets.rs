@@ -12,7 +12,7 @@
 //!
 //! @requirements F-15, F-19
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -358,6 +358,56 @@ impl AssetStore {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.assets.is_empty()
+    }
+
+    /// Write the store into a Pages tree at `/assets/<hash>/<path>`, and remove generations it no longer has.
+    ///
+    /// A static page names a hashed URL, so that URL has to exist in the tree the page is served from. Exporting the
+    /// whole store is what keeps the page and the tree in step; a hand-copied subset drifts, and that is how a font
+    /// stylesheet came to be a generation behind the document naming it. Pruning is the other half: a generation the
+    /// current store does not have can never be requested again, so keeping it only bloats the deploy.
+    ///
+    /// Returns the number of files written.
+    pub fn export(&self, out: &Path) -> Result<usize> {
+        let root = out.join("assets");
+        let mut written = 0_usize;
+        let mut generations = BTreeSet::new();
+        for (path, asset) in &self.assets {
+            generations.insert(asset.hash.as_str());
+            let mut target = root.join(&asset.hash);
+            for part in path.split('/') {
+                target.push(part);
+            }
+            if fs::read(&target).is_ok_and(|existing| existing == asset.bytes.as_ref()) {
+                continue;
+            }
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| Error::Config(format!("{}: {error}", parent.display())))?;
+            }
+            fs::write(&target, &asset.bytes)
+                .map_err(|error| Error::Config(format!("{}: {error}", target.display())))?;
+            written += 1;
+        }
+        let entries = match fs::read_dir(&root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(written),
+            Err(error) => return Err(Error::Config(format!("{}: {error}", root.display()))),
+        };
+        for entry in entries {
+            let entry = entry
+                .map_err(|error| Error::Config(format!("cannot read asset entry: {error}")))?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let is_generation = name.len() == 64 && name.chars().all(|c| c.is_ascii_hexdigit());
+            if !is_generation || generations.contains(name) {
+                continue;
+            }
+            fs::remove_dir_all(entry.path()).map_err(|error| {
+                Error::Config(format!("cannot prune {}: {error}", entry.path().display()))
+            })?;
+        }
+        Ok(written)
     }
 }
 

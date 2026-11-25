@@ -9,6 +9,9 @@
 
 mod brand;
 mod icons;
+mod pages;
+
+pub use pages::{PageLinks, document};
 
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 
@@ -70,12 +73,10 @@ pub fn layout(
     }
 }
 
-fn topbar(locale: Locale, i18n: &I18n) -> Markup {
+pub(super) fn topbar(locale: Locale, i18n: &I18n) -> Markup {
     let brand_label = i18n.t(locale, "nav.home");
     let primary_label = i18n.t(locale, "nav.primary_label");
     let catalog = i18n.t(locale, "nav.catalog");
-    let store = i18n.t(locale, "nav.store");
-    let design = i18n.t(locale, "nav.design");
     let search_label = i18n.t(locale, "nav.search_label");
     let search_placeholder = i18n.t(locale, "nav.search_placeholder");
     let clear_search = i18n.t(locale, "nav.search_clear");
@@ -89,8 +90,6 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                     }
                     nav class="primary" aria-label=(primary_label) {
                         a class="primary__link" href="/catalog" { (catalog) }
-                        a class="primary__link" href="/store" { (store) }
-                        a class="primary__link" href="/design" { (design) }
                     }
                 }
                 form class="search" role="search" action="/search" method="get" data-search="" {
@@ -120,7 +119,7 @@ fn topbar(locale: Locale, i18n: &I18n) -> Markup {
     }
 }
 
-fn rail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
+pub(super) fn rail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
     let label = i18n.t(locale, "rail.label");
     let toggle_label = i18n.t(locale, "rail.browse_toggle");
     html! {
@@ -136,7 +135,6 @@ fn rail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
                         (rail_recent(locale, i18n))
                         (rail_yours(locale, i18n, current_path))
                         (rail_explore(locale, i18n, current_path))
-                        (rail_tail(locale, i18n, current_path))
                     }
                     footer class="rail__footer" {
                         (legal_nav(locale, i18n))
@@ -217,12 +215,6 @@ fn rail_yours(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup
                     current_path == Some("/character"),
                 ))
                 (rail_link(
-                    &i18n.t(locale, "rail.fandoms"),
-                    "/fandoms",
-                    IconName::UsersThree,
-                    current_path == Some("/fandoms"),
-                ))
-                (rail_link(
                     &i18n.t(locale, "rail.your_games"),
                     "/experiences",
                     IconName::Code,
@@ -254,19 +246,6 @@ fn rail_explore(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Mark
                     current_path == Some("/discover/favourites"),
                 ))
             }
-        }
-    }
-}
-
-fn rail_tail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup {
-    html! {
-        ul class="rail__list rail__list--tail" {
-            (rail_link(
-                &i18n.t(locale, "rail.disputes"),
-                "/disputes",
-                IconName::Scales,
-                current_path == Some("/disputes"),
-            ))
         }
     }
 }
@@ -308,7 +287,7 @@ fn legal_nav(locale: Locale, i18n: &I18n) -> Markup {
     }
 }
 
-fn mobile_footer(locale: Locale, i18n: &I18n) -> Markup {
+pub(super) fn mobile_footer(locale: Locale, i18n: &I18n) -> Markup {
     html! {
         footer class="mobile-footer" {
             div class="mobile-footer__inner" {

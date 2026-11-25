@@ -55,6 +55,21 @@ pub enum Command {
         #[arg(long)]
         apply: bool,
     },
+    /// Render the static face from the app's own chrome (P4).
+    Pages {
+        /// Directory the tree is written to.
+        #[arg(long, default_value = "deploy/cloudflare/edge")]
+        out: PathBuf,
+        /// Where each page's own prose lives, one fragment per page.
+        #[arg(long, default_value = "pages")]
+        pages_dir: PathBuf,
+        /// Built static tree the documents link to.
+        #[arg(long, default_value = "static")]
+        static_dir: PathBuf,
+        /// Compare instead of writing: a stale tree is a failure.
+        #[arg(long)]
+        check: bool,
+    },
     /// Render a capture of the public shell into a directory (P2).
     Render {
         /// Which capture: `empty` is the fallback shell. The product capture needs P3's catalogue reader.
@@ -72,6 +87,28 @@ pub enum Command {
 /// Parse arguments and run.
 pub async fn run() -> Result<()> {
     let cli = Cli::parse();
+    // The static face is a build step, not a deployment side effect: it reads fragments and the built stylesheets and
+    // needs neither a database nor a configuration file, so it is dispatched before either is loaded.
+    if let Some(Command::Pages {
+        out,
+        pages_dir,
+        static_dir,
+        check,
+    }) = &cli.command
+    {
+        let changed = crate::pages::write(out, pages_dir, static_dir, *check)?;
+        if *check && changed > 0 {
+            return Err(Error::Config(format!(
+                "{changed} static pages are stale; run `decay-web pages`"
+            )));
+        }
+        println!(
+            "static face: {} documents, {changed} {}",
+            crate::pages::PAGES.len() + 1,
+            if *check { "stale" } else { "rewritten" }
+        );
+        return Ok(());
+    }
     let settings = Settings::load(&cli.config)?;
     init_logging(&settings)?;
     match cli.command.unwrap_or(Command::Serve) {
@@ -102,6 +139,8 @@ pub async fn run() -> Result<()> {
             out,
             static_dir,
         } => render(&settings, &catalogue, &out, static_dir.as_deref()),
+        // Dispatched above, before the configuration is read.
+        Command::Pages { .. } => Ok(()),
     }
 }
 

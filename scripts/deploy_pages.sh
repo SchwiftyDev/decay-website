@@ -11,12 +11,11 @@ set -a
 . ./.env.cloudflare
 set +a
 
-# The edge pages link these stylesheets by name (`/site.css`), so the copy in this tree is the one their readers
-# get. Copying from `static/` first is what stops the static half from keeping its own older stylesheet: that is how
-# the same control ends up looking styled on `/catalog` and unstyled on `/about`.
-for stylesheet in tokens.css site.css focused.css product-theme.css; do
-  cp "static/$stylesheet" "deploy/cloudflare/edge/$stylesheet"
-done
+# The pages are rendered, not authored: each fragment under `pages/` contributes its own prose, and the document
+# around it comes from the app's templates. The render writes the named stylesheets and the hashed asset generations
+# the documents link to, so the tree cannot hold a stylesheet or a font that is a generation behind the page naming
+# it. This is what makes a top-bar change in Rust reach the static half in the same deploy instead of never.
+"${CARGO:-cargo}" run -q -p decay-web -- pages
 
 "${PYTHON:-python}" scripts/cloudflare_guard.py --local --cloudflare
 "${PYTHON:-python}" scripts/check_pages.py
