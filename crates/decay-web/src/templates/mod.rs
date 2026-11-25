@@ -343,9 +343,13 @@ pub struct HomeView {
     pub assets: Vec<CatalogCard>,
 }
 
+// The rail's identity is these values; a struct would be a second name for the four that already have names.
+#[allow(clippy::too_many_arguments)]
 fn asset_rail(
     slug: &str,
     heading_key: &str,
+    previous_key: &str,
+    next_key: &str,
     href: &str,
     empty_key: &str,
     cards: &[CatalogCard],
@@ -354,17 +358,43 @@ fn asset_rail(
 ) -> Markup {
     let heading = i18n.t(locale, heading_key);
     let heading_id = format!("{slug}-heading");
+    let rail_id = format!("{slug}-rail");
     html! {
-        section class="carousel" aria-labelledby=(&heading_id) {
+        section class="carousel" data-carousel="" aria-labelledby=(&heading_id) {
             div class="section-header" {
                 (section_heading(&heading_id, href, &heading))
+                @if !cards.is_empty() {
+                    div class="carousel__controls" {
+                        button
+                            class="carousel__arrow"
+                            type="button"
+                            data-carousel-previous=""
+                            aria-controls=(&rail_id)
+                            aria-label=(i18n.t(locale, previous_key))
+                            disabled="" {
+                            (icon(IconName::ArrowRight, "carousel__arrow-icon carousel__arrow-icon--back"))
+                        }
+                        button
+                            class="carousel__arrow"
+                            type="button"
+                            data-carousel-next=""
+                            aria-controls=(&rail_id)
+                            aria-label=(i18n.t(locale, next_key)) {
+                            (icon(IconName::ArrowRight, "carousel__arrow-icon"))
+                        }
+                    }
+                }
             }
             @if cards.is_empty() {
                 p class="rail__empty" { (i18n.t(locale, empty_key)) }
             } @else {
-                ul class="catalog__grid" {
+                ul class="carousel__rail" id=(&rail_id) data-carousel-rail="" tabindex="0" aria-labelledby=(&heading_id) {
                     @for card in cards.iter().take(HOME_RAIL_LIMIT) {
-                        (catalog_card(card, locale, i18n))
+                        li class="carousel__item" {
+                            div class="catalog__card" {
+                                (catalog_card_body(card, locale, i18n))
+                            }
+                        }
                     }
                 }
             }
@@ -379,30 +409,72 @@ fn friends_section(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
     } else {
         "home.empty.friends_signed_out"
     };
+    // A drag rail is only promised when there is one: an empty column that claims `data-drag` is a script looking for
+    // a rail that does not exist.
+    let rail = !view.friends.is_empty() || view.has_requests;
     html! {
-        section class="friends" aria-labelledby="friends-heading" {
+        section class="friends" aria-labelledby="friends-heading" data-drag=[rail.then_some("y")] {
             div class="section-header" {
                 (section_heading("friends-heading", "/friends", &heading))
-            }
-            @if view.friends.is_empty() {
-                p class="friends__empty" { (i18n.t(locale, empty_key)) }
-            } @else {
-                ul class="friends__list" {
-                    @for friend in view.friends.iter().take(HOME_FRIEND_LIMIT) {
-                        li class="friends__item" {
-                            a
-                                class="friend"
-                                href=(format!("/users/{}/{}", friend.user_number, friend.handle)) {
-                                span class="friend__avatar" aria-hidden="true" {}
-                                span class="friend__name" { (&friend.display_name) }
-                            }
+                @if rail {
+                    div class="carousel__controls friends__controls" {
+                        button
+                            class="carousel__arrow"
+                            type="button"
+                            data-drag-previous=""
+                            aria-controls="friends-rail"
+                            aria-label=(i18n.t(locale, "home.friends.previous")) {
+                            (icon(IconName::ArrowRight, "carousel__arrow-icon carousel__arrow-icon--back"))
+                        }
+                        button
+                            class="carousel__arrow"
+                            type="button"
+                            data-drag-next=""
+                            aria-controls="friends-rail"
+                            aria-label=(i18n.t(locale, "home.friends.next")) {
+                            (icon(IconName::ArrowRight, "carousel__arrow-icon"))
                         }
                     }
                 }
             }
-            @if view.has_requests {
-                p class="friends__requests" {
-                    a href="/friends/requests" { (i18n.t(locale, "home.friends.requests")) }
+            @if view.friends.is_empty() {
+                p class="friends__empty" { (i18n.t(locale, empty_key)) }
+            }
+            @if rail {
+                div class="friends__rail" {
+                    ul
+                        class="friends__list"
+                        id="friends-rail"
+                        data-friends-list=""
+                        data-drag-rail=""
+                        tabindex="0"
+                        aria-label=(&heading) {
+                        @for friend in view.friends.iter().take(HOME_FRIEND_LIMIT) {
+                            li class="friends__item" {
+                                a
+                                    class="friend"
+                                    href=(format!("/users/{}/{handle}", friend.user_number, handle = friend.handle))
+                                    draggable="false" {
+                                    span class="friend__avatar" aria-hidden="true" {
+                                        (icon(IconName::User, "friend__avatar-icon"))
+                                    }
+                                    span class="friend__name" { (&friend.display_name) }
+                                }
+                            }
+                        }
+                        @if view.has_requests {
+                            li class="friends__item" data-friends-request="" {
+                                a class="friend" href="/friends/requests" draggable="false" {
+                                    span class="friend__avatar" aria-hidden="true" {
+                                        (icon(IconName::UsersThree, "friend__avatar-icon"))
+                                    }
+                                    span class="friend__name" {
+                                        (i18n.t(locale, "home.friends.requests"))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -520,6 +592,8 @@ pub fn home_body(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
             (asset_rail(
                 "favourites",
                 "home.favourites.heading",
+                "home.favourites.previous",
+                "home.favourites.next",
                 "/discover/favourites",
                 "home.empty.favourites",
                 &view.favourites,
@@ -530,6 +604,8 @@ pub fn home_body(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
             (asset_rail(
                 "recent",
                 "home.recent.heading",
+                "home.recent.previous",
+                "home.recent.next",
                 "/catalog?sort=recent",
                 "home.empty.assets",
                 &view.assets,
@@ -3038,6 +3114,14 @@ fn kind_href(kind: &str) -> String {
 fn catalog_card(card: &CatalogCard, locale: Locale, i18n: &I18n) -> Markup {
     html! {
         li class="catalog__card" {
+            (catalog_card_body(card, locale, i18n))
+        }
+    }
+}
+
+fn catalog_card_body(card: &CatalogCard, locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        {
             a class="catalog__link" href=(&card.href) {
                 span class="catalog__title" { (&card.title) }
                 span class="catalog__kind" { (&card.kind) }
@@ -4057,7 +4141,10 @@ mod tests {
         let markup = friends_section(Locale::En, &i18n, &requesting).into_string();
         assert!(markup.contains("href=\"/friends/requests\""));
         assert!(markup.contains("No friends yet."));
-        assert_eq!(markup.matches("class=\"friend\"").count(), 0);
+        // A waiting request is a row of its own, marked so the enhancer can reserve the last slot for it, even when
+        // there is no friend to sit beside it.
+        assert!(markup.contains("data-friends-request"));
+        assert_eq!(markup.matches("class=\"friends__item\"").count(), 1);
     }
 
     fn profile_pages() -> (String, String) {

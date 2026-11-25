@@ -4,11 +4,12 @@
   background-image: none;
 }
 
-.game-card__tier,.game-card__players,.friend__badge{
+.game-card__tier,.game-card__players{
   display: none;
 }
 
-.game-card__title,.game-card__creator,.friends__item:not([data-friends-request]) .friend__name{
+/* Real rows stay real rows: only the placeholder vocabulary keeps its skeleton bars. */
+.game-card__title,.game-card__creator{
   color: transparent;
   font-size: 0;
   overflow: hidden;
@@ -24,11 +25,6 @@
 .game-card__creator{
   inline-size: 42%;
   block-size: 0.55rem;
-}
-
-.friends__item:not([data-friends-request]) .friend__name{
-  inline-size: 70%;
-  block-size: 0.5rem;
 }
 
 .home-title,.page-title{

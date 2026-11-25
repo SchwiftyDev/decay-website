@@ -149,6 +149,8 @@
 "home.friends.requests" = "Friend Requests"
 "home.friends.badge" = "99+"
 "home.friends.badge_label" = "99 or more pending friend requests"
+"home.friends.previous" = "Previous friends"
+"home.friends.next" = "Next friends"
 
 "home.welcome.badge" = "Support Decay"
 "home.welcome.heading" = "Help us grow!"

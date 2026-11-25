@@ -186,7 +186,7 @@ svg{
 }
 
 /* One inset highlight, not a second gradient: it gives the pill its top
-   edge without adding a fill behind the control. */,.search::before{
+   edge without adding a fill behind the control. */.search::before{
   position: absolute;
   inset-block-start: var(--border-width);
   inset-inline: var(--space-5);
@@ -972,7 +972,7 @@ svg{
 }
 
 /* Empty preview media needs an edge so the frame reads as a surface, not a
-   hole in the page. Border, not shadow: the shell has no decorative glow. */,.game-card__art,.friend__avatar,.profile__banner,.profile__avatar,.exchange__item-art{
+   hole in the page. Border, not shadow: the shell has no decorative glow. */.game-card__art,.friend__avatar,.profile__banner,.profile__avatar,.exchange__item-art{
   border: var(--border-width) solid var(--color-border);
 }
 
@@ -1020,7 +1020,7 @@ svg{
 }
 
 /* The poster button belongs to the viewer. `hidden` alone is not enough, because the button rule in the product layer
- * sets its own display and author styles beat the UA stylesheet. */,.character__poster{
+ * sets its own display and author styles beat the UA stylesheet. */.character__poster{
   margin-block-start: var(--space-3, 0.75rem);
 }
 
@@ -1056,7 +1056,7 @@ svg{
 }
 
 /* The editor form: one labelled control per row, and two grouped fieldsets. The native controls are the fallback
- * every browser applies when nothing is declared, which left the labels colliding with their inputs. */,.character__form{
+ * every browser applies when nothing is declared, which left the labels colliding with their inputs. */.character__form{
   display: grid;
   gap: var(--space-4);
   max-inline-size: 44rem;
@@ -1282,7 +1282,7 @@ svg{
 }
 
 /* One inset highlight, matching the search pill's top edge without adding a
-   second fill. Native Popover/details still owns open, close and focus. */,.exchange-filter__summary::before,.profile__bio-font-toggle::before{
+   second fill. Native Popover/details still owns open, close and focus. */.exchange-filter__summary::before,.profile__bio-font-toggle::before{
   position: absolute;
   inset-block-start: var(--border-width);
   inset-inline: var(--space-3);
@@ -2583,7 +2583,7 @@ h1{
 }
 
 /* ---- Editor sign-in (`/auth/device`) ----------------------------------------------------------------
- * The browser half of the editor's device flow: one code and one approval, on the product's own page rather than a, * bare form. The code is the loudest thing here on purpose - it is the only thing a person copies between two windows. */,
+ * The browser half of the editor's device flow: one code and one approval, on the product's own page rather than a, * bare form. The code is the loudest thing here on purpose - it is the only thing a person copies between two windows. */
 .device-ask{
   margin-block: var(--space-4) var(--space-2);
   font-size: var(--text-lg);
@@ -2641,7 +2641,7 @@ h1{
 }
 
 /* ---- Account pages (`/login`, `/signup`, `/welcome`) -------------------------------------------------------------
- * One centred card on the product's canvas, the way a door is one door. The field look is the reference's: a filled, * well with a hairline ring that brightens on hover and focus, a label above and a quiet help line below. The ring is, * a gradient border drawn with two backgrounds rather than an SVG per field, which is the same look with one rule. */,
+ * One centred card on the product's canvas, the way a door is one door. The field look is the reference's: a filled, * well with a hairline ring that brightens on hover and focus, a label above and a quiet help line below. The ring is, * a gradient border drawn with two backgrounds rather than an SVG per field, which is the same look with one rule. */
 .auth-body{
   min-block-size: 100vh;
   background:
@@ -2857,7 +2857,7 @@ h1{
 }
 
 /* ---- Text fields ------------------------------------------------------------------------------------------------
- * Every typed field on the site: the sign-in card, the profile step and the editor's device code. Fill top-down, ring, * bottom-light, a brightening ring on hover and focus, a red ring for a refusal and a quiet line underneath. The ring, * is a gradient border (background-clip: padding-box/border-box), so one rule covers every field and there is no SVG, * to keep in step with the input. */,
+ * Every typed field on the site: the sign-in card, the profile step and the editor's device code. Fill top-down, ring, * bottom-light, a brightening ring on hover and focus, a red ring for a refusal and a quiet line underneath. The ring, * is a gradient border (background-clip: padding-box/border-box), so one rule covers every field and there is no SVG, * to keep in step with the input. */
 .field{
   display: grid;
   gap: var(--space-1);

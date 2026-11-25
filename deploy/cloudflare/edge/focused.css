@@ -711,7 +711,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* Market and character surfaces own the viewport: the page frame stays put,
-   the heading keeps its space, and only the item list scrolls. */,@media (min-width: 56.0625rem){
+   the heading keeps its space, and only the item list scrolls. */@media (min-width: 56.0625rem){
   .main:has(> .main__inner > .exchange) {
     display: flex;
     block-size: calc(100dvh - var(--size-topbar));
@@ -782,7 +782,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* The page title names the surface. The toolbar is a 2x5 grid: the selected
-   tab's name fills row one of the first column and the search fills row two,   so both align with the filters in the four columns to their right. Subgrid,   keeps those rows locked to the filter rows instead of centring a stack. */,.exchange__search-group{
+   tab's name fills row one of the first column and the search fills row two,   so both align with the filters in the four columns to their right. Subgrid,   keeps those rows locked to the filter rows instead of centring a stack. */.exchange__search-group{
   grid-row: 1 / span 2;
   grid-column: 1;
   display: flex;
@@ -820,7 +820,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* Opt the filter menus into their invoker as the implicit anchor. Without
-   this, anchor() in site.css is invalid and the fixed popover is left at the,   viewport origin instead of under its button. */,.exchange-filter__menu[popover]{
+   this, anchor() in site.css is invalid and the fixed popover is left at the,   viewport origin instead of under its button. */.exchange-filter__menu[popover]{
   position-anchor: auto;
 }
 
@@ -1042,7 +1042,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* Home: friends are a sticky column of rows beside the carousels. This grid
-   belongs only to pages that actually have the friends column; Listings,   Recent and Discover reuse .home-sections without it and must stay full width. */,.home-sections:has(> .friends){
+   belongs only to pages that actually have the friends column; Listings,   Recent and Discover reuse .home-sections without it and must stay full width. */.home-sections:has(> .friends){
   display: grid;
   grid-template-columns: 12rem minmax(0, 1fr);
   gap: var(--space-6);
@@ -1066,7 +1066,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* The column starts one main-pad below its sticky top. As it rises into that
-   offset, grow the cap by the same distance, so the bottom cut stays at its,   resting y while a little more of the next row is revealed. The range is the,   distance between the normal and sticky tops; once stuck, the cap stops. */,@supports (animation-timeline: scroll()){
+   offset, grow the cap by the same distance, so the bottom cut stays at its,   resting y while a little more of the next row is revealed. The range is the,   distance between the normal and sticky tops; once stuck, the cap stops. */@supports (animation-timeline: scroll()){
   .home-sections > .friends {
     animation: friends-reveal linear both;
     animation-timeline: scroll(root block);
@@ -1102,7 +1102,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* The same step controls the horizontal rails use, stacked in the gutter
-   left of the list and hung just under the heading, so the rows keep their,   place and the pair reads as one control. The carousel's left/right,   glyphs are rotated so the column's pair points up and down without a,   second set of icons. */,.home-sections > .friends .friends__controls{
+   left of the list and hung just under the heading, so the rows keep their,   place and the pair reads as one control. The carousel's left/right,   glyphs are rotated so the column's pair points up and down without a,   second set of icons. */.home-sections > .friends .friends__controls{
   position: absolute;
   inset-block-start: calc(100% + var(--space-2));
   inset-inline-start: 0;
@@ -1153,7 +1153,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* site.css sizes friend items for a row of faces; in the column that
-   flex basis becomes the row height, so reset it and set the row here. */,.home-sections > .friends .friends__item{
+   flex basis becomes the row height, so reset it and set the row here. */.home-sections > .friends .friends__item{
   flex: 0 0 auto;
 }
 
@@ -1183,7 +1183,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
   
 
   /* The desktop grid puts carousels in column 2; in a one-column grid that
-     creates an implicit second column as wide as the carousel row. */,  .home-sections:has(> .friends) > .carousel,  .home-sections:has(> .friends) > .recommended{
+     creates an implicit second column as wide as the carousel row. */  .home-sections:has(> .friends) > .carousel,  .home-sections:has(> .friends) > .recommended{
     grid-column: 1;
   }
 
@@ -1196,7 +1196,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
   }
 
   /* On a row the header matches the carousels exactly: heading at the
-     start, arrow pair at the end. */,  .home-sections > .friends .section-header{
+     start, arrow pair at the end. */  .home-sections > .friends .section-header{
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
@@ -1229,7 +1229,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
   }
 
   /* Short viewports get the original row of faces back: the sticky column,
-     its viewport cap and its inner scroller are desktop-only. */,  .home-sections > .friends .friends__list{
+     its viewport cap and its inner scroller are desktop-only. */  .home-sections > .friends .friends__list{
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: flex-start;
@@ -1264,7 +1264,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* The input fills its 40px search pill, so the whole rounded field focuses it
-   instead of only the 25px text line. It is transparent, so nothing moves. */,.search__input{
+   instead of only the 25px text line. It is transparent, so nothing moves. */.search__input{
   align-self: stretch;
 }
 
@@ -1276,7 +1276,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
   background-clip: content-box;
 }
 /* Sign in and sign up use Settings' rows: hairline sections, a label on the left, a pill input on the
-   right. They own no width - the column is .main__inner's, exactly as on every other page. */,.auth-form{
+   right. They own no width - the column is .main__inner's, exactly as on every other page. */.auth-form{
   margin: 0;
 }
 
@@ -1302,7 +1302,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* The intro is not a section, so the first section keeps its hairline and its space instead of
-   butting against the paragraph the way .settings-section:first-of-type normally allows. */,.lede + .settings-section{
+   butting against the paragraph the way .settings-section:first-of-type normally allows. */.lede + .settings-section{
   padding-block-start: var(--space-5);
   border-block-start: var(--border-width) solid var(--color-border);
 }
@@ -1314,7 +1314,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* The support card above the home rails. One surface, two columns: the invitation and the two ways to help on the
-   left, the grey Discord illustration on the right. It is a normal section in the column, so the friends carousel,   and the listing rails keep their own scroll and their own space. */,.support-card{
+   left, the grey Discord illustration on the right. It is a normal section in the column, so the friends carousel,   and the listing rails keep their own scroll and their own space. */.support-card{
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
   align-items: center;
@@ -1666,7 +1666,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* ---- Settings, as one composed surface ---------------------------------------------------------------
- * The tabs and the panel are two halves of one object: a rounded menu card on the left, a carded panel on the right, * a raised identity strip at the top of Account and facts as tiles instead of loose rows. */,
+ * The tabs and the panel are two halves of one object: a rounded menu card on the left, a carded panel on the right, * a raised identity strip at the top of Account and facts as tiles instead of loose rows. */
 .settings-head{
   margin-block-end: 0;
 }
@@ -2004,5 +2004,40 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 
   .settings-option{
     flex: 1 1 auto;
+  }
+}
+
+/* An empty rail is a sentence, not a hole: it keeps the heading's rhythm and reads as copy, not a broken card. */
+.rail__empty,
+.friends__empty{
+  margin: 0;
+  padding: var(--space-4) 0;
+  color: var(--color-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+}
+
+.home-sections > .friends .friends__empty{
+  padding-inline: var(--space-2);
+  text-align: center;
+}
+
+.carousel__arrow-icon--back{
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] .carousel__arrow-icon--back{
+  transform: none;
+}
+
+/* One column on a narrow screen, every child of it: the desktop grid puts the carousels in column 2 beside the friends
+   column, and a single-column grid would otherwise leave the support card - not a `.carousel` - still in column 2. */
+@media (max-width: 64rem) {
+  .home-sections:has(> .friends) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-sections:has(> .friends) > * {
+    grid-column: 1;
   }
 }
