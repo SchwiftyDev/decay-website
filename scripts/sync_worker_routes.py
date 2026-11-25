@@ -22,30 +22,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+from dynamic_paths import dynamic_prefixes
+
 ROOT = Path(__file__).resolve().parents[1]
-EDGE = ROOT / "crates" / "decay-web" / "src" / "http" / "edge.rs"
 ZONE = "d8.ie"
 SCRIPT = "decay-router"
 API = "https://api.cloudflare.com/client/v4"
-
-
-def dynamic_prefixes() -> list[str]:
-    """The paths the origin answers itself, in source order."""
-    text = EDGE.read_text(encoding="utf-8")
-    try:
-        block = text.split("pub const DYNAMIC_PREFIXES", 1)[1].split("];", 1)[0]
-    except IndexError as error:
-        raise SystemExit(f"{EDGE}: DYNAMIC_PREFIXES not found") from error
-    prefixes = re.findall(r'"([^"]+)"', block)
-    if not prefixes:
-        raise SystemExit(f"{EDGE}: DYNAMIC_PREFIXES is empty")
-    return prefixes
 
 
 def route_pattern(prefix: str) -> str:

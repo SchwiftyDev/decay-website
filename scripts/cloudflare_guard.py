@@ -24,8 +24,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from dynamic_paths import dynamic_prefixes, owns
+
 ROOT = Path(__file__).resolve().parents[1]
 EDGE = ROOT / "deploy" / "cloudflare" / "edge"
+DYNAMIC = dynamic_prefixes()
 CONFIG = ROOT / "spec" / "cloudflare.toml"
 ROUTES = ROOT / "deploy" / "cloudflare" / "routes.toml"
 API = "https://api.cloudflare.com/client/v4"
@@ -100,34 +103,8 @@ def check_links(page: Path, text: str) -> None:
                 continue
             fail(f"{page}: external reference {raw}")
         target_path = urllib.parse.unquote(parsed.path)
-        # The origin owns these paths (see http::edge::DYNAMIC_PREFIXES); the static tree never holds them, so a
-        # link to one is not a dead link.
-        if target_path.rstrip("/") in (
-            "/login",
-            "/signup",
-            "/signout",
-            "/settings",
-            "/catalog",
-            "/experiences",
-            "/listings",
-            "/recent",
-            "/discover",
-            "/search",
-            "/character",
-            "/friends",
-        ) or target_path.startswith(
-            (
-                "/auth/",
-                "/v1/",
-                "/admin/",
-                "/static/",
-                "/users/",
-                "/catalog/",
-                "/experiences/",
-                "/discover/",
-                "/friends/",
-            )
-        ):
+        # The origin owns this path; the static tree never holds it, so a link to one is not a dead link.
+        if owns(DYNAMIC, target_path):
             continue
         if target_path.startswith("/"):
             target = EDGE / target_path.lstrip("/")

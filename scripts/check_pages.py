@@ -13,9 +13,12 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from dynamic_paths import dynamic_prefixes, owns
+
 ROOT = Path(__file__).resolve().parents[1]
 EDGE = ROOT / "deploy" / "cloudflare" / "edge"
 STATIC = ROOT / "static"
+DYNAMIC = dynamic_prefixes()
 SKIP_REF = ("http://", "https://", "mailto:", "tel:", "#", "data:", "javascript:")
 # Retired chrome vocabulary. "experience" is deliberately absent: `/experiences` is a live surface again, and a ban
 # on a word the product uses would fail the gate for a correct page. The chrome bans below are explicit instead.
@@ -104,33 +107,8 @@ def main() -> int:
             path = unquote(urlsplit(ref).path)
             if not path:
                 continue
-            # Session-scoped pages come from the origin (http::edge::DYNAMIC_PREFIXES), not from this tree.
-            if path.rstrip("/") in (
-                "/login",
-                "/signup",
-                "/signout",
-                "/settings",
-                "/catalog",
-                "/experiences",
-                "/listings",
-                "/recent",
-                "/discover",
-                "/search",
-                "/character",
-                "/friends",
-            ) or path.startswith(
-                (
-                    "/auth/",
-                    "/v1/",
-                    "/admin/",
-                    "/static/",
-                    "/users/",
-                    "/catalog/",
-                    "/experiences/",
-                    "/discover/",
-                    "/friends/",
-                )
-            ):
+            # The origin owns this path (http::edge::DYNAMIC_PREFIXES reads the list once for every script).
+            if owns(DYNAMIC, path):
                 continue
             if any(path == source or path.startswith(source) for source in redirects):
                 continue
