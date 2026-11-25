@@ -2960,6 +2960,8 @@ pub struct AssetView {
     pub favourite: Option<FavouriteAction>,
     /// The wear form's token, when the asset is one of the platform's garments and the reader is signed in.
     pub wear: Option<String>,
+    /// The piece itself, when this asset is one the viewer island can draw.
+    pub preview: Option<AvatarStage>,
     /// The kind's registry contract, when a store has one.
     pub contract: Option<AssetKindContractView>,
     /// The body fit channels a fit-surface kind supports.
@@ -3131,6 +3133,11 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
                     " "
                     code class="catalog__slug" { (&view.slug) }
                 }
+            }
+        }
+        @if let Some(stage) = &view.preview {
+            div class="asset__preview" {
+                (avatar_stage(locale, i18n, assets, stage))
             }
         }
         @if let Some(favourite) = &view.favourite {
@@ -4569,6 +4576,55 @@ mod tests {
     }
 
     #[test]
+    fn an_asset_page_draws_the_piece_it_belongs_to() {
+        let (_directory, store) = fixture();
+        let mut assets = AssetUrls::from_store(&store).unwrap();
+        assets.avatar_js = Some("/static/avatar/avatar.js".to_owned());
+        assets.body_a_glb = Some("models/body_a.glb".to_owned());
+        assets.body_b_glb = Some("models/body_b.glb".to_owned());
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = asset_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            &AssetView {
+                title: "Plain Tee".to_owned(),
+                kind: "shirt".to_owned(),
+                slug: "plain-tee".to_owned(),
+                id: "706a3366-26a6-58ac-9dd7-b823c28b5a15".to_owned(),
+                owner: None,
+                license: License::Personal,
+                custody: Custody::Platform,
+                moderation: Moderation::Visible,
+                price: None,
+                created: "2026-11-24".to_owned(),
+                updated: "2026-11-24".to_owned(),
+                versions: Vec::new(),
+                favourite: None,
+                wear: None,
+                preview: Some(AvatarStage {
+                    body: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+                    bodies: vec![CharacterBody {
+                        value: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+                        label: "Body A".to_owned(),
+                    }],
+                    garments_a: "models/wardrobe/tee_a.glb".to_owned(),
+                    garments_b: "models/wardrobe/tee_b.glb".to_owned(),
+                    adjusts: "-".to_owned(),
+                }),
+                contract: None,
+                fit: Vec::new(),
+                dependencies: Vec::new(),
+            },
+        )
+        .into_string();
+        assert!(page.contains("class=\"asset__preview\""));
+        assert!(page.contains("data-garments-a=\"models/wardrobe/tee_a.glb\""));
+        assert!(page.contains("data-adjusts=\"-\""));
+        assert!(page.contains("src=\"/static/avatar/avatar.js\""));
+    }
+
+    #[test]
     fn asset_page_names_its_contract_and_dependencies() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
@@ -4600,6 +4656,7 @@ mod tests {
                     is_favourite: true,
                 }),
                 wear: None,
+                preview: None,
                 contract: Some(AssetKindContractView {
                     capabilities: vec!["fit-surface".to_owned()],
                     manifest_schema: "decay.outfit.v1".to_owned(),

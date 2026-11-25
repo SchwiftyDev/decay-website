@@ -27,8 +27,9 @@ use crate::render::civil_date;
 use crate::routes::catalog::viewer_account;
 use crate::routes::device::{current_session_checked, locale};
 use crate::templates::{
-    AssetDependencyRow, AssetKindContractView, AssetVersionRow, AssetView, CatalogCard,
-    CatalogOwner, CatalogPageView, FavouriteAction, asset_page, catalog_page,
+    AssetDependencyRow, AssetKindContractView, AssetVersionRow, AssetView, AvatarStage,
+    CatalogCard, CatalogOwner, CatalogPageView, FavouriteAction, asset_page, avatar_stage_for,
+    catalog_page,
 };
 
 /// The query string `/catalog` accepts.
@@ -198,6 +199,7 @@ pub async fn asset_page_endpoint(
             .collect(),
         favourite: favourite_action(&state, &headers, viewer, asset.id).await,
         wear: wear_action(&state, &headers, asset.id).await,
+        preview: preview_of(&state, &asset),
         contract: contract.map(|contract| AssetKindContractView {
             capabilities: contract.capabilities,
             manifest_schema: contract.manifest_schema,
@@ -310,6 +312,23 @@ pub async fn wear_endpoint(
     }
     // Two conflicts means another tab is writing. The editor shows the current look, so nothing is hidden by that.
     redirect_no_store("/character")
+}
+
+/// The stage that draws a shipped garment on its own page, or nothing when this asset is one the island cannot draw.
+///
+/// The piece is worn on the platform's first body, so the page answers "what is this?" without asking the reader to
+/// sign in or to have a look of their own. Nothing is read from the store: the stage is the same one the editor builds.
+fn preview_of(state: &AppState, asset: &Asset) -> Option<AvatarStage> {
+    let garment = first_party_garments()
+        .iter()
+        .find(|garment| garment.id == asset.id)?;
+    let mut look = Look::new(AssetPin {
+        asset: default_body(),
+        version: 1,
+    });
+    look.slots
+        .insert(garment.channel.to_owned(), vec![Piece::new(garment.id, 1)]);
+    Some(avatar_stage_for(&look, &state.asset_urls))
 }
 
 /// The body a first save starts from: the platform's own, so a garment worn from the catalog always has a body.
