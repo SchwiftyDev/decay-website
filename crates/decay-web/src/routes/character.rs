@@ -26,7 +26,7 @@ use crate::data::accounts::Accounts;
 use crate::data::avatar::{
     Adjust, AssetPin, CHANNELS, FIT_CHANNELS, Look, LookRefusal, MAX_OFFSET_MM, MAX_ROTATION_MDEG,
     MAX_SCALE_PERMILLE, MIN_SCALE_PERMILLE, Piece, PresetOutcome, PresetVisibility, SaveOutcome,
-    TINT_CHANNELS,
+    Side, TINT_CHANNELS,
 };
 use crate::error::AppError;
 use crate::i18n::Locale;
@@ -186,6 +186,8 @@ pub(crate) fn wardrobe_slots(look: &Look) -> Vec<CharacterSlot> {
             let worn = piece
                 .map(|piece| format!("{}@{}", piece.pin.asset, piece.pin.version))
                 .unwrap_or_default();
+            let side =
+                piece.map_or_else(|| "both".to_owned(), |piece| piece.side.as_str().to_owned());
             let adjust =
                 piece
                     .and_then(|piece| piece.adjust.as_ref())
@@ -206,6 +208,7 @@ pub(crate) fn wardrobe_slots(look: &Look) -> Vec<CharacterSlot> {
                 options,
                 worn,
                 adjust,
+                side,
             })
         })
         .collect()
@@ -385,6 +388,30 @@ pub struct CharacterForm {
     /// The `waist` item's adjustment.
     #[serde(default, rename = "adjust.waist")]
     pub adjust_waist: Option<String>,
+    /// The `hair` item's side: `both`, `l` or `r`; empty means both.
+    #[serde(default, rename = "side.hair")]
+    pub side_hair: Option<String>,
+    /// The `hat` item's side.
+    #[serde(default, rename = "side.hat")]
+    pub side_hat: Option<String>,
+    /// The `face` item's side.
+    #[serde(default, rename = "side.face")]
+    pub side_face: Option<String>,
+    /// The `shirt` item's side.
+    #[serde(default, rename = "side.shirt")]
+    pub side_shirt: Option<String>,
+    /// The `pants` item's side.
+    #[serde(default, rename = "side.pants")]
+    pub side_pants: Option<String>,
+    /// The `shoes` item's side.
+    #[serde(default, rename = "side.shoes")]
+    pub side_shoes: Option<String>,
+    /// The `back` item's side.
+    #[serde(default, rename = "side.back")]
+    pub side_back: Option<String>,
+    /// The `waist` item's side.
+    #[serde(default, rename = "side.waist")]
+    pub side_waist: Option<String>,
 }
 
 /// Save the form's body, proportions and tints, keeping the wardrobe the record already carries.
@@ -519,17 +546,43 @@ fn apply_form(look: &mut Look, form: &CharacterForm) -> std::result::Result<(), 
         }
         look.tint.insert(channel.to_owned(), text.to_owned());
     }
-    for (channel, value, adjust) in [
-        ("hair", &form.slot_hair, &form.adjust_hair),
-        ("hat", &form.slot_hat, &form.adjust_hat),
-        ("face", &form.slot_face, &form.adjust_face),
-        ("shirt", &form.slot_shirt, &form.adjust_shirt),
-        ("pants", &form.slot_pants, &form.adjust_pants),
-        ("shoes", &form.slot_shoes, &form.adjust_shoes),
-        ("back", &form.slot_back, &form.adjust_back),
-        ("waist", &form.slot_waist, &form.adjust_waist),
+    for (channel, value, adjust, side) in [
+        ("hair", &form.slot_hair, &form.adjust_hair, &form.side_hair),
+        ("hat", &form.slot_hat, &form.adjust_hat, &form.side_hat),
+        ("face", &form.slot_face, &form.adjust_face, &form.side_face),
+        (
+            "shirt",
+            &form.slot_shirt,
+            &form.adjust_shirt,
+            &form.side_shirt,
+        ),
+        (
+            "pants",
+            &form.slot_pants,
+            &form.adjust_pants,
+            &form.side_pants,
+        ),
+        (
+            "shoes",
+            &form.slot_shoes,
+            &form.adjust_shoes,
+            &form.side_shoes,
+        ),
+        ("back", &form.slot_back, &form.adjust_back, &form.side_back),
+        (
+            "waist",
+            &form.slot_waist,
+            &form.adjust_waist,
+            &form.side_waist,
+        ),
     ] {
-        apply_slot(look, channel, value.as_deref(), adjust.as_deref())?;
+        apply_slot(
+            look,
+            channel,
+            value.as_deref(),
+            adjust.as_deref(),
+            side.as_deref(),
+        )?;
     }
     Ok(())
 }
@@ -544,13 +597,30 @@ fn apply_slot(
     channel: &str,
     value: Option<&str>,
     adjustment: Option<&str>,
+    side: Option<&str>,
 ) -> std::result::Result<(), String> {
     let text = value.map(str::trim).unwrap_or_default();
     let adjust_text = adjustment.map(str::trim).unwrap_or_default();
+    let side_text = side.map(str::trim).unwrap_or_default();
+    let side_text = if side_text.is_empty() {
+        "both"
+    } else {
+        side_text
+    };
+    let Some(side) = Side::parse(side_text) else {
+        return Err(format!(
+            "side.{channel} must be both, l or r, not {side_text:?}"
+        ));
+    };
     if text.is_empty() {
         if !adjust_text.is_empty() {
             return Err(format!(
                 "adjust.{channel} has nothing to adjust; slot.{channel} is empty"
+            ));
+        }
+        if side != Side::Both {
+            return Err(format!(
+                "side.{channel} has nothing to wear; slot.{channel} is empty"
             ));
         }
         look.slots.remove(channel);
@@ -577,8 +647,26 @@ fn apply_slot(
             garment.title, pin.version
         ));
     }
+    let was = look
+        .slots
+        .get(channel)
+        .and_then(|pieces| pieces.first())
+        .map(|piece| piece.side);
     let mut piece = Piece::new(pin.asset, pin.version);
+    piece.side = side;
     piece.adjust = parse_adjust(adjust_text, &format!("adjust.{channel}"))?;
+    // Moving a piece across the body's own plane mirrors its placement, exactly as `Look::mirror` does to a stored
+    // piece: the offset across the frame and the two rotations that swing across it change sign, the twist and the
+    // scale do not. Choosing a side is therefore the mirror action, and there is no second control to forget.
+    if matches!(
+        (was, side),
+        (Some(Side::Left), Side::Right) | (Some(Side::Right), Side::Left)
+    ) && let Some(adjust) = piece.adjust.as_mut()
+    {
+        adjust.t_mm[0] = adjust.t_mm[0].saturating_neg();
+        adjust.r_mdeg[1] = adjust.r_mdeg[1].saturating_neg();
+        adjust.r_mdeg[2] = adjust.r_mdeg[2].saturating_neg();
+    }
     look.slots.insert(channel.to_owned(), vec![piece]);
     Ok(())
 }
@@ -1103,7 +1191,61 @@ mod tests {
             adjust_shoes: None,
             adjust_back: None,
             adjust_waist: None,
+            side_hair: None,
+            side_hat: None,
+            side_face: None,
+            side_shirt: None,
+            side_pants: None,
+            side_shoes: None,
+            side_back: None,
+            side_waist: None,
         }
+    }
+
+    #[test]
+    fn moving_a_piece_to_the_other_side_mirrors_its_placement() {
+        let beanie = garment("hat");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        let mut form = form();
+        form.slot_hat = Some(format!("{}@1", beanie.id));
+        form.side_hat = Some("l".to_owned());
+        form.adjust_hat = Some("20,0,0,0,30,40,1000".to_owned());
+        apply_form(&mut look, &form).expect("the beanie is shipped");
+        assert_eq!(look.slots["hat"][0].side, Side::Left);
+        let placed = look.slots["hat"][0].adjust.expect("an adjustment");
+        form.side_hat = Some("r".to_owned());
+        apply_form(&mut look, &form).expect("moving to the other side is a valid look");
+        let moved = look.slots["hat"][0].adjust.expect("an adjustment");
+        assert_eq!(look.slots["hat"][0].side, Side::Right);
+        assert_eq!(
+            moved.t_mm,
+            [-placed.t_mm[0], placed.t_mm[1], placed.t_mm[2]]
+        );
+        assert_eq!(
+            moved.r_mdeg,
+            [placed.r_mdeg[0], -placed.r_mdeg[1], -placed.r_mdeg[2]]
+        );
+        assert_eq!(moved.s_permille, placed.s_permille);
+        look.validate().expect("a mirrored piece is still valid");
+    }
+
+    #[test]
+    fn a_side_that_is_not_a_side_is_refused_by_name() {
+        let beanie = garment("hat");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        let mut form = form();
+        form.slot_hat = Some(format!("{}@1", beanie.id));
+        form.side_hat = Some("middle".to_owned());
+        let refusal = apply_form(&mut look, &form).expect_err("middle is not a side");
+        assert!(refusal.contains("side.hat"), "{refusal}");
+        assert!(refusal.contains("both, l or r"), "{refusal}");
+        assert!(look.slots.is_empty());
     }
 
     fn garment(channel: &str) -> &'static crate::cli::FirstPartyGarment {
@@ -1170,6 +1312,7 @@ mod tests {
             "shirt",
             Some(&format!("{}@1", tee.id)),
             Some("0,10,0,0,30,0,1050"),
+            None,
         )
         .expect("a shipped shirt with a readable adjustment");
         let adjust = look.slots["shirt"][0]
@@ -1193,6 +1336,7 @@ mod tests {
             "shirt",
             Some(&format!("{}@1", tee.id)),
             Some("0, 0, 0, 0, 0, 0, 1000"),
+            None,
         )
         .expect("a neutral adjustment is accepted and dropped");
         assert!(look.slots["shirt"][0].adjust.is_none());
@@ -1210,6 +1354,7 @@ mod tests {
             "shirt",
             Some(&format!("{}@1", tee.id)),
             Some("0,400,0,0,0,0,1000"),
+            None,
         )
         .expect_err("400 mm is past the platform bound");
         assert!(refusal.contains("adjust.shirt"), "{refusal}");
@@ -1222,8 +1367,14 @@ mod tests {
             asset: Uuid::nil(),
             version: 1,
         });
-        let refusal = apply_slot(&mut look, "shirt", Some(""), Some("0,10,0,0,0,0,1000"))
-            .expect_err("an empty slot cannot be adjusted");
+        let refusal = apply_slot(
+            &mut look,
+            "shirt",
+            Some(""),
+            Some("0,10,0,0,0,0,1000"),
+            None,
+        )
+        .expect_err("an empty slot cannot be adjusted");
         assert!(refusal.contains("nothing to adjust"), "{refusal}");
         assert!(look.slots.is_empty());
     }

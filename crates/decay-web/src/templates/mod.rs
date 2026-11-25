@@ -752,6 +752,8 @@ pub struct CharacterSlot {
     pub worn: String,
     /// The worn piece's adjustment as `tx,ty,tz,rx,ry,rz,scale`; empty when it sits as made.
     pub adjust: String,
+    /// Which side of a pair the piece is on: `both`, `l` or `r`.
+    pub side: String,
 }
 
 /// The named looks: wear one, delete one, or name what is on the body now.
@@ -1050,6 +1052,26 @@ fn wardrobe_fieldset(locale: Locale, i18n: &I18n, slots: &[CharacterSlot]) -> Ma
                                 maxlength="64"
                                 placeholder=(i18n.t(locale, "character.adjust.hint"))
                                 value=(&slot.adjust);
+                            label class="character__side" for=(format!("side-{}", slot.channel)) {
+                                (i18n.t(locale, "character.side.label"))
+                            }
+                            // Moving a piece across the body mirrors its placement; the server does that, so this is a
+                            // plain choice rather than a second action to remember.
+                            select
+                                id=(format!("side-{}", slot.channel))
+                                class="character__side"
+                                name=(format!("side.{}", slot.channel))
+                            {
+                                @for (value, key) in [
+                                    ("both", "character.side.both"),
+                                    ("l", "character.side.left"),
+                                    ("r", "character.side.right"),
+                                ] {
+                                    option value=(value) selected[slot.side == value] {
+                                        (i18n.t(locale, key))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -3832,6 +3854,7 @@ mod tests {
                 }],
                 worn: String::new(),
                 adjust: String::new(),
+                side: "both".to_owned(),
             }],
             presets: vec![CharacterPreset {
                 id: "6f1d2a54-0000-4000-8000-000000000001".to_owned(),
@@ -4160,10 +4183,16 @@ mod tests {
                 options: Vec::new(),
                 worn: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
                 adjust: "0,20,0,0,45,0,1100".to_owned(),
+                side: "l".to_owned(),
             }],
         )
         .into_string();
         assert!(page.contains("name=\"adjust.hat\""));
+        assert!(page.contains("name=\"side.hat\""));
+        assert!(
+            page.contains("value=\"l\" selected"),
+            "the stored side is the one selected"
+        );
         assert!(page.contains("value=\"0,20,0,0,45,0,1100\""));
     }
 

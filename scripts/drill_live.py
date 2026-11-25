@@ -119,6 +119,10 @@ def main():
         "the preview is told which pieces to draw",
         "models/wardrobe/tee_a.glb" in page and "models/wardrobe/beanie_a.glb" in page,
     )
+    step(
+        "a worn piece can be put on one side",
+        status == 200 and 'name="side.hat"' in page,
+    )
 
     status, url, body = request("/v1/character")
     try:
