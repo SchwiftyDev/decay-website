@@ -21,12 +21,15 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::app::AppState;
+use crate::cli::first_party_garments;
 use crate::data::accounts::Accounts;
-use crate::data::avatar::{AssetPin, FIT_CHANNELS, Look, LookRefusal, SaveOutcome, TINT_CHANNELS};
+use crate::data::avatar::{
+    AssetPin, CHANNELS, FIT_CHANNELS, Look, LookRefusal, Piece, SaveOutcome, TINT_CHANNELS,
+};
 use crate::error::AppError;
 use crate::i18n::Locale;
 use crate::routes::device::{current_session_checked, locale as request_locale};
-use crate::templates::{CharacterBody, CharacterView, character_editor_page};
+use crate::templates::{CharacterBody, CharacterSlot, CharacterView, character_editor_page};
 
 /// Query values the character page reads.
 #[derive(Debug, Deserialize)]
@@ -109,10 +112,45 @@ fn view_of(
                 )
             })
             .collect(),
+        wardrobe: wardrobe_slots(look),
         revision,
         message,
         saved,
     }
+}
+
+/// The wardrobe rows the form shows: every channel the platform ships an item for, and the item worn now.
+///
+/// A channel with no shipped item is absent rather than an empty select, because a control that can only answer
+/// "nothing" is a control that teaches the visitor the wardrobe is empty when it is the channel that is.
+pub(crate) fn wardrobe_slots(look: &Look) -> Vec<CharacterSlot> {
+    CHANNELS
+        .iter()
+        .filter_map(|(channel, _)| {
+            let options: Vec<CharacterBody> = first_party_garments()
+                .iter()
+                .filter(|garment| garment.channel == *channel)
+                .map(|garment| CharacterBody {
+                    value: format!("{}@1", garment.id),
+                    label: garment.title.to_owned(),
+                })
+                .collect();
+            if options.is_empty() {
+                return None;
+            }
+            let worn = look
+                .slots
+                .get(*channel)
+                .and_then(|pieces| pieces.first())
+                .map(|piece| format!("{}@{}", piece.pin.asset, piece.pin.version))
+                .unwrap_or_default();
+            Some(CharacterSlot {
+                channel: (*channel).to_owned(),
+                options,
+                worn,
+            })
+        })
+        .collect()
 }
 
 /// The account id behind a session, or `None` when the deployment has no database to look it up in.
@@ -231,6 +269,30 @@ pub struct CharacterForm {
     /// `eyes` tint, empty for none.
     #[serde(default, rename = "tint.eyes")]
     pub tint_eyes: Option<String>,
+    /// The `hair` item, as `uuid@version`; empty wears none.
+    #[serde(default, rename = "slot.hair")]
+    pub slot_hair: Option<String>,
+    /// The `hat` item.
+    #[serde(default, rename = "slot.hat")]
+    pub slot_hat: Option<String>,
+    /// The `face` item.
+    #[serde(default, rename = "slot.face")]
+    pub slot_face: Option<String>,
+    /// The `shirt` item.
+    #[serde(default, rename = "slot.shirt")]
+    pub slot_shirt: Option<String>,
+    /// The `pants` item.
+    #[serde(default, rename = "slot.pants")]
+    pub slot_pants: Option<String>,
+    /// The `shoes` item.
+    #[serde(default, rename = "slot.shoes")]
+    pub slot_shoes: Option<String>,
+    /// The `back` item.
+    #[serde(default, rename = "slot.back")]
+    pub slot_back: Option<String>,
+    /// The `waist` item.
+    #[serde(default, rename = "slot.waist")]
+    pub slot_waist: Option<String>,
 }
 
 /// Save the form's body, proportions and tints, keeping the wardrobe the record already carries.
@@ -300,7 +362,7 @@ pub async fn character_save_endpoint(
 
 /// Apply the form's values to the record. A field that cannot be read is a refusal naming it, never a silent default.
 fn apply_form(look: &mut Look, form: &CharacterForm) -> std::result::Result<(), String> {
-    look.body = parse_pin(&form.body)?;
+    look.body = parse_pin(&form.body, "body")?;
     let fit = [
         ("height", &form.fit_height),
         ("width", &form.fit_width),
@@ -335,20 +397,75 @@ fn apply_form(look: &mut Look, form: &CharacterForm) -> std::result::Result<(), 
         }
         look.tint.insert(channel.to_owned(), text.to_owned());
     }
+    for (channel, value) in [
+        ("hair", &form.slot_hair),
+        ("hat", &form.slot_hat),
+        ("face", &form.slot_face),
+        ("shirt", &form.slot_shirt),
+        ("pants", &form.slot_pants),
+        ("shoes", &form.slot_shoes),
+        ("back", &form.slot_back),
+        ("waist", &form.slot_waist),
+    ] {
+        apply_slot(look, channel, value.as_deref())?;
+    }
     Ok(())
 }
 
-/// Read the body value the form posts: `uuid@version` and nothing else.
-fn parse_pin(text: &str) -> std::result::Result<AssetPin, String> {
+/// Wear, replace or clear one channel's item.
+///
+/// The wardrobe is the platform's own, so a pin is accepted only when it names a shipped garment in that channel. The
+/// refusal says which rule it broke: an id the platform does not ship, or an item that belongs to another channel. An
+/// empty value clears the channel, which is how an item comes off without a second endpoint.
+fn apply_slot(
+    look: &mut Look,
+    channel: &str,
+    value: Option<&str>,
+) -> std::result::Result<(), String> {
+    let text = value.map(str::trim).unwrap_or_default();
+    if text.is_empty() {
+        look.slots.remove(channel);
+        return Ok(());
+    }
+    let pin = parse_pin(text, &format!("slot.{channel}"))?;
+    let Some(garment) = first_party_garments()
+        .iter()
+        .find(|garment| garment.id == pin.asset)
+    else {
+        return Err(format!(
+            "slot.{channel} names an item the platform does not ship"
+        ));
+    };
+    if garment.channel != channel {
+        return Err(format!(
+            "slot.{channel} names {}, which is worn in {}",
+            garment.title, garment.channel
+        ));
+    }
+    if pin.version != 1 {
+        return Err(format!(
+            "{} has no version {}; the wardrobe ships version 1",
+            garment.title, pin.version
+        ));
+    }
+    look.slots
+        .insert(channel.to_owned(), vec![Piece::new(pin.asset, pin.version)]);
+    Ok(())
+}
+
+/// Read a form value that pins an asset: `uuid@version` and nothing else. `field` names the control in the refusal.
+fn parse_pin(text: &str, field: &str) -> std::result::Result<AssetPin, String> {
     let Some((id, version)) = text.split_once('@') else {
-        return Err("body must be an asset id and a version, like <uuid>@1".to_owned());
+        return Err(format!(
+            "{field} must be an asset id and a version, like <uuid>@1"
+        ));
     };
     let asset =
-        Uuid::parse_str(id.trim()).map_err(|_| format!("body {id:?} is not an asset id"))?;
+        Uuid::parse_str(id.trim()).map_err(|_| format!("{field} {id:?} is not an asset id"))?;
     let version: u32 = version
         .trim()
         .parse()
-        .map_err(|_| format!("body version {version:?} is not a whole number"))?;
+        .map_err(|_| format!("{field} version {version:?} is not a whole number"))?;
     Ok(AssetPin { asset, version })
 }
 
@@ -518,23 +635,117 @@ mod tests {
 
     #[test]
     fn a_body_field_must_be_an_id_and_a_version() {
-        let pin = parse_pin("a490f43d-da33-5de0-b034-77db16c78a71@2").expect("a body pin");
+        let pin = parse_pin("a490f43d-da33-5de0-b034-77db16c78a71@2", "body").expect("a body pin");
         assert_eq!(pin.version, 2);
         assert!(
-            parse_pin("assets/models/player/body_a.glb")
+            parse_pin("assets/models/player/body_a.glb", "body")
                 .unwrap_err()
                 .contains("like <uuid>@1")
         );
         assert!(
-            parse_pin("not-a-uuid@1")
+            parse_pin("not-a-uuid@1", "body")
                 .unwrap_err()
                 .contains("is not an asset id")
         );
         assert!(
-            parse_pin("a490f43d-da33-5de0-b034-77db16c78a71@x")
+            parse_pin("a490f43d-da33-5de0-b034-77db16c78a71@x", "body")
                 .unwrap_err()
                 .contains("is not a whole number")
         );
+    }
+
+    fn form() -> CharacterForm {
+        CharacterForm {
+            csrf_token: String::new(),
+            expected_revision: String::new(),
+            body: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+            fit_height: None,
+            fit_width: None,
+            fit_depth: None,
+            fit_head: None,
+            fit_shoulder: None,
+            fit_hip: None,
+            fit_arm: None,
+            fit_leg: None,
+            fit_torso: None,
+            tint_skin: None,
+            tint_hair: None,
+            tint_eyes: None,
+            slot_hair: None,
+            slot_hat: None,
+            slot_face: None,
+            slot_shirt: None,
+            slot_pants: None,
+            slot_shoes: None,
+            slot_back: None,
+            slot_waist: None,
+        }
+    }
+
+    fn garment(channel: &str) -> &'static crate::cli::FirstPartyGarment {
+        first_party_garments()
+            .iter()
+            .find(|garment| garment.channel == channel)
+            .expect("a shipped garment in that channel")
+    }
+
+    #[test]
+    fn a_shipped_garment_is_worn_and_survives_validation() {
+        let tee = garment("shirt");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::parse_str("a490f43d-da33-5de0-b034-77db16c78a71").expect("a uuid"),
+            version: 1,
+        });
+        let mut form = form();
+        form.slot_shirt = Some(format!("{}@1", tee.id));
+        apply_form(&mut look, &form).expect("the tee is shipped");
+        assert_eq!(look.slots["shirt"].len(), 1);
+        assert_eq!(look.slots["shirt"][0].pin.asset, tee.id);
+        look.validate()
+            .expect("a worn shipped garment is a valid look");
+        assert!(look.to_canonical().contains(&tee.id.to_string()));
+    }
+
+    #[test]
+    fn an_item_the_platform_does_not_ship_is_refused_by_name() {
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        let mut form = form();
+        form.slot_shirt = Some("b823c28b-5a15-58ac-9dd7-706a336626a6@1".to_owned());
+        let refusal = apply_form(&mut look, &form).expect_err("an unshipped id");
+        assert!(refusal.contains("slot.shirt"), "{refusal}");
+        assert!(refusal.contains("does not ship"), "{refusal}");
+        assert!(look.slots.is_empty());
+    }
+
+    #[test]
+    fn a_garment_in_the_wrong_channel_is_refused_without_writing() {
+        let beanie = garment("hat");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        let mut form = form();
+        form.slot_shirt = Some(format!("{}@1", beanie.id));
+        let refusal = apply_form(&mut look, &form).expect_err("a hat is not a shirt");
+        assert!(refusal.contains("worn in hat"), "{refusal}");
+        assert!(look.slots.is_empty());
+    }
+
+    #[test]
+    fn an_empty_slot_takes_the_item_off() {
+        let tee = garment("shirt");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        look.wear("shirt", Piece::new(tee.id, 1)).expect("wear");
+        let mut form = form();
+        form.slot_shirt = Some(String::new());
+        apply_form(&mut look, &form).expect("an empty slot is accepted");
+        assert!(look.slots.is_empty());
     }
 
     #[test]

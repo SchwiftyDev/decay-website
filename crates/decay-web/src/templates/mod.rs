@@ -711,12 +711,69 @@ pub struct CharacterView {
     pub fit: Vec<(String, u32)>,
     /// Each tint channel and its current `#rrggbb`, empty when it has none.
     pub tint: Vec<(String, String)>,
+    /// Each wear channel that ships an item, with the options and the one worn now.
+    pub wardrobe: Vec<CharacterSlot>,
     /// The revision this form was rendered from; the save carries it back.
     pub revision: u32,
     /// A refusal or a conflict, shown above the form that produced it.
     pub message: Option<String>,
     /// Set after a successful save and redirect.
     pub saved: bool,
+}
+
+/// One wardrobe row: a wear channel, the items that fill it, and the pin worn now.
+#[derive(Clone, Debug)]
+pub struct CharacterSlot {
+    /// The channel name as the record spells it.
+    pub channel: String,
+    /// Every shipped item for this channel.
+    pub options: Vec<CharacterBody>,
+    /// The pin worn now, empty when the channel is empty.
+    pub worn: String,
+}
+
+/// The nine proportion channels, each an integer the server bounds at 900 to 1100 per-mille.
+fn fit_fieldset(locale: Locale, i18n: &I18n, fit: &[(String, u32)]) -> Markup {
+    html! {
+        fieldset class="character__fit" {
+            legend { (i18n.t(locale, "character.editor.fit")) }
+            @for (channel, value) in fit {
+                label for=(format!("fit-{channel}")) {
+                    (i18n.format(locale, "character.fit.label", &[("channel", channel.as_str())]))
+                }
+                input
+                    id=(format!("fit-{channel}"))
+                    name=(format!("fit.{channel}"))
+                    type="number"
+                    min="900"
+                    max="1100"
+                    step="1"
+                    value=(value);
+            }
+        }
+    }
+}
+
+/// The wardrobe rows: one labelled select per channel that ships an item, empty when nothing ships.
+fn wardrobe_fieldset(locale: Locale, i18n: &I18n, slots: &[CharacterSlot]) -> Markup {
+    html! {
+        @if !slots.is_empty() {
+            fieldset class="character__wardrobe" {
+                legend { (i18n.t(locale, "character.editor.wardrobe")) }
+                @for slot in slots {
+                    label for=(format!("slot-{}", slot.channel)) {
+                        (i18n.t(locale, &format!("character.slot.{}", slot.channel)))
+                    }
+                    select id=(format!("slot-{}", slot.channel)) name=(format!("slot.{}", slot.channel)) {
+                        option value="" selected[slot.worn.is_empty()] { (i18n.t(locale, "character.slot.none")) }
+                        @for option in &slot.options {
+                            option value=(&option.value) selected[option.value == slot.worn] { (&option.label) }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The character editor: a form the server validates and the browser submits without JavaScript.
@@ -782,22 +839,7 @@ pub fn character_editor_page(
                         option value=(&body.value) selected[body.value == view.body] { (&body.label) }
                     }
                 }
-                fieldset class="character__fit" {
-                    legend { (i18n.t(locale, "character.editor.fit")) }
-                    @for (channel, value) in &view.fit {
-                        label for=(format!("fit-{channel}")) {
-                            (i18n.format(locale, "character.fit.label", &[("channel", channel.as_str())]))
-                        }
-                        input
-                            id=(format!("fit-{channel}"))
-                            name=(format!("fit.{channel}"))
-                            type="number"
-                            min="900"
-                            max="1100"
-                            step="1"
-                            value=(value);
-                    }
-                }
+                (fit_fieldset(locale, i18n, &view.fit))
                 fieldset class="character__tint" {
                     legend { (i18n.t(locale, "character.editor.tint")) }
                     @for (channel, colour) in &view.tint {
@@ -813,6 +855,7 @@ pub fn character_editor_page(
                             value=(colour);
                     }
                 }
+                (wardrobe_fieldset(locale, i18n, &view.wardrobe))
                 button type="submit" class="button button--primary" { (i18n.t(locale, "character.editor.save")) }
             }
         } @else {
@@ -3500,6 +3543,14 @@ mod tests {
             }],
             fit: vec![("height".to_owned(), 1_020)],
             tint: vec![("skin".to_owned(), "#e0b090".to_owned())],
+            wardrobe: vec![CharacterSlot {
+                channel: "shirt".to_owned(),
+                options: vec![CharacterBody {
+                    value: "706a3366-26a6-58ac-9dd7-b823c28b5a15@1".to_owned(),
+                    label: "Plain Tee".to_owned(),
+                }],
+                worn: String::new(),
+            }],
             revision: 3,
             message: None,
             saved: false,
@@ -3512,6 +3563,8 @@ mod tests {
         assert!(page.contains("value=\"1020\""));
         assert!(page.contains("name=\"tint.skin\""));
         assert!(page.contains("value=\"#e0b090\""));
+        assert!(page.contains("name=\"slot.shirt\""));
+        assert!(page.contains("Plain Tee"));
         assert!(page.contains("selected"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
@@ -3540,6 +3593,7 @@ mod tests {
             ],
             fit: Vec::new(),
             tint: Vec::new(),
+            wardrobe: Vec::new(),
             revision: 1,
             message: None,
             saved: false,

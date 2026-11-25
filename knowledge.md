@@ -577,3 +577,40 @@ number assigned by `0011_user_number.sql` in creation order and never re-used; `
 redirect to the canonical URL, and `/users/me` reads the number from the session. The origin rail and the static rail
 now describe the same thing - same sections, same order, no `open` attribute, Profile always `/users/me` - because two
 rail definitions were how Home and a profile ended up with different sidebars.
+
+**A garment is a region of the body, not a model of its own.** `decay/tools/avatar/cook_wardrobe.py` builds each of the
+five launch garments from `BodyA`'s own faces: the region is a predicate over body space, the piece is those faces
+pushed out along the vertex normal by 6-10 mm, and it carries the body's skin weights and UVs. The same *vertex index
+set* is then used for `BodyB`, so the two fitted files are one garment with correspondence rather than two things that
+happen to look similar, and the cooker refuses a body whose vertex count differs because identity correspondence is
+the only mapping it can defend. `assets/catalog/garments.txt` pins the id, channel, both files, both hashes and both
+byte counts, and `cli::FIRST_PARTY_GARMENTS` carries the same numbers, so the engine, the cooker and the website
+cannot disagree about what the wardrobe contains.
+
+**The wardrobe is written by `seed-catalog`, not by the flush.** `decay-web seed-catalog` writes the eight
+`wear_channel` rows (they mirror `data::avatar::CHANNELS`, so a channel a look may name is a channel the catalogue can
+describe), the `body` and `wearable` kinds, the two bodies and the five garments, every statement `ON CONFLICT DO
+NOTHING` so a second run writes nothing. It also creates the platform account when the database has none, with the
+same id, pseudonym, handle, role and key `schema-flush --apply` writes, but it never closes an account and never moves
+one out of number 1. Production had no platform row, so `/users/1/decay` was a 404 and every garment insert failed on
+`asset_account_id_fkey`; the seed now says which case it found and what it wrote.
+
+**The wardrobe form is the saved record, one select per channel.** `/character` renders a `slot.<channel>` select for
+every channel that ships an item, posting `uuid@version`. `apply_form` accepts a pin only when `first_party_garments()`
+names that id in that channel, and the refusal says which rule broke: "names an item the platform does not ship", or
+"which is worn in hat". An empty value takes the item off, and a channel with no shipped item is absent rather than an
+empty select, because a control whose only answer is "nothing" teaches the visitor that the wardrobe is empty when it
+is the channel that is. DT-13 is why the form offers the shipped five and not a catalogue query: first-party catalog
+only at launch, and a creator's mesh is a later ratified lane.
+
+**Two traps this slice hit.** The page contract compares `static/site.css` with its deployed copy byte for byte, so a
+stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `check_pages.py` passes. And
+`clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
+function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
+
+**What the live site still gets wrong.** The signed-out home page served by Pages still carries a fabricated
+Favourites carousel (five invented games), a forty-card Recommended wall and placeholder friend avatars linking to
+`/users/2/star`, which 404s. The honest rails exist in the origin template and in the renderer; the checked-in Pages
+tree predates them and only `deploy_pages.sh` can replace it, which needs `CLOUDFLARE_API_TOKEN`. Until that credential
+exists the live static home stays dishonest, and `/experiences` stays a 404 because the Worker's copy of the dynamic
+prefixes has not been deployed either.

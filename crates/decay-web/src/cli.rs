@@ -44,6 +44,8 @@ pub enum Command {
         #[arg(long)]
         handle: Option<String>,
     },
+    /// Write the platform's own bodies, wardrobe, wear channels and asset kinds into the catalogue (D5).
+    SeedCatalog,
     /// Create the platform account, drop disposable pre-launch accounts and grant number 1 (D0/D2).
     SchemaFlush {
         /// Print the report and write nothing.
@@ -93,6 +95,7 @@ pub async fn run() -> Result<()> {
             }
             schema_flush(&settings, apply).await
         }
+        Command::SeedCatalog => seed_catalog(&settings).await,
         Command::Account { handle } => account(&settings, handle.as_deref()).await,
         Command::Render {
             catalogue,
@@ -259,6 +262,126 @@ const FIRST_PARTY_BODIES: [FirstPartyBody; 2] = [
         rig: "decay.humanoid.v2",
         hash: "10ed0b025920faf2499698e245541dba73878d2d81cd132e7fe74cc7bc25f99f",
         bytes: 529_700,
+    },
+];
+
+/// One garment of the first wardrobe. The id is `UUIDv5` of `decay.garment.<slug>` under the DNS namespace, which is
+/// the same rule the bodies follow, and `fits` carries the file, hash and byte count of the piece fitted to each body.
+/// Two files, one canonical vertex set: the cooker derives both from the same indices, so neither body gets a garment
+/// somebody modelled twice.
+pub struct FirstPartyGarment {
+    /// The platform asset id.
+    pub id: Uuid,
+    /// The wear channel it fills.
+    pub channel: &'static str,
+    /// Its slug inside the platform account.
+    pub slug: &'static str,
+    /// The name the wardrobe shows.
+    pub title: &'static str,
+    /// The fitted file for each body: path, sha256 and bytes.
+    pub fits: [(&'static str, &'static str, i64); 2],
+}
+
+/// The five garments the platform ships at launch, one per channel that has an item.
+///
+/// Nothing here is generated at build time: the ids, hashes and byte counts are the ones
+/// `decay/assets/catalog/garments.txt` pins, so the engine, the cooker and this table name one wardrobe. A creator's
+/// own mesh is a later ratified lane (DT-13), which is why the form offers these five and not whatever a query returns.
+#[must_use]
+pub fn first_party_garments() -> &'static [FirstPartyGarment] {
+    &FIRST_PARTY_GARMENTS
+}
+
+const FIRST_PARTY_GARMENTS: [FirstPartyGarment; 5] = [
+    FirstPartyGarment {
+        id: Uuid::from_u128(0x706a_3366_26a6_58ac_9dd7_b823_c28b_5a15),
+        channel: "shirt",
+        slug: "tee",
+        title: "Plain Tee",
+        fits: [
+            (
+                "assets/models/player/wardrobe/tee_a.glb",
+                "b7fd07ebc6c1a1dfb8af8a7b1d0007ff5556678aeb2f12a841e5cf35068c756d",
+                185_116,
+            ),
+            (
+                "assets/models/player/wardrobe/tee_b.glb",
+                "92ed89f47779ad0604235faa07eaf2ba926f3b4158bafc18b5be801c9b4a3fbd",
+                185_116,
+            ),
+        ],
+    },
+    FirstPartyGarment {
+        id: Uuid::from_u128(0x8d6b_92a6_8292_599c_9d81_1fe6_5408_7d23),
+        channel: "pants",
+        slug: "cargo-pants",
+        title: "Cargo Pants",
+        fits: [
+            (
+                "assets/models/player/wardrobe/cargo-pants_a.glb",
+                "467b81c19a26a06f39d75989dde3746134b58a2bc6aa7d02a28cd5f00fc656fc",
+                213_844,
+            ),
+            (
+                "assets/models/player/wardrobe/cargo-pants_b.glb",
+                "76ed7ebe1d23d30bd22165b1df1f31f716165325b795a6caf4201bd41d1aed1e",
+                213_840,
+            ),
+        ],
+    },
+    FirstPartyGarment {
+        id: Uuid::from_u128(0x29eb_74b0_2216_53fc_84c9_b10c_f6ab_db5a),
+        channel: "shoes",
+        slug: "boots",
+        title: "Field Boots",
+        fits: [
+            (
+                "assets/models/player/wardrobe/boots_a.glb",
+                "b67b7da48b563c381e1e8e9515be888bb233f34001eb598b59f301a805e68400",
+                28_064,
+            ),
+            (
+                "assets/models/player/wardrobe/boots_b.glb",
+                "41dc4a30b27bfa67de648f6f1cf76ee0ddddbb5844410bb4b3f0f7fb3b44d3ce",
+                28_064,
+            ),
+        ],
+    },
+    FirstPartyGarment {
+        id: Uuid::from_u128(0x1ae5_1ad4_7c0b_59ba_be2e_3b2f_9ced_740f),
+        channel: "hat",
+        slug: "beanie",
+        title: "Beanie",
+        fits: [
+            (
+                "assets/models/player/wardrobe/beanie_a.glb",
+                "167230a4230eb21a2845164c6ab3639ad0b1b6ab2ecf025ec37739255c3ee0a7",
+                47_292,
+            ),
+            (
+                "assets/models/player/wardrobe/beanie_b.glb",
+                "b09b5006dc874e21260c72335d4c0bec9af387321e0650abd8620d31ab0e0c08",
+                47_292,
+            ),
+        ],
+    },
+    FirstPartyGarment {
+        id: Uuid::from_u128(0x984f_205f_a1bb_5bfe_8b5a_58a3_ee99_2b1c),
+        channel: "hair",
+        slug: "crop",
+        title: "Cropped Hair",
+        fits: [
+            (
+                "assets/models/player/wardrobe/crop_a.glb",
+                "2f14f470a465783b569f398ec83ec297d985cd8e0e0679647f7b5421284f9f68",
+                65_108,
+            ),
+            (
+                "assets/models/player/wardrobe/crop_b.glb",
+                "2d09974411b530f7fc27c55f4433a551c2b81440cd87e38563173a2e470c6420",
+                65_108,
+            ),
+        ],
     },
 ];
 
@@ -466,6 +589,7 @@ async fn flush_apply(pool: &PgPool, report: &FlushReport) -> Result<(u64, u64, b
         .fetch_one(&mut *transaction)
         .await?;
     seed_first_party_bodies(&mut transaction, now_ms).await?;
+    seed_first_party_wardrobe(&mut transaction, now_ms).await?;
 
     transaction.commit().await?;
     Ok((removed, closed, created))
@@ -532,6 +656,192 @@ async fn seed_first_party_bodies(
         .await?;
     }
     Ok(())
+}
+
+/// The eight wear channels and the platform's five garments, written with the account that owns them.
+///
+/// The channel rows are the ones the codec already declares (`data::avatar::CHANNELS`), so the registry and the
+/// canonical record cannot drift: a channel a look may name is a channel the catalogue can describe. Each garment
+/// gets one content object per fitted file, because the two bodies' bytes are different blobs, and one asset version
+/// whose manifest names both. Every statement is an `ON CONFLICT DO NOTHING`, so a second apply writes nothing.
+async fn seed_first_party_wardrobe(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    now_ms: i64,
+) -> Result<()> {
+    for (channel, layer, order, max) in [
+        ("hair", "hair", 0_i32, 1_i32),
+        ("hat", "accessory", 1, 1),
+        ("face", "accessory", 2, 1),
+        ("shirt", "base", 3, 3),
+        ("pants", "base", 4, 3),
+        ("shoes", "base", 5, 1),
+        ("back", "outer", 6, 1),
+        ("waist", "outer", 7, 2),
+    ] {
+        sqlx::query(
+            "INSERT INTO wear_channel (channel, body_layer, sort_order, max_pieces, created_at) \
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (channel) DO NOTHING",
+        )
+        .bind(channel)
+        .bind(layer)
+        .bind(order)
+        .bind(max)
+        .bind(now_ms)
+        .execute(&mut **transaction)
+        .await?;
+    }
+
+    sqlx::query(
+        "INSERT INTO asset_kind (kind, capabilities, manifest_schema, validation_profile, runtime_policy, created_at) \
+         VALUES ('wearable', ARRAY['skin', 'fit-surface', 'tint'], 'decay.wearable.v1', 'rig.v2', 'resident', $1) \
+         ON CONFLICT (kind) DO NOTHING",
+    )
+    .bind(now_ms)
+    .execute(&mut **transaction)
+    .await?;
+
+    // A garment is owned by the platform account, so the rows wait for it: the channels and the kind are written
+    // first because nothing references an account, and the garments are skipped until `schema-flush --apply` has
+    // created the row they belong to. Skipping is honest; inventing an owner would make an asset nobody owns.
+    let platform: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM account WHERE id = $1)")
+        .bind(PLATFORM_ID)
+        .fetch_one(&mut **transaction)
+        .await?;
+    if !platform {
+        return Ok(());
+    }
+
+    for garment in &FIRST_PARTY_GARMENTS {
+        for (_, hash, bytes) in garment.fits {
+            sqlx::query(
+                "INSERT INTO content_object (hash, bytes, refcount, committed_at) \
+                 VALUES ($1, $2, 1, $3) ON CONFLICT (hash) DO NOTHING",
+            )
+            .bind(hash)
+            .bind(bytes)
+            .bind(now_ms)
+            .execute(&mut **transaction)
+            .await?;
+        }
+
+        sqlx::query(
+            "INSERT INTO asset \
+               (id, account_id, slug, title, kind, moderation, custody, license, current_version, \
+                created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, 'wearable', 'visible', 'platform', 'personal', 1, $5, $5) \
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(garment.id)
+        .bind(PLATFORM_ID)
+        .bind(garment.slug)
+        .bind(garment.title)
+        .bind(now_ms)
+        .execute(&mut **transaction)
+        .await?;
+
+        let manifest = serde_json::json!({
+            "channel": garment.channel,
+            "fit": {
+                "a": {"path": garment.fits[0].0, "sha256": garment.fits[0].1, "bytes": garment.fits[0].2},
+                "b": {"path": garment.fits[1].0, "sha256": garment.fits[1].1, "bytes": garment.fits[1].2},
+            },
+        })
+        .to_string();
+        sqlx::query(
+            "INSERT INTO asset_version (asset_id, version, content_hash, bytes, manifest, created_at) \
+             VALUES ($1, 1, $2, $3, $4::jsonb, $5) ON CONFLICT (asset_id, version) DO NOTHING",
+        )
+        .bind(garment.id)
+        .bind(garment.fits[0].1)
+        .bind(garment.fits[0].2)
+        .bind(manifest)
+        .bind(now_ms)
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Write the first-party catalogue: two bodies, five garments, the eight wear channels and the two kinds.
+///
+/// Separate from `schema-flush` on purpose. The flush moves accounts, which is a launch operation with a dry run to
+/// compare against; this only adds the rows the platform owns, so it is idempotent, safe on a live database, and
+/// tells the reader exactly how much it wrote.
+async fn seed_catalog(settings: &Settings) -> Result<()> {
+    let url = settings
+        .database
+        .url()
+        .ok_or(Error::NotConfigured("database.url"))?;
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(url)
+        .await?;
+    let mut transaction = pool.begin().await?;
+    let created = ensure_platform_account(&mut transaction).await?;
+    let now_ms: i64 = sqlx::query_scalar("SELECT (EXTRACT(EPOCH FROM now()) * 1000)::bigint")
+        .fetch_one(&mut *transaction)
+        .await?;
+    seed_first_party_bodies(&mut transaction, now_ms).await?;
+    seed_first_party_wardrobe(&mut transaction, now_ms).await?;
+    let garments: i64 = sqlx::query_scalar("SELECT count(*) FROM asset WHERE kind = 'wearable'")
+        .fetch_one(&mut *transaction)
+        .await?;
+    let channels: i64 = sqlx::query_scalar("SELECT count(*) FROM wear_channel")
+        .fetch_one(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    pool.close().await;
+    println!(
+        "catalogue seeded: platform account {}, {} bodies, {garments} garments, {channels} wear channels",
+        if created {
+            "created"
+        } else {
+            "already present"
+        },
+        FIRST_PARTY_BODIES.len()
+    );
+    Ok(())
+}
+
+/// Create the platform account when the database has none.
+///
+/// This writes the same row `schema-flush --apply` writes - same id, pseudonym, handle, role and key - so the two
+/// commands cannot disagree about the platform's identity. It is deliberately narrower than the flush: it never moves
+/// an existing account out of number 1 and never closes anybody, because it is not a launch operation and the only
+/// row it is allowed to create is the one row that is not a person.
+async fn ensure_platform_account(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<bool> {
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM account WHERE id = $1)")
+        .bind(PLATFORM_ID)
+        .fetch_one(&mut **transaction)
+        .await?;
+    if exists {
+        return Ok(false);
+    }
+    let number: i64 = sqlx::query_scalar(
+        "SELECT CASE WHEN EXISTS (SELECT 1 FROM account WHERE user_number = 1) \
+           THEN (SELECT COALESCE(MAX(user_number), 0) + 1 FROM account) ELSE 1 END",
+    )
+    .fetch_one(&mut **transaction)
+    .await?;
+    sqlx::query(
+        "INSERT INTO account \
+           (id, pseudonym, handle, role, state, created_at, user_number, account_key, display_name) \
+         VALUES ($1, 'system:decay:platform', 'decay', 'system', 'active', \
+                 (EXTRACT(EPOCH FROM now()) * 1000)::bigint, $2, 0, 'Decay')",
+    )
+    .bind(PLATFORM_ID)
+    .bind(number)
+    .execute(&mut **transaction)
+    .await?;
+    sqlx::query(
+        "SELECT setval('account_user_number_seq', \
+         GREATEST((SELECT COALESCE(MAX(user_number), 1) FROM account), 1), true)",
+    )
+    .execute(&mut **transaction)
+    .await?;
+    Ok(true)
 }
 
 /// The one-shot maintenance command behind "flush the user ids".

@@ -1210,7 +1210,8 @@ svg {
 }
 
 .character__fit,
-.character__tint {
+.character__tint,
+.character__wardrobe {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: var(--space-3) var(--space-4);
@@ -1221,7 +1222,8 @@ svg {
 }
 
 .character__fit legend,
-.character__tint legend {
+.character__tint legend,
+.character__wardrobe legend {
   padding-inline: var(--space-2);
   color: var(--color-muted);
   font-size: var(--text-sm);
@@ -1238,7 +1240,8 @@ svg {
   }
 
   .character__fit,
-  .character__tint {
+  .character__tint,
+  .character__wardrobe {
     grid-template-columns: minmax(0, 1fr);
   }
 }

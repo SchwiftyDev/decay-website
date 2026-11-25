@@ -279,6 +279,8 @@ fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String
             .iter()
             .map(|channel| ((*channel).to_owned(), String::new()))
             .collect(),
+        // The capture has no session, so no form is drawn and no wardrobe row is read.
+        wardrobe: Vec::new(),
         revision: 0,
         message: None,
         saved: false,
