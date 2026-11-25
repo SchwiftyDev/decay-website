@@ -149,6 +149,19 @@ pub async fn profile(
         is_self,
     )
     .await;
+    // The profile draws the person's look when they have one. A store that cannot answer shows no viewer rather than
+    // failing the page: the profile is still the profile without a preview.
+    let preview = match state.avatars.load(account.id).await {
+        Ok(Some(saved)) => Some(crate::templates::avatar_stage_for(
+            &saved.look,
+            &state.asset_urls,
+        )),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::error!(error = %error, "a profile's look could not be read");
+            None
+        }
+    };
     let page = profile_page(
         locale,
         &state.i18n,
@@ -160,6 +173,7 @@ pub async fn profile(
         &counts,
         &actions,
         &design,
+        preview.as_ref(),
         tab,
     )
     .into_string();

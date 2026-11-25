@@ -608,6 +608,14 @@ stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `ch
 `clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
 function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
 
+**A profile draws the person.** The island existed only on the editor, so everyone else saw a banner and a name. `AvatarStage`
+now carries exactly what the island needs - the body, the bodies it can switch between, and the worn garment previews
+per side - and one `avatar_stage` helper renders it on both `/character` and `/users/{id}/{handle}`. The editor builds it
+from its wardrobe rows, the profile from `AvatarStore::load`; an account with no look gets no empty canvas, and a store
+that cannot answer logs and shows no viewer rather than failing the page. The chosen garment previews come from the
+`avatar_stage_for` path, which matches pins against the first-party list, so a look can only ever draw garments the
+platform ships.
+
 **A look can be gone back to.** The store has always trimmed five revisions per account and nothing read them. `POST
 /character/revisions/{revision}/restore` does, through `AvatarStore::revision_look` (a decode in memory, an
 `avatar_revision`/`avatar_look` join in Postgres), and restores by *saving* the old bytes as a new revision rather than

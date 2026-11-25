@@ -192,6 +192,10 @@ def main():
 
     status, url, page = request("/users/me")
     step("profile resolves", status == 200 and handle in page, f"{status} {url}")
+    step(
+        "the profile draws the worn garments",
+        "models/wardrobe/tee_a.glb" in page,
+    )
 
     status, url, page = request("/catalog")
     step("catalog renders", status == 200, f"{status}")

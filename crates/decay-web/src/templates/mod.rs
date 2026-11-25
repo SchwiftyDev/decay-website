@@ -852,6 +852,99 @@ fn garment_urls(view: &CharacterView, assets: &AssetUrls, side: &str) -> String 
     urls.join(" ")
 }
 
+/// Everything the viewer island needs to draw one look, on whichever page shows it.
+#[derive(Clone, Debug)]
+pub struct AvatarStage {
+    /// The body `uuid@version` the look wears.
+    pub body: String,
+    /// Every body the island can switch between.
+    pub bodies: Vec<CharacterBody>,
+    /// The worn garment previews for body A, space separated.
+    pub garments_a: String,
+    /// The worn garment previews for body B, space separated.
+    pub garments_b: String,
+}
+
+/// The stage one saved look asks for. Bodies come from the same first-party list the editor offers.
+#[must_use]
+pub fn avatar_stage_for(look: &crate::data::avatar::Look, assets: &AssetUrls) -> AvatarStage {
+    AvatarStage {
+        body: format!("{}@{}", look.body.asset, look.body.version),
+        bodies: crate::cli::first_party_bodies()
+            .iter()
+            .map(|(id, title)| CharacterBody {
+                value: format!("{id}@1"),
+                label: title.to_string(),
+            })
+            .collect(),
+        garments_a: look_garment_urls(look, assets, "a"),
+        garments_b: look_garment_urls(look, assets, "b"),
+    }
+}
+
+/// The preview URLs for the pieces one saved look wears, space separated: what the island draws over the body.
+fn look_garment_urls(look: &crate::data::avatar::Look, assets: &AssetUrls, side: &str) -> String {
+    let mut urls: Vec<&str> = Vec::new();
+    for piece in look.slots.values().flatten() {
+        let Some(garment) = crate::cli::first_party_garments()
+            .iter()
+            .find(|garment| garment.id == piece.pin.asset)
+        else {
+            continue;
+        };
+        if let Some(url) = assets
+            .wardrobe_previews
+            .get(&format!("{}_{side}", garment.slug))
+        {
+            urls.push(url.as_str());
+        }
+    }
+    urls.join(" ")
+}
+
+/// The island itself, or nothing when an asset it needs is missing: a page without the preview is still a page.
+fn avatar_stage(locale: Locale, i18n: &I18n, assets: &AssetUrls, stage: &AvatarStage) -> Markup {
+    let (Some(script), Some(model_a), Some(model_b)) = (
+        assets.avatar_js.as_deref(),
+        assets.body_a_glb.as_deref(),
+        assets.body_b_glb.as_deref(),
+    ) else {
+        return Markup::default();
+    };
+    let Some(body_a) = stage.bodies.first() else {
+        return Markup::default();
+    };
+    let body_b = stage.bodies.get(1).unwrap_or(body_a);
+    html! {
+        section class="character__viewer" aria-labelledby="character-preview-heading" {
+            h2 class="section-heading" id="character-preview-heading" {
+                (i18n.t(locale, "character.preview.heading"))
+            }
+            canvas
+                id="character-preview"
+                class="character__viewer-canvas"
+                width="480"
+                height="640"
+                tabindex="0"
+                aria-label=(i18n.t(locale, "character.preview.label"))
+                data-body=(&stage.body)
+                data-body-a=(&body_a.value)
+                data-body-b=(&body_b.value)
+                data-model-a=(model_a)
+                data-model-b=(model_b)
+                data-garments-a=(&stage.garments_a)
+                data-garments-b=(&stage.garments_b)
+                data-loading=(i18n.t(locale, "character.preview.loading"))
+                data-unavailable=(i18n.t(locale, "character.preview.unavailable"))
+            {
+                (i18n.t(locale, "character.preview.unavailable"))
+            }
+            p id="character-preview-status" class="character__viewer-status" role="status" aria-live="polite" {}
+            script type="module" src=(script) {}
+        }
+    }
+}
+
 /// The nine proportion channels, each an integer the server bounds at 900 to 1100 per-mille.
 fn fit_fieldset(locale: Locale, i18n: &I18n, fit: &[(String, u32)]) -> Markup {
     html! {
@@ -904,6 +997,12 @@ pub fn character_editor_page(
     assets: &AssetUrls,
     view: &CharacterView,
 ) -> Markup {
+    let stage = AvatarStage {
+        body: view.body.clone(),
+        bodies: view.bodies.clone(),
+        garments_a: garment_urls(view, assets, "a"),
+        garments_b: garment_urls(view, assets, "b"),
+    };
     let content = html! {
         header class="page-head" {
             div { h1 class="page-title" { (i18n.t(locale, "shell.character.heading")) } }
@@ -916,40 +1015,7 @@ pub fn character_editor_page(
             p class="settings-message" role="status" { (i18n.t(locale, "character.editor.saved")) }
         }
         @if view.csrf.is_some() {
-            @if let (Some(body_a), Some(body_b), Some(script), Some(model_a), Some(model_b)) = (
-                view.bodies.first(),
-                view.bodies.get(1),
-                assets.avatar_js.as_deref(),
-                assets.body_a_glb.as_deref(),
-                assets.body_b_glb.as_deref(),
-            ) {
-                section class="character__viewer" aria-labelledby="character-preview-heading" {
-                    h2 class="section-heading" id="character-preview-heading" {
-                        (i18n.t(locale, "character.preview.heading"))
-                    }
-                    canvas
-                        id="character-preview"
-                        class="character__viewer-canvas"
-                        width="480"
-                        height="640"
-                        tabindex="0"
-                        aria-label=(i18n.t(locale, "character.preview.label"))
-                        data-body=(view.body)
-                        data-body-a=(body_a.value)
-                        data-body-b=(body_b.value)
-                        data-model-a=(model_a)
-                        data-model-b=(model_b)
-                        data-garments-a=(garment_urls(view, assets, "a"))
-                        data-garments-b=(garment_urls(view, assets, "b"))
-                        data-loading=(i18n.t(locale, "character.preview.loading"))
-                        data-unavailable=(i18n.t(locale, "character.preview.unavailable"))
-                    {
-                        (i18n.t(locale, "character.preview.unavailable"))
-                    }
-                    p id="character-preview-status" class="character__viewer-status" role="status" aria-live="polite" {}
-                    script type="module" src=(script) {}
-                }
-            }
+            (avatar_stage(locale, i18n, assets, &stage))
         }
         @if let Some(csrf) = view.csrf.as_deref() {
             form method="post" action="/character" class="settings-form character__form" {
@@ -1548,6 +1614,7 @@ pub fn profile_page(
     stats: &ProfileStats,
     actions: &ProfileActions,
     design: &ProfileDesign,
+    stage: Option<&AvatarStage>,
     tab: ProfileTab,
 ) -> Markup {
     let current_path = format!("/users/{id}/{handle}");
@@ -1595,6 +1662,9 @@ pub fn profile_page(
                     (profile_stats(locale, i18n, stats))
                     (profile_actions(locale, i18n, id, handle, actions))
                 }
+            }
+            @if let Some(stage) = stage {
+                (avatar_stage(locale, i18n, assets, stage))
             }
             (profile_bio(locale, i18n))
             (profile_tabs(
@@ -3824,6 +3894,7 @@ mod tests {
                 ..ProfileActions::default()
             },
             &ProfileDesign::default(),
+            None,
             ProfileTab::About,
         )
         .into_string();
@@ -3848,6 +3919,7 @@ mod tests {
                 ..ProfileActions::default()
             },
             &ProfileDesign::default(),
+            None,
             ProfileTab::About,
         )
         .into_string();
@@ -3950,6 +4022,7 @@ mod tests {
                 ..ProfileActions::default()
             },
             &ProfileDesign::default(),
+            None,
             ProfileTab::Design,
         )
         .into_string();
@@ -3980,11 +4053,75 @@ mod tests {
                 ..ProfileActions::default()
             },
             &ProfileDesign::default(),
+            None,
             ProfileTab::About,
         )
         .into_string();
         assert!(page.contains("class=\"profile__handle\">@different-name</p>"));
         assert!(page.contains("class=\"profile__name\" id=\"profile-name\">Different Name</h1>"));
+    }
+
+    #[test]
+    fn profile_draws_the_look_it_is_given() {
+        let (_directory, store) = fixture();
+        let mut assets = AssetUrls::from_store(&store).unwrap();
+        assets.avatar_js = Some("/static/avatar/avatar.js".to_owned());
+        assets.body_a_glb = Some("models/body_a.glb".to_owned());
+        assets.body_b_glb = Some("models/body_b.glb".to_owned());
+        let i18n = I18n::builtin("en", false).unwrap();
+        let stage = AvatarStage {
+            body: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+            bodies: vec![
+                CharacterBody {
+                    value: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+                    label: "Body A".to_owned(),
+                },
+                CharacterBody {
+                    value: "706a3366-26a6-58ac-9dd7-b823c28b5a15@1".to_owned(),
+                    label: "Body B".to_owned(),
+                },
+            ],
+            garments_a: "models/wardrobe/tee_a.glb".to_owned(),
+            garments_b: "models/wardrobe/tee_b.glb".to_owned(),
+        };
+        let page = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "Moon",
+            "moon",
+            false,
+            &ProfileStats::default(),
+            &ProfileActions::default(),
+            &ProfileDesign::default(),
+            Some(&stage),
+            ProfileTab::About,
+        )
+        .into_string();
+        assert!(page.contains("id=\"character-preview\""));
+        assert!(page.contains("data-garments-a=\"models/wardrobe/tee_a.glb\""));
+        assert!(page.contains("src=\"/static/avatar/avatar.js\""));
+
+        let bare = profile_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            1,
+            "Moon",
+            "moon",
+            false,
+            &ProfileStats::default(),
+            &ProfileActions::default(),
+            &ProfileDesign::default(),
+            None,
+            ProfileTab::About,
+        )
+        .into_string();
+        assert!(
+            !bare.contains("character-preview"),
+            "an account with no look gets no empty stage"
+        );
     }
 
     #[test]
@@ -4009,6 +4146,7 @@ mod tests {
             },
             &ProfileActions::default(),
             &ProfileDesign::default(),
+            None,
             ProfileTab::About,
         )
         .into_string();
@@ -4034,6 +4172,7 @@ mod tests {
             },
             &ProfileActions::default(),
             &ProfileDesign::default(),
+            None,
             ProfileTab::About,
         )
         .into_string();
@@ -4056,6 +4195,7 @@ mod tests {
                 ..ProfileActions::default()
             },
             &ProfileDesign::default(),
+            None,
             ProfileTab::About,
         )
         .into_string();
@@ -4420,6 +4560,7 @@ mod tests {
                     price: Some(75),
                 }],
             },
+            None,
             ProfileTab::Design,
         )
         .into_string();
