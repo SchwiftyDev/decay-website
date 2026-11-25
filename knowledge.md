@@ -698,3 +698,12 @@ a look: it is exactly the pixels the reader had. The button lives in `avatar_sta
 catalogue page all offer it, and a deployment without the island shows no button rather than a dead one.
 `javascript_bytes` moved to 17,408 (measured 16,490) and the whole-script total to 40,960, which is 279 bytes of
 headroom: the next script change has to pay for itself.
+
+**A piece can be on one side, and moving it mirrors it.** `Side` and `Look::mirror` have existed since the canonical
+bytes were written, and nothing on the site could reach either: `apply_slot` built every piece with `Side::Both`, so no
+look was ever a pair. Each worn row now posts `side.<channel>` (`both`/`l`/`r`, refused by name when it is neither),
+and the save mirrors the adjustment when the choice crosses the body's own plane - `t_mm[0]` and `r_mdeg[1..2]` negate,
+`t_mm[1..2]`, the twist and the scale do not - which is the same rule `Look::mirror` applies to a stored piece. The
+side select therefore *is* the mirror control: there is no separate action, and a person who edits the numbers and
+the side in one submit gets their numbers mirrored rather than silently kept in the old frame. The live drill is
+twenty-nine steps.
