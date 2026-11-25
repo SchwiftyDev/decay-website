@@ -15,3 +15,11 @@
 
 /site.css
   Cache-Control: public, max-age=0, must-revalidate
+
+# The tokens are the same file the origin serves. They are fetched by name, not from a hashed copy, so a token
+# added for the origin is present here in the same deploy instead of a generation later.
+/tokens.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/focused.css
+  Cache-Control: public, max-age=0, must-revalidate

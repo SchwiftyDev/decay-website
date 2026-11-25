@@ -30,6 +30,12 @@ pub async fn recent() -> Redirect {
     Redirect::permanent("/catalog?sort=recent")
 }
 
+/// People look for their own page at `/profile`. The canonical URL carries the number and the handle, and a signed-out
+/// visitor is sent on to sign-in from there, so the short path is a redirect rather than a second profile surface.
+pub async fn profile() -> Redirect {
+    Redirect::permanent("/users/me")
+}
+
 /// The assets this account saved, or the sentence that says there are none.
 pub async fn favourites(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let locale = locale(&state, &headers);

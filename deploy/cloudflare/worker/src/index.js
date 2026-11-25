@@ -39,6 +39,9 @@ const DYNAMIC_PREFIXES = [
   // Pages owns `/assets/`; the origin's own pages link its copies under this prefix.
   "/static/",
   "/users/",
+  // The short name people type for their own page. It is the origin's redirect to `/users/me`, so it has to be proxied
+  // for the same reason the canonical profile is; Pages would answer its 404.
+  "/profile",
 ];
 
 function isDynamic(path) {

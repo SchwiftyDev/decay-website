@@ -65,6 +65,9 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
     "/static/",
     // Profiles are rendered from the database, so the origin owns them.
     "/users/",
+    // The short name people type for their own page. It is a redirect to `/users/me`, and it has to reach the origin
+    // for the same reason the canonical profile does: the static tree has no copy of it and would answer its 404.
+    "/profile",
 ];
 
 /// Whether a path must come through the edge.

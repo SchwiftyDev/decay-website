@@ -1011,7 +1011,7 @@ svg{
   margin-block-end: var(--space-6, 2rem);
   padding: var(--space-4, 1rem);
   border: var(--border-width, 1px) solid var(--color-border, #34363b);
-  border-radius: var(--radius-lg, 0.75rem);
+  border-radius: calc(var(--radius) * 1.5);
   background: var(--color-surface, #111317);
 }
 
@@ -1034,8 +1034,8 @@ svg{
   max-inline-size: 30rem;
   aspect-ratio: 3 / 4;
   margin-inline: auto;
-  border-radius: var(--radius-md, 0.5rem);
-  background: var(--color-bg, #0a0b0c);
+  border-radius: var(--radius);
+  background: var(--color-canvas);
   cursor: grab;
   touch-action: none;
 }
@@ -1063,7 +1063,7 @@ svg{
   margin-block-start: var(--space-5);
   padding: var(--space-5);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius) * 1.5);
   background: var(--color-surface);
 }
 
@@ -1121,7 +1121,7 @@ svg{
   margin-block-start: var(--space-5);
   padding: var(--space-4);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius) * 1.5);
   background: var(--color-surface);
 }
 
@@ -2409,17 +2409,7 @@ h1{
   }
 }
 
-/* Compact layouts */
 
-@media (min-width: 56.001rem){
-  .rail__details::details-content {
-    content-visibility: visible;
-  }
-
-  .rail__details:not([open]) > .rail__body {
-    display: flex;
-  }
-}
 
 @media (max-width: 64rem) {
   .topbar{
@@ -2742,8 +2732,6 @@ h1{
 
 .auth-foot{
   margin: var(--space-5) 0 0;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
   text-align: center;
 }
 
@@ -2944,7 +2932,10 @@ h1{
  * A select is not a different object from a typed field. The editor's wardrobe, the catalogue's filters and the
  * sign-in card show the same fill, the same gradient edge and the same two steps of brightening, because the rule is
  * on the element and a page cannot forget to ask for it. The chevron is two gradients rather than an SVG, so no
- * literal colour and no extra element ride along with it. */
+ * literal colour and no extra element ride along with it.
+ *
+ * Every state is written per selector. A list ending in one pseudo-class styles only its last member, which is how a
+ * hover state can look correct in review and apply to nothing. */
 select,
 input[type="text"],
 input[type="number"],
@@ -2984,11 +2975,11 @@ select option {
   color: var(--color-text);
 }
 
-select,
-input[type="text"],
-input[type="number"],
-input[type="search"],
-input[type="email"],
+select:hover,
+input[type="text"]:hover,
+input[type="number"]:hover,
+input[type="search"]:hover,
+input[type="email"]:hover,
 input[type="password"]:hover {
   background:
     linear-gradient(var(--color-field-fill-top-hover), var(--color-field-fill-bottom-hover)) padding-box,
@@ -3005,11 +2996,11 @@ select:hover {
     linear-gradient(var(--color-field-edge-hover), var(--color-field-edge-hover)) border-box;
 }
 
-select,
-input[type="text"],
-input[type="number"],
-input[type="search"],
-input[type="email"],
+select:focus,
+input[type="text"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus,
+input[type="email"]:focus,
 input[type="password"]:focus {
   outline: none;
   background:
@@ -3027,21 +3018,21 @@ select:focus {
     linear-gradient(var(--color-field-edge-focus), var(--color-field-edge-focus)) border-box;
 }
 
-select,
-input[type="text"],
-input[type="number"],
-input[type="search"],
-input[type="email"],
+select:focus-visible,
+input[type="text"]:focus-visible,
+input[type="number"]:focus-visible,
+input[type="search"]:focus-visible,
+input[type="email"]:focus-visible,
 input[type="password"]:focus-visible {
   outline: var(--border-width-strong) solid var(--color-focus);
   outline-offset: 2px;
 }
 
-select,
-input[type="text"],
-input[type="number"],
-input[type="search"],
-input[type="email"],
+select:disabled,
+input[type="text"]:disabled,
+input[type="number"]:disabled,
+input[type="search"]:disabled,
+input[type="email"]:disabled,
 input[type="password"]:disabled {
   opacity: 0.5;
   cursor: not-allowed;

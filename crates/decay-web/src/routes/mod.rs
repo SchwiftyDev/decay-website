@@ -115,6 +115,8 @@ pub fn router(state: AppState) -> Router {
         .route(PublicSurface::Assets.path(), get(assets::asset))
         // The origin's own pages link this prefix: `/assets/` is the static site's, with its own hashes.
         .route("/static/{hash}/{*path}", get(assets::asset))
+        // The name people type for their own page; the canonical profile carries the number and the handle.
+        .route("/profile", get(discover::profile))
         .route(PublicSurface::Robots.path(), get(home::robots));
     look_routes(experience_routes(friends_routes(account_routes(router))))
         .fallback(not_found::not_found)

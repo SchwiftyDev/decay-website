@@ -737,3 +737,19 @@ from two gradients so no literal colour rides along; the search pill's inner inp
 editor's own control colours are deleted, the side choice is a segmented radio group (one tab stop, works without
 JavaScript) instead of a menu, and the save sits in a dock beside the revision it writes. `site.css` is 81,634 bytes
 and `docs/design/product-surface.md` carries the control-language section.
+
+**Two halves, one stylesheet.** `ship.bat` says it plainly: the edge tree is checked in and no generator runs there. So
+`/decay` is a Rust app and a hand-kept static copy of the same pages, and the copy is where a design change silently
+fails to arrive. The tokens were the visible case - every static page linked `/assets/<frozen hash>/tokens.css`, so the
+control tokens added for `site.css` did not exist on the other half and a `<select>` there kept its browser default
+while the identical markup on `/catalog` looked finished. All eleven static pages now link `/tokens.css` by name, the
+file is copied from `static/` by `deploy_pages.sh` before the gate, and `/profile` joined `DYNAMIC_PREFIXES` so the
+short name reaches the origin instead of falling through to the static 404.
+
+**The hash is a cache key, not an existence requirement.** A page rendered before a restart names the previous
+generation's hash, and the store used to answer that with a 404 - an open tab lost its stylesheet exactly when a deploy
+landed, which reads as "it shipped but looks unstyled". `AssetStore::lookup_any` resolves by path and the handler marks a
+stale-hash answer `no-cache`, so the next navigation picks up the current hash.
+
+**States are written per selector.** `a, b, c:hover` styles only `c`. `scripts/audit_css.py` now fails on that shape and
+on a `var(--x)` that is never defined - the two defects that render silently, found in `site.css` on the same pass.

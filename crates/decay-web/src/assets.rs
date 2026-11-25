@@ -1,6 +1,10 @@
 //! Content-addressed static assets.
 //!
 //! Every asset is served from an immutable URL containing its BLAKE3 hash.
+//!
+//! The hash names a generation, not the file: a page rendered before a restart still asks for the hash that was
+//! current then, so the store also resolves by path and lets the handler serve that request once with `no-cache`.
+//! Without it an open tab loses its stylesheet at the exact moment a deploy lands.
 //! Only known, first-party formats are accepted. JavaScript is limited to
 //! small, explicitly budgeted first-party islands. The store is built at startup,
 //! so a missing or oversized asset is a deploy failure rather than a runtime
@@ -142,9 +146,9 @@ impl AssetUrls {
 
     /// Resolve required URLs under the origin's own prefix.
     ///
-    /// `/assets/` on the public host belongs to the static site, whose copies of these files carry different
-    /// hashes, so a page the origin renders under that prefix would 404 its stylesheets. The origin serves the
-    /// same files under `/static/`, which the edge router sends here.
+    /// `/assets/` and `/static/` are two names for this one store - the edge router forwards `/static/` here - so a
+    /// page may use either without the files behind them diverging. There is no second copy of the site to fall out of
+    /// step with this one.
     pub fn for_origin(store: &AssetStore) -> Result<Self> {
         Self::with_prefix(store, "/static")
     }
@@ -331,6 +335,19 @@ impl AssetStore {
         self.assets.get(path).filter(|asset| asset.hash == hash)
     }
 
+    /// Look up an asset by its path, whatever hash the caller named.
+    ///
+    /// The hash in a URL is a cache key. A page rendered by the previous process gets its stylesheet from this
+    /// lookup instead of a 404, and the handler marks that answer `no-cache` so the next navigation asks for the
+    /// hash that is current now.
+    #[must_use]
+    pub fn lookup_any(&self, path: &str) -> Option<&Asset> {
+        if !is_safe_relative(path) {
+            return None;
+        }
+        self.assets.get(path)
+    }
+
     /// Number of assets.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -498,6 +515,22 @@ mod tests {
         assert!(store.lookup(hash, "site.css").is_some());
         assert!(store.lookup(hash, "tokens.css").is_none());
         assert!(store.lookup("0", "site.css").is_none());
+    }
+
+    #[test]
+    fn f15_a_stale_hash_is_still_resolved_by_path() {
+        let (_directory, store) = store();
+        let hash = store.lookup_hash_for_test("site.css");
+        assert!(store.lookup(&hash, "site.css").is_some());
+        // A page from the previous generation names a hash this process no longer knows. The path still identifies
+        // the file, which is what keeps an open tab styled across a deploy.
+        assert!(store.lookup("0".repeat(64).as_str(), "site.css").is_none());
+        assert_eq!(
+            store.lookup_any("site.css").map(Asset::hash),
+            Some(hash.as_str())
+        );
+        assert!(store.lookup_any("missing.css").is_none());
+        assert!(store.lookup_any("../site.css").is_none());
     }
 
     #[test]
