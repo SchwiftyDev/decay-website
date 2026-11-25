@@ -63,6 +63,12 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
     "/v1/",
     "/admin/",
     "/static/",
+    // The home page is the account's own page: it names their friends and their saved assets, and no snapshot can.
+    // The origin serves it; the anonymous answer is the same page for everybody, so it stays cacheable at the edge.
+    "/home",
+    // The root is the origin's permanent redirect to `/home`. Leaving it on the static host would send a signed-in
+    // reader to the snapshot the redirect exists to avoid.
+    "/",
     // Profiles are rendered from the database, so the origin owns them.
     "/users/",
     // The short name people type for their own page. It is a redirect to `/users/me`, and it has to reach the origin
@@ -74,7 +80,11 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
 #[must_use]
 pub fn is_dynamic(path: &str) -> bool {
     DYNAMIC_PREFIXES.iter().any(|prefix| {
-        if let Some(prefix) = prefix.strip_suffix('/') {
+        if *prefix == "/" {
+            // The root is one page, not a directory of them: stripped, `/` would be the empty prefix and every path
+            // would come through here.
+            path == "/"
+        } else if let Some(prefix) = prefix.strip_suffix('/') {
             // A directory prefix owns everything under it.
             path == prefix || path.starts_with(&format!("{prefix}/"))
         } else {
@@ -298,7 +308,15 @@ mod tests {
         assert!(is_dynamic("/login"));
         assert!(is_dynamic("/login/"));
         assert!(is_dynamic("/v1/me/presence"));
-        assert!(!is_dynamic("/home"));
+        assert!(is_dynamic("/home"));
+        assert!(is_dynamic("/home/"));
+        // The root is a page the origin owns, not a directory of them.
+        assert!(is_dynamic("/"));
+        assert!(!is_dynamic("/homebrew"));
+        assert!(!is_dynamic("/loginfo"));
+        // A page prefix owns its children, never a word that merely starts the same.
+        assert!(is_dynamic("/home/preferences"));
+        assert!(!is_dynamic("/catalogue"));
         assert!(!is_dynamic("/loginfo"));
         assert!(is_dynamic("/signup/confirm"));
         // The origin's own stylesheets live here, so the edge signs and forwards them too.

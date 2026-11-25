@@ -20,12 +20,21 @@ use crate::assets::{AssetStore, AssetUrls};
 use crate::crypto::{hex_lower, sha256};
 use crate::error::{Error, Result};
 use crate::i18n::{I18n, Locale};
-use crate::templates::{PageLinks, document};
+use crate::templates::{HomeView, PageLinks, document, home_body};
+
+/// Where one page's content comes from.
+pub enum Body {
+    /// Prose checked into `pages/<slug>.html`, wrapped in the app's chrome.
+    Prose(&'static str),
+    /// The app's own home content, rendered with nothing published: the same markup the origin serves a reader who is
+    /// not signed in. It is not a fragment because a hand-kept copy of a page that reads the database drifts from it.
+    Home,
+}
 
 /// One published page: its source, its output path, and the rail entry it marks current.
 pub struct Page {
-    /// Fragment name under `pages/`, without the extension.
-    pub slug: &'static str,
+    /// Where the page's content comes from.
+    pub body: Body,
     /// Output path under the tree root, `/`-separated.
     pub path: &'static str,
     /// The page's own title, without the site name.
@@ -37,61 +46,61 @@ pub struct Page {
 /// Every page the static half publishes.
 pub const PAGES: &[Page] = &[
     Page {
-        slug: "home",
+        body: Body::Home,
         path: "home/index.html",
         title: "Home",
         current: Some("/home"),
     },
     Page {
-        slug: "about",
+        body: Body::Prose("about"),
         path: "about/index.html",
         title: "About Decay",
         current: None,
     },
     Page {
-        slug: "news",
+        body: Body::Prose("news"),
         path: "news/index.html",
         title: "News",
         current: None,
     },
     Page {
-        slug: "help",
+        body: Body::Prose("help"),
         path: "help/index.html",
         title: "Help",
         current: None,
     },
     Page {
-        slug: "privacy",
+        body: Body::Prose("privacy"),
         path: "privacy/index.html",
         title: "Privacy",
         current: None,
     },
     Page {
-        slug: "terms",
+        body: Body::Prose("terms"),
         path: "terms/index.html",
         title: "Terms",
         current: None,
     },
     Page {
-        slug: "cookies",
+        body: Body::Prose("cookies"),
         path: "cookies/index.html",
         title: "Cookies",
         current: None,
     },
     Page {
-        slug: "donate-thanks",
+        body: Body::Prose("donate-thanks"),
         path: "donate/thanks/index.html",
         title: "Thank you",
         current: None,
     },
     Page {
-        slug: "donate-cancelled",
+        body: Body::Prose("donate-cancelled"),
         path: "donate/cancelled/index.html",
         title: "Funding cancelled",
         current: None,
     },
     Page {
-        slug: "not-found",
+        body: Body::Prose("not-found"),
         path: "404.html",
         title: "Page not found",
         current: None,
@@ -131,9 +140,14 @@ pub fn write(out: &Path, pages_dir: &Path, static_dir: &Path, check: bool) -> Re
     let i18n = I18n::builtin(Locale::En.tag(), false)?;
     let mut rendered: Vec<(PathBuf, String)> = Vec::with_capacity(PAGES.len() + 1);
     for page in PAGES {
-        let source = pages_dir.join(format!("{}.html", page.slug));
-        let body = fs::read_to_string(&source)
-            .map_err(|error| Error::Config(format!("{}: {error}", source.display())))?;
+        let body = match page.body {
+            Body::Prose(slug) => {
+                let source = pages_dir.join(format!("{slug}.html"));
+                fs::read_to_string(&source)
+                    .map_err(|error| Error::Config(format!("{}: {error}", source.display())))?
+            }
+            Body::Home => home_body(Locale::En, &i18n, &HomeView::default()).into_string(),
+        };
         // A drag rail is content, not chrome: only the page that carries one loads the script that drives it.
         let drag = body.contains("data-drag=");
         let markup = document(
@@ -238,7 +252,7 @@ mod tests {
                 page.path
             );
         }
-        assert!(PAGES.iter().any(|page| page.slug == "home"));
+        assert!(PAGES.iter().any(|page| matches!(page.body, Body::Home)));
     }
 
     /// The version suffix is eight hex digits, so a page link cannot be mistaken for a hashed asset path.

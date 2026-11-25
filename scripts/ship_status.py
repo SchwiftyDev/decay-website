@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EDGE = ROOT / "deploy" / "cloudflare" / "edge"
 SITE = "https://d8.ie"
 LOCAL = "http://127.0.0.1:8080"
-STATIC = ("home/index.html", "viewer.js", "viewer-hint.js", "site.css")
+STATIC = ("about/index.html", "viewer.js", "viewer-hint.js", "site.css")
 
 failures: list[str] = []
 
@@ -57,6 +57,16 @@ def status(url: str, host: str | None = None) -> tuple[int | None, str]:
         return None, str(error)
 
 
+def status_and_headers(url: str) -> tuple[int | None, object]:
+    try:
+        with OPENER.open(urllib.request.Request(url), timeout=15) as response:
+            return response.status, response.headers
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers
+    except OSError:
+        return None, {}
+
+
 def fetch(url: str) -> bytes | None:
     try:
         with OPENER.open(urllib.request.Request(url), timeout=20) as response:
@@ -76,17 +86,30 @@ def fail(label: str, detail: str) -> None:
 
 
 def check_origin() -> None:
-    code, _ = status(f"{LOCAL}/home", host="d8.ie")
+    # `/healthz`, not `/home`: the home page is dynamic, and the origin refuses an unsigned request to a dynamic path
+    # with a 404 by design - asking it for `/home` would report a healthy process as a failed one.
+    code, _ = status(f"{LOCAL}/healthz", host="d8.ie")
     if code == 200:
-        ok("origin", "127.0.0.1:8080 /home 200")
+        ok("origin", "127.0.0.1:8080 /healthz 200")
     else:
-        fail("origin", f"127.0.0.1:8080 /home {code or 'no answer'}")
+        fail("origin", f"127.0.0.1:8080 /healthz {code or 'no answer'}")
 
     code, location = status(f"{SITE}/login")
     if code == 200:
         ok("public", "/login 200")
     else:
         fail("public", f"/login {code or 'no answer'}")
+
+    # `/home` is the account's page: only the origin can render it, and only the anonymous answer is cacheable. A
+    # 200 with this policy proves both the zone route and the Worker's copy of the dynamic list are current.
+    code, headers = status_and_headers(f"{SITE}/home")
+    cache = headers.get("Cache-Control", "")
+    if code == 200 and cache == "public, max-age=60, must-revalidate":
+        ok("public", "/home 200 from the origin, cacheable for a minute")
+    elif code == 200:
+        fail("public", f"/home 200 with cache-control {cache!r} - the edge is serving a snapshot")
+    else:
+        fail("public", f"/home {code or 'no answer'}")
 
     code, location = status(f"{SITE}/settings")
     if code in (303, 307, 308) and "/login" in location:
@@ -98,7 +121,7 @@ def check_origin() -> None:
 
 
 def live_url(path: str) -> str:
-    return f"{SITE}/home/" if path == "home/index.html" else f"{SITE}/{path}"
+    return f"{SITE}/{path.replace('/index.html', '/')}"
 
 
 def check_static() -> None:

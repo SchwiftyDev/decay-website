@@ -27,7 +27,7 @@ const manifest = {
   capture: "fallback",
   fallback: { path: "/*", object: "site/404/hash.html", status: 404, cache: "no-store" },
   pages: [
-    { path: "/home/", object: "site/home/hash.html", status: 200, cache: "public, max-age=60" },
+    { path: "/about/", object: "site/about/hash.html", status: 200, cache: "public, max-age=60" },
   ],
 };
 
@@ -42,11 +42,11 @@ function router(bucket, extra = {}) {
 test("a map hit serves the object the map names", async () => {
   const bucket = bucketOf({
     "site/manifest.json": JSON.stringify(manifest),
-    "site/home/hash.html": "<html>home</html>",
+    "site/about/hash.html": "<html>about</html>",
   });
-  const response = await router(bucket).fetch(new Request("https://d8.ie/home/"));
+  const response = await router(bucket).fetch(new Request("https://d8.ie/about/"));
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), "<html>home</html>");
+  assert.equal(await response.text(), "<html>about</html>");
   assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(response.headers.get("cache-control"), "public, max-age=60");
 });
@@ -54,11 +54,11 @@ test("a map hit serves the object the map names", async () => {
 test("a path without the trailing slash finds the same page", async () => {
   const bucket = bucketOf({
     "site/manifest.json": JSON.stringify(manifest),
-    "site/home/hash.html": "<html>home</html>",
+    "site/about/hash.html": "<html>about</html>",
   });
-  const response = await router(bucket).fetch(new Request("https://d8.ie/home"));
+  const response = await router(bucket).fetch(new Request("https://d8.ie/about"));
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), "<html>home</html>");
+  assert.equal(await response.text(), "<html>about</html>");
 });
 
 test("an unknown path serves the fallback shell, never a 500", async () => {
@@ -73,7 +73,7 @@ test("an unknown path serves the fallback shell, never a 500", async () => {
 });
 
 test("a missing map is the fallback, not a crash", async () => {
-  const response = await router(bucketOf({})).fetch(new Request("https://d8.ie/home/"));
+  const response = await router(bucketOf({})).fetch(new Request("https://d8.ie/about/"));
   assert.equal(response.status, 404);
 });
 
@@ -81,14 +81,14 @@ test("the map is read once inside its minute and re-read after it", async () => 
   let clock = 0;
   const bucket = bucketOf({
     "site/manifest.json": JSON.stringify(manifest),
-    "site/home/hash.html": "<html>home</html>",
+    "site/about/hash.html": "<html>about</html>",
   });
   const worker = router(bucket, { now: () => clock });
-  await worker.fetch(new Request("https://d8.ie/home/"));
-  await worker.fetch(new Request("https://d8.ie/home/"));
+  await worker.fetch(new Request("https://d8.ie/about/"));
+  await worker.fetch(new Request("https://d8.ie/about/"));
   assert.equal(bucket.reads.filter((key) => key === "site/manifest.json").length, 1);
   clock = 60_000;
-  await worker.fetch(new Request("https://d8.ie/home/"));
+  await worker.fetch(new Request("https://d8.ie/about/"));
   assert.equal(bucket.reads.filter((key) => key === "site/manifest.json").length, 2);
 });
 
@@ -174,6 +174,33 @@ test("the discord sign-in routes are proxied, not served from the map", async ()
   ]);
 });
 
+test("a page prefix never claims a word that merely starts the same", async () => {
+  const seen = [];
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    originSecret: "test-secret",
+    fetchOrigin: async (request) => {
+      seen.push(new URL(request.url).pathname);
+      return new Response("ok");
+    },
+  });
+  const status = async (path) => (await worker.fetch(new Request("https://d8.ie" + path))).status;
+  assert.equal(await status("/homebrew"), 404);
+  assert.equal(await status("/loginfo"), 404);
+  assert.equal(await status("/catalogue"), 404);
+  assert.deepEqual(seen, []);
+  await status("/home/preferences");
+  await status("/friends/requests");
+  assert.deepEqual(seen, ["/home/preferences", "/friends/requests"]);
+});
+
+test("the root is one page, not a prefix over every path", async () => {
+  const worker = router(bucketOf({}), { origin: "https://origin.example" });
+  // Without this, `/` as a plain prefix matches every path and the whole static tree stops answering.
+  const response = await worker.fetch(new Request("https://d8.ie/about"));
+  assert.equal(response.status, 404);
+});
+
 test("a dynamic path without a configured origin is refused rather than served by the map", async () => {
   const response = await router(bucketOf({})).fetch(new Request("https://d8.ie/v1/me"));
   assert.equal(response.status, 404);
@@ -191,9 +218,9 @@ test("the www host redirects to the apex, path and query intact", async () => {
 test("the apex host is never redirected", async () => {
   const bucket = bucketOf({
     "site/manifest.json": JSON.stringify(manifest),
-    "site/home/hash.html": "<html>home</html>",
+    "site/about/hash.html": "<html>about</html>",
   });
-  const response = await router(bucket).fetch(new Request("https://d8.ie/home/"));
+  const response = await router(bucket).fetch(new Request("https://d8.ie/about/"));
   assert.equal(response.status, 200);
 });
 
@@ -202,7 +229,25 @@ test("a manifest from a future version is refused by its version", async () => {
     "site/manifest.json": JSON.stringify({ ...manifest, version: 2 }),
     "site/404/hash.html": "<html>missing</html>",
   });
-  const response = await router(bucket).fetch(new Request("https://d8.ie/home/"));
+  const response = await router(bucket).fetch(new Request("https://d8.ie/about/"));
   assert.equal(response.status, 404);
   assert.equal(await response.text(), "<html>missing</html>");
+});
+
+test("the home page and the root belong to the origin, not to the map", async () => {
+  const seen = [];
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    originSecret: "test-secret",
+    fetchOrigin: async (request) => {
+      seen.push(new URL(request.url).pathname);
+      return new Response("ok");
+    },
+  });
+  // `/home` names this account's friends and saved assets, which no snapshot can. `/` is the origin's permanent
+  // redirect to it, and it has an exact zone route, so the Worker is asked for `/` itself.
+  await worker.fetch(new Request("https://d8.ie/home"));
+  await worker.fetch(new Request("https://d8.ie/home/"));
+  await worker.fetch(new Request("https://d8.ie/"));
+  assert.deepEqual(seen, ["/home", "/home/", "/"]);
 });

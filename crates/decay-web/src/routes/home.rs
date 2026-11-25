@@ -10,7 +10,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use uuid::Uuid;
 
 use crate::app::AppState;
-use crate::auth::session::Session;
+use crate::auth::session::{SESSION_COOKIE, Session, has_viewer_hint};
 use crate::data::accounts::Accounts;
 use crate::data::catalog::PgCatalog;
 use crate::data::favourites::Favourites;
@@ -42,9 +42,17 @@ pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Response
         response_headers.insert(header::CONTENT_LANGUAGE, value);
     }
     response_headers.insert(header::VARY, HeaderValue::from_static("accept-language"));
+    // A home page can be this reader's own: their friends, their saved assets, their waiting requests. A shared
+    // cache must never hand one account's page to another, so any session marker makes the answer uncacheable.
+    // Validation is not what decides this - it needs the database, and a stale cookie still means the reader expects
+    // their own page.
     response_headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=60"),
+        HeaderValue::from_static(if is_personal(&headers) {
+            "no-store"
+        } else {
+            crate::render::PAGE_CACHE
+        }),
     );
     response
 }
@@ -147,10 +155,57 @@ fn friend_row(friend: crate::data::friends::Friend) -> FriendRow {
     }
 }
 
+/// Whether this browser presented a session, whether or not it still resolves.
+///
+/// The cookie's name decides, not the token: a cookie that no longer parses is still a browser that expects its own
+/// page, and validating it needs the database, which is the one thing this cannot wait for.
+fn is_personal(headers: &HeaderMap) -> bool {
+    let cookie = headers
+        .get(header::COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    cookie.split(';').any(|pair| {
+        pair.trim()
+            .split_once('=')
+            .is_some_and(|(name, _)| name == SESSION_COOKIE)
+    }) || has_viewer_hint(cookie)
+}
+
 /// The site is not indexed while it has no published games to index.
 pub async fn robots() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
         "User-agent: *\nDisallow: /\n",
     )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(cookie: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        if let Some(cookie) = cookie {
+            headers.insert(
+                header::COOKIE,
+                HeaderValue::from_str(cookie).expect("cookie"),
+            );
+        }
+        headers
+    }
+
+    /// A home page that could carry an account's friends and favourites is never cacheable by a shared cache.
+    #[test]
+    fn a_home_page_with_a_session_is_not_cacheable() {
+        assert!(!is_personal(&headers(None)));
+        assert!(!is_personal(&headers(Some("theme=dark"))));
+        assert!(is_personal(&headers(Some("__Host-decay_session=stale"))));
+        assert!(is_personal(&headers(Some(
+            "theme=dark; __Host-decay_session=abc"
+        ))));
+        assert!(is_personal(&headers(Some("decay_viewer=1"))));
+        // A name that merely starts the same is a different cookie.
+        assert!(!is_personal(&headers(Some(
+            "__Host-decay_session_backup=abc"
+        ))));
+    }
 }

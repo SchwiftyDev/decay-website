@@ -48,6 +48,22 @@ def dynamic_prefixes() -> list[str]:
     return prefixes
 
 
+def route_pattern(prefix: str) -> str:
+    """The zone route for one dynamic prefix.
+
+    The root is an exact pattern. `d8.ie/*` would send every path to the Worker, and the static tree behind Pages
+    would stop answering.
+    """
+    return f"{ZONE}/" if prefix == "/" else f"{ZONE}{prefix}*"
+
+
+def covered(prefix: str, existing: set[str]) -> bool:
+    """Whether a route already sends this prefix to the Worker."""
+    if prefix == "/":
+        return f"{ZONE}/" in existing or f"{ZONE}/*" in existing
+    return any(route.startswith(f"{ZONE}{prefix}") for route in existing)
+
+
 def call(method: str, path: str, payload: dict | None = None) -> object:
     token = os.environ.get("CLOUDFLARE_API_TOKEN")
     if not token:
@@ -86,11 +102,7 @@ def main() -> int:
     routes = call("GET", f"/zones/{zone}/workers/routes")
     existing = {route["pattern"] for route in routes}
     prefixes = dynamic_prefixes()
-    missing = sorted(
-        f"{ZONE}{prefix}*"
-        for prefix in prefixes
-        if not any(route.startswith(f"{ZONE}{prefix}") for route in existing)
-    )
+    missing = sorted(route_pattern(prefix) for prefix in prefixes if not covered(prefix, existing))
 
     if not missing:
         print(f"worker routes: {len(prefixes)} dynamic prefixes covered on {SCRIPT}")

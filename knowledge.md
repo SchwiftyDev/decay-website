@@ -768,3 +768,19 @@ it; the mirror cannot.
 `/fandoms` and `/disputes` were rail links whose only implementation was a `_redirects` bounce to `/home`; `/store`
 and `/design` were top-bar links that redirected to `/catalog` or off the site entirely. They are gone from the
 chrome, and the redirects stay for old URLs. A control that does not lead where it says is worse than no control.
+
+## The home page is the account's page
+`/home` painted forty invented experiences with "0 playing" and a "99+ friend requests" badge, while the origin's
+own home said one honest sentence per empty rail. Nothing in the gate could see the difference: every link resolved,
+every heading was right. The fragment is gone and `pages::write` renders `templates::home_body` with an empty view,
+so the static copy is the page the origin serves a reader who is not signed in - by construction, not by upkeep.
+
+`/home` and `/` are in `DYNAMIC_PREFIXES` for the same reason `/catalog` is: the page reads the friendship table and
+the saved assets. The root gets an exact `d8.ie/` zone route; `d8.ie/*` would take the whole static tree off the
+air. `sync_worker_routes.py` knows the difference, and `ship_status.py` now proves the live `/home` came from the
+origin by its cache policy instead of comparing the snapshot's bytes.
+
+The cache policy is per request. A home page rendered for a session cookie is `no-store` and never `public`: it
+carries that account's friends and favourites, and a shared cache on the edge is shared with strangers. Presence of
+the cookie decides, not its validity, because validation needs the database and a stale cookie still means the
+reader expects their own page.

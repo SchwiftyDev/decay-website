@@ -169,7 +169,9 @@ exit /b 0
 set "TRIES=0"
 set "CODE="
 :wait_origin_wait
-for /f %%c in ('curl -s -o nul --max-time 4 -H "Host: d8.ie" -w "%%{http_code}" http://127.0.0.1:8080/home') do set "CODE=%%c"
+REM `/healthz`, not `/home`: the home page is dynamic now, so the origin refuses an unsigned request to it by design
+REM and would report a healthy process as a failed one during its own readiness probe.
+for /f %%c in ('curl -s -o nul --max-time 4 -H "Host: d8.ie" -w "%%{http_code}" http://127.0.0.1:8080/healthz') do set "CODE=%%c"
 if "!CODE!"=="200" (
   echo   [origin] answering on 127.0.0.1:8080
   exit /b 0

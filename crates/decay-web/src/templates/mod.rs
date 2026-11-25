@@ -506,10 +506,14 @@ fn support_section(locale: Locale, i18n: &I18n) -> Markup {
     }
 }
 
-/// Shell home.
+/// The home page's content without the document around it: the support card and the rails of what really exists.
+///
+/// It is public because the static tree renders this exact markup. `/home` is generated from the app instead of being
+/// written beside it, so the snapshot the edge falls back to and the page the origin serves cannot describe different
+/// products.
 #[must_use]
-pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeView) -> Markup {
-    let content = html! {
+pub fn home_body(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
+    html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
             (support_section(locale, i18n))
@@ -533,14 +537,19 @@ pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeVie
                 i18n,
             ))
         }
-    };
+    }
+}
+
+/// Shell home.
+#[must_use]
+pub fn home_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &HomeView) -> Markup {
     layout(
         locale,
         i18n,
         assets,
         "shell.home.title",
         Some("/home"),
-        content,
+        home_body(locale, i18n, view),
     )
 }
 

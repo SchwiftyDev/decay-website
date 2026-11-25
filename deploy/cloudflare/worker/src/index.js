@@ -24,6 +24,11 @@ const DYNAMIC_PREFIXES = [
   "/welcome",
   // Settings read and write account state, so the signed-in origin owns them, not a static shell.
   "/settings",
+  // The home page names this account's friends and saved assets, and no snapshot can. The anonymous answer is the
+  // same page for everyone, so the edge caches it for a minute.
+  "/home",
+  // The root is the origin's permanent redirect to `/home`, for the same reason.
+  "/",
   // The product pages read the catalog, saved assets, the look record or the friendship table.
   "/catalog",
   "/experiences",
@@ -44,8 +49,19 @@ const DYNAMIC_PREFIXES = [
   "/profile",
 ];
 
+// Must agree with `http::edge::is_dynamic`. A trailing-slash prefix owns everything under it; a page prefix owns
+// itself and its children, never a word that merely starts the same. The root is one page: `/` as a plain prefix would
+// be the empty prefix and every request would be proxied.
 function isDynamic(path) {
-  return DYNAMIC_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix));
+  return DYNAMIC_PREFIXES.some((prefix) => {
+    if (prefix === "/") {
+      return path === "/";
+    }
+    if (prefix.endsWith("/")) {
+      return path === prefix.slice(0, -1) || path.startsWith(prefix);
+    }
+    return path === prefix || path.startsWith(prefix + "/");
+  });
 }
 
 function hex(bytes) {
