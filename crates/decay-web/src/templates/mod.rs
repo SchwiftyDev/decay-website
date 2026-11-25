@@ -2999,12 +2999,25 @@ pub struct AssetView {
     pub wear: Option<String>,
     /// The piece itself, when this asset is one the viewer island can draw.
     pub preview: Option<AvatarStage>,
+    /// The channel a shipped garment is worn in; absent for anything else.
+    pub channel: Option<String>,
+    /// This piece on the reader's own saved look, when it is worn there.
+    pub worn_by_viewer: Option<AssetWear>,
     /// The kind's registry contract, when a store has one.
     pub contract: Option<AssetKindContractView>,
     /// The body fit channels a fit-surface kind supports.
     pub fit: Vec<String>,
     /// Every asset this item requires.
     pub dependencies: Vec<AssetDependencyRow>,
+}
+
+/// A shipped garment on the reader's own saved look.
+#[derive(Clone, Debug)]
+pub struct AssetWear {
+    /// The channel it is worn in.
+    pub channel: String,
+    /// The placement was changed from as-made.
+    pub adjusted: bool,
 }
 
 fn kind_href(kind: &str) -> String {
@@ -3157,10 +3170,51 @@ pub fn catalog_page(
     )
 }
 
+/// The two facts a store page states about a shipped garment from the record: the channel it is worn in, and
+/// whether the reader already has it on. Both are computed rather than stored, so neither can drift from the
+/// editor that would show the same look.
+fn asset_wear_lines(
+    locale: Locale,
+    i18n: &I18n,
+    view: &AssetView,
+) -> (Option<String>, Option<String>) {
+    // A garment names the channel it is worn in, and says when the reader already has it on. Both are the record's
+    // own facts, so neither can drift from what the editor would show.
+    let channel_line = view.channel.as_ref().map(|channel| {
+        i18n.format(
+            locale,
+            "catalog.channel",
+            &[(
+                "channel",
+                i18n.t(locale, &format!("character.slot.{channel}"))
+                    .as_ref(),
+            )],
+        )
+    });
+    let worn_line = view.worn_by_viewer.as_ref().map(|worn| {
+        let mut line = i18n.format(
+            locale,
+            "catalog.worn_already",
+            &[(
+                "channel",
+                i18n.t(locale, &format!("character.slot.{}", worn.channel))
+                    .as_ref(),
+            )],
+        );
+        if worn.adjusted {
+            line.push(' ');
+            line.push_str(&i18n.t(locale, "catalog.worn_adjusted"));
+        }
+        line
+    });
+    (channel_line, worn_line)
+}
+
 /// One asset: its facts, its licence, and every version it has published.
 #[must_use]
 pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetView) -> Markup {
     let versions_label = i18n.t(locale, "catalog.versions");
+    let (channel_line, worn_line) = asset_wear_lines(locale, i18n, view);
     let content = html! {
         header class="page-head" {
             div {
@@ -3171,6 +3225,9 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
                     code class="catalog__slug" { (&view.slug) }
                 }
             }
+        }
+        @if let Some(line) = &channel_line {
+            p class="page-lede" { (line) }
         }
         @if let Some(stage) = &view.preview {
             div class="asset__preview" {
@@ -3197,6 +3254,9 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
                     (i18n.t(locale, "catalog.wear"))
                 }
             }
+        }
+        @if let Some(line) = &worn_line {
+            p class="page-lede asset__worn" role="status" { (line) }
         }
         @if view.moderation != Moderation::Visible {
             p class="form-message" role="status" {
@@ -4656,6 +4716,11 @@ mod tests {
                     garments_b: "models/wardrobe/tee_b.glb".to_owned(),
                     adjusts: "-".to_owned(),
                 }),
+                channel: Some("shirt".to_owned()),
+                worn_by_viewer: Some(AssetWear {
+                    channel: "shirt".to_owned(),
+                    adjusted: true,
+                }),
                 contract: None,
                 fit: Vec::new(),
                 dependencies: Vec::new(),
@@ -4666,6 +4731,9 @@ mod tests {
         assert!(page.contains("data-garments-a=\"models/wardrobe/tee_a.glb\""));
         assert!(page.contains("data-adjusts=\"-\""));
         assert!(page.contains("src=\"/static/avatar/avatar.js\""));
+        assert!(page.contains("Worn in Shirt"), "the channel is named");
+        assert!(page.contains("You are wearing this in Shirt."));
+        assert!(page.contains("Its placement is adjusted."));
         assert!(page.contains("data-poster"));
         assert!(
             page.contains("class=\"button character__poster\" data-poster hidden"),
@@ -4706,6 +4774,8 @@ mod tests {
                 }),
                 wear: None,
                 preview: None,
+                channel: None,
+                worn_by_viewer: None,
                 contract: Some(AssetKindContractView {
                     capabilities: vec!["fit-surface".to_owned()],
                     manifest_schema: "decay.outfit.v1".to_owned(),

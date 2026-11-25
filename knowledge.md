@@ -719,3 +719,11 @@ worn. `docs/design/product-surface.md` states the theory: the body is the only i
 server reads, adjustments are physical units, the side is the mirror, bodies are bases with declared channels, and the
 store states facts before it asks for anything. The public stylesheet is byte-identical to the local one (75,358
 bytes) and the drill is still twenty-nine steps.
+
+**The store knows what you are wearing.** A garment's page used to offer "Wear this" whether or not the piece was
+already on the reader's look, and never named the channel it belongs to. `worn_here` answers both from the record -
+`first_party_garments()` for the channel, `AvatarStore::load` for whether the account already wears the piece there
+and whether its placement is adjusted - so a signed-out reader is told "Worn in Shirt" and a signed-in one "You are
+wearing this in Shirt." It is the same look the editor renders, which is why the line cannot disagree with
+`/character`, and a read that fails says nothing rather than guessing. The drill checks it right after wearing the tee
+from the catalogue (thirty steps).

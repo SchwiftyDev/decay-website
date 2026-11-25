@@ -27,7 +27,7 @@ use crate::render::civil_date;
 use crate::routes::catalog::viewer_account;
 use crate::routes::device::{current_session_checked, locale};
 use crate::templates::{
-    AssetDependencyRow, AssetKindContractView, AssetVersionRow, AssetView, AvatarStage,
+    AssetDependencyRow, AssetKindContractView, AssetVersionRow, AssetView, AssetWear, AvatarStage,
     CatalogCard, CatalogOwner, CatalogPageView, FavouriteAction, asset_page, avatar_stage_for,
     catalog_page,
 };
@@ -175,6 +175,7 @@ pub async fn asset_page_endpoint(
         Vec::new()
     };
     let dependencies = dependencies_of(&state, asset.id, viewer).await;
+    let (channel, worn_by_viewer) = worn_here(&state, asset.id, viewer).await;
     let view = AssetView {
         id: asset.id.to_string(),
         title: asset.title.clone(),
@@ -200,6 +201,8 @@ pub async fn asset_page_endpoint(
         favourite: favourite_action(&state, &headers, viewer, asset.id).await,
         wear: wear_action(&state, &headers, asset.id).await,
         preview: preview_of(&state, &asset),
+        channel,
+        worn_by_viewer,
         contract: contract.map(|contract| AssetKindContractView {
             capabilities: contract.capabilities,
             manifest_schema: contract.manifest_schema,
@@ -312,6 +315,44 @@ pub async fn wear_endpoint(
     }
     // Two conflicts means another tab is writing. The editor shows the current look, so nothing is hidden by that.
     redirect_no_store("/character")
+}
+
+/// The channel a shipped garment is worn in, and its place on the reader's own look when it is worn there.
+///
+/// Both answers are the record's, not the page's: the channel is the platform's own table and the placement is the
+/// saved look the editor would show. A store that asked a reader to remember what they own would be lying about the
+/// one thing it is in a position to know.
+async fn worn_here(
+    state: &AppState,
+    asset: Uuid,
+    viewer: Option<Uuid>,
+) -> (Option<String>, Option<AssetWear>) {
+    let Some(garment) = first_party_garments()
+        .iter()
+        .find(|garment| garment.id == asset)
+    else {
+        return (None, None);
+    };
+    let channel = garment.channel.to_owned();
+    let Some(viewer) = viewer else {
+        return (Some(channel), None);
+    };
+    let stored = match state.avatars.load(viewer).await {
+        Ok(stored) => stored,
+        Err(error) => {
+            tracing::error!(error = %error, "a saved look could not be read for an asset page");
+            return (Some(channel), None);
+        }
+    };
+    let worn = stored
+        .as_ref()
+        .and_then(|saved| saved.look.slots.get(&channel))
+        .and_then(|pieces| pieces.iter().find(|piece| piece.pin.asset == asset))
+        .map(|piece| AssetWear {
+            channel: channel.clone(),
+            adjusted: piece.adjust.is_some(),
+        });
+    (Some(channel), worn)
 }
 
 /// The stage that draws a shipped garment on its own page, or nothing when this asset is one the island cannot draw.

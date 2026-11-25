@@ -227,6 +227,13 @@ def main():
         f"{status} {url}",
     )
 
+    status, url, page = request(f"/catalog/{tee}")
+    step(
+        "the catalogue knows the piece is worn",
+        status == 200 and "You are wearing this in Shirt." in page,
+        f"{status}",
+    )
+
     status, url, page = request("/users/me")
     step("profile resolves", status == 200 and handle in page, f"{status} {url}")
     step(
