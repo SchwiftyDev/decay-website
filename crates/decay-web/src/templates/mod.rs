@@ -124,7 +124,9 @@ pub(super) fn rail(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> M
     let toggle_label = i18n.t(locale, "rail.browse_toggle");
     html! {
         aside class="rail" aria-label=(label) {
-            details class="rail__details" {
+            // The rail is a column on a desktop and a disclosure on a phone, so the document ships it open: a closed
+            // <details> hides its own content, and the sidebar was rendering as an empty bordered strip.
+            details class="rail__details" open="" {
                 summary class="rail__toggle" {
                     span { (toggle_label) }
                     (icon(IconName::CaretRight, "rail__toggle-icon"))

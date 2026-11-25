@@ -2041,3 +2041,37 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
     grid-column: 1;
   }
 }
+
+/* The rail__toggle is the phone's control: where the column is always visible the summary is not a control, it is a
+   heading that would push the first link down. */
+@media (min-width: 64.0625rem) {
+  .rail__toggle {
+    display: none;
+  }
+
+  .rail__details {
+    display: contents;
+  }
+}
+
+/* The topbar's links are a row beside the brand, not a stretched strip: a single link growing to fill its column is
+   what parked "Catalog" halfway down the bar. */
+.primary__link {
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  padding-inline: var(--space-2);
+}
+
+/* On a phone the rail is the navigation, so the topbar is brand, search and the two ways in - with no third row
+   holding a single link and no empty row left behind by it. */
+@media (max-width: 64rem) {
+  .topbar__inner {
+    grid-template-areas:
+      "brand actions"
+      "search search";
+  }
+
+  .topbar .primary {
+    display: none;
+  }
+}
