@@ -608,6 +608,14 @@ stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `ch
 `clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
 function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
 
+**A look can be gone back to.** The store has always trimmed five revisions per account and nothing read them. `POST
+/character/revisions/{revision}/restore` does, through `AvatarStore::revision_look` (a decode in memory, an
+`avatar_revision`/`avatar_look` join in Postgres), and restores by *saving* the old bytes as a new revision rather than
+rewinding the counter - the history stays append-only, so one page's `expected_revision` can never be true again, and a
+stale tab conflicts exactly as it does for a normal save. The editor lists every retained revision but the active one,
+newest first, because restoring what is already worn would only add a revision of the same bytes. The registry is 66
+surfaces now.
+
 **A look can be named and worn again.** `POST /character/presets` snapshots the *stored* look rather than the posted
 form, so a half-typed edit can never be captured; `POST /character/presets/{id}/apply` reads the preset's look through
 `AvatarStore::preset_look` and saves it with the revision the page rendered, so two tabs produce the same 409 the

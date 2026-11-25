@@ -282,6 +282,7 @@ fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String
         // The capture has no session, so no form is drawn and no wardrobe row or preset is read.
         wardrobe: Vec::new(),
         presets: Vec::new(),
+        revisions: Vec::new(),
         revision: 0,
         message: None,
         saved: false,

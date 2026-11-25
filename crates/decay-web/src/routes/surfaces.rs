@@ -48,6 +48,8 @@ pub enum PublicSurface {
     CharacterPresetApply,
     /// Delete a named preset.
     CharacterPresetDelete,
+    /// Restore an earlier look from the revision history.
+    CharacterRevisionRestore,
     /// The exchange catalog shell.
     Exchange,
     /// Numeric game placeholder redirect.
@@ -144,7 +146,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 65] = [
+    pub const ALL: [Self; 66] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -164,6 +166,7 @@ impl PublicSurface {
         Self::CharacterPresetSave,
         Self::CharacterPresetApply,
         Self::CharacterPresetDelete,
+        Self::CharacterRevisionRestore,
         Self::Exchange,
         Self::Game,
         Self::Assets,
@@ -235,6 +238,7 @@ impl PublicSurface {
             Self::CharacterPresetSave => "/character/presets",
             Self::CharacterPresetApply => "/character/presets/{id}/apply",
             Self::CharacterPresetDelete => "/character/presets/{id}/delete",
+            Self::CharacterRevisionRestore => "/character/revisions/{revision}/restore",
             Self::Exchange => "/exchange",
             Self::Game => "/games/{id}",
             Self::Assets => "/assets/{hash}/{*path}",
@@ -320,7 +324,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 65);
+        assert_eq!(PublicSurface::ALL.len(), 66);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

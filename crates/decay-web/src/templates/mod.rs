@@ -715,6 +715,8 @@ pub struct CharacterView {
     pub wardrobe: Vec<CharacterSlot>,
     /// The account's named looks, by name.
     pub presets: Vec<CharacterPreset>,
+    /// The earlier looks, newest first, that the page offers to restore.
+    pub revisions: Vec<CharacterRevision>,
     /// The revision this form was rendered from; the save carries it back.
     pub revision: u32,
     /// A refusal or a conflict, shown above the form that produced it.
@@ -730,6 +732,13 @@ pub struct CharacterPreset {
     pub id: String,
     /// The name inside the account's ten.
     pub name: String,
+}
+
+/// One earlier look the editor offers to restore.
+#[derive(Clone, Debug)]
+pub struct CharacterRevision {
+    /// The revision to restore, which the restore saves as a new revision.
+    pub revision: u32,
 }
 
 /// One wardrobe row: a wear channel, the items that fill it, and the pin worn now.
@@ -779,6 +788,39 @@ fn preset_panel(csrf: &str, view: &CharacterView, locale: Locale, i18n: &I18n) -
                 label for="preset-name" { (i18n.t(locale, "character.presets.name")) }
                 input id="preset-name" name="name" type="text" maxlength="32" required autocomplete="off";
                 button type="submit" class="button" { (i18n.t(locale, "character.presets.save")) }
+            }
+        }
+    }
+}
+
+/// The earlier looks, each one a form that restores it. The newest first, and the active revision is not among them,
+/// because restoring what is already worn would only add a revision of the same bytes.
+fn revision_panel(csrf: &str, view: &CharacterView, locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        section class="character__presets character__history" aria-labelledby="character-history-heading" {
+            h2 class="section-heading" id="character-history-heading" {
+                (i18n.t(locale, "character.revisions.heading"))
+            }
+            @if view.revisions.is_empty() {
+                p class="rail__empty" { (i18n.t(locale, "character.revisions.empty")) }
+            } @else {
+                ul class="character__presets-list" {
+                    @for entry in &view.revisions {
+                        li {
+                            form method="post" action=(format!("/character/revisions/{}/restore", entry.revision)) {
+                                (csrf_field(csrf))
+                                input type="hidden" name="expected_revision" value=(view.revision);
+                                button type="submit" class="button" {
+                                    (i18n.format(
+                                        locale,
+                                        "character.revisions.restore",
+                                        &[("revision", &entry.revision.to_string())],
+                                    ))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -939,6 +981,7 @@ pub fn character_editor_page(
                 button type="submit" class="button button--primary" { (i18n.t(locale, "character.editor.save")) }
             }
             (preset_panel(csrf, view, locale, i18n))
+            (revision_panel(csrf, view, locale, i18n))
         } @else {
             p { a href="/login" { (i18n.t(locale, "character.editor.signed_out")) } }
         }
@@ -3636,6 +3679,7 @@ mod tests {
                 id: "6f1d2a54-0000-4000-8000-000000000001".to_owned(),
                 name: "Weekend".to_owned(),
             }],
+            revisions: vec![CharacterRevision { revision: 2 }],
             revision: 3,
             message: None,
             saved: false,
@@ -3660,6 +3704,7 @@ mod tests {
                 "action=\"/character/presets/6f1d2a54-0000-4000-8000-000000000001/delete\""
             )
         );
+        assert!(page.contains("action=\"/character/revisions/2/restore\""));
         assert!(page.contains("name=\"name\""));
         assert!(page.contains("selected"));
         assert!(!page.contains("<script>"));
@@ -3691,6 +3736,7 @@ mod tests {
             tint: Vec::new(),
             wardrobe: Vec::new(),
             presets: Vec::new(),
+            revisions: Vec::new(),
             revision: 1,
             message: None,
             saved: false,

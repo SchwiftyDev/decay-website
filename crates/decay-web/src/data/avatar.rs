@@ -1021,6 +1021,9 @@ pub trait AvatarStore: Send + Sync + fmt::Debug {
     /// The retained revisions, oldest first.
     async fn revisions(&self, account: Uuid) -> Result<Vec<(u32, String)>>;
 
+    /// The look one retained revision carried. None when the revision is not this account's.
+    async fn revision_look(&self, account: Uuid, revision: u32) -> Result<Option<Look>>;
+
     /// The account's presets, by name.
     async fn presets(&self, account: Uuid) -> Result<Vec<Preset>>;
 
@@ -1306,6 +1309,23 @@ impl AvatarStore for Avatars {
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    async fn revision_look(&self, account: Uuid, revision: u32) -> Result<Option<Look>> {
+        let inner = lock(&self.inner)?;
+        let Some(hash) = inner
+            .revisions
+            .get(&account)
+            .and_then(|history| history.get(&revision))
+        else {
+            return Ok(None);
+        };
+        let Some(row) = inner.looks.get(hash) else {
+            return Ok(None);
+        };
+        Look::from_canonical(&row.bytes)
+            .map(Some)
+            .map_err(|refusal| Error::Parse(refusal.to_string()))
     }
 
     async fn presets(&self, account: Uuid) -> Result<Vec<Preset>> {
@@ -1639,6 +1659,23 @@ impl AvatarStore for PgAvatars {
             ));
         }
         Ok(revisions)
+    }
+
+    async fn revision_look(&self, account: Uuid, revision: u32) -> Result<Option<Look>> {
+        let bytes: Option<String> = sqlx::query_scalar(
+            "SELECT l.bytes FROM avatar_revision r JOIN avatar_look l ON l.hash = r.look_hash \
+              WHERE r.account_id = $1 AND r.revision = $2",
+        )
+        .bind(account)
+        .bind(i32::try_from(revision).unwrap_or(i32::MAX))
+        .fetch_optional(&self.pool)
+        .await?;
+        match bytes {
+            Some(text) => Look::from_canonical(&text)
+                .map(Some)
+                .map_err(|refusal| Error::Parse(refusal.to_string())),
+            None => Ok(None),
+        }
     }
 
     async fn presets(&self, account: Uuid) -> Result<Vec<Preset>> {

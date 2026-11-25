@@ -31,7 +31,8 @@ use crate::error::AppError;
 use crate::i18n::Locale;
 use crate::routes::device::{current_session_checked, locale as request_locale};
 use crate::templates::{
-    CharacterBody, CharacterPreset, CharacterSlot, CharacterView, character_editor_page,
+    CharacterBody, CharacterPreset, CharacterRevision, CharacterSlot, CharacterView,
+    character_editor_page,
 };
 
 /// Query values the character page reads.
@@ -93,6 +94,7 @@ fn view_of(
     message: Option<String>,
     saved: bool,
     presets: Vec<CharacterPreset>,
+    revisions: Vec<CharacterRevision>,
 ) -> CharacterView {
     CharacterView {
         csrf,
@@ -118,9 +120,27 @@ fn view_of(
             .collect(),
         wardrobe: wardrobe_slots(look),
         presets,
+        revisions,
         revision,
         message,
         saved,
+    }
+}
+
+/// The earlier looks the page offers to restore: everything but the active revision, newest first, five at most.
+async fn revision_rows(state: &AppState, account: Uuid, current: u32) -> Vec<CharacterRevision> {
+    match state.avatars.revisions(account).await {
+        Ok(revisions) => revisions
+            .into_iter()
+            .rev()
+            .filter(|(revision, _)| *revision != current)
+            .take(5)
+            .map(|(revision, _)| CharacterRevision { revision })
+            .collect(),
+        Err(error) => {
+            tracing::error!(error = %error, "revisions could not be read for /character");
+            Vec::new()
+        }
     }
 }
 
@@ -216,7 +236,13 @@ async fn build_view(
         Some(id) => preset_rows(state, id).await,
         None => Vec::new(),
     };
-    Ok(view_of(&look, revision, csrf, message, saved, presets))
+    let revisions = match account {
+        Some(id) => revision_rows(state, id, revision).await,
+        None => Vec::new(),
+    };
+    Ok(view_of(
+        &look, revision, csrf, message, saved, presets, revisions,
+    ))
 }
 
 /// The smallest look a signed-out visitor is shown: the first first-party body.
@@ -358,11 +384,21 @@ pub async fn character_save_endpoint(
     let csrf = state.csrf.issue(token.hash().as_bytes(), state.now()).ok();
     if let Err(message) = apply_form(&mut look, &form) {
         let presets = preset_rows(&state, account).await;
-        let view = view_of(&look, revision, csrf, Some(message), false, presets);
+        let revisions = revision_rows(&state, account, revision).await;
+        let view = view_of(
+            &look,
+            revision,
+            csrf,
+            Some(message),
+            false,
+            presets,
+            revisions,
+        );
         return render_page(&state, locale, &view, StatusCode::BAD_REQUEST);
     }
     if let Err(refusal) = look.validate() {
         let presets = preset_rows(&state, account).await;
+        let revisions = revision_rows(&state, account, revision).await;
         let view = view_of(
             &look,
             revision,
@@ -370,6 +406,7 @@ pub async fn character_save_endpoint(
             Some(refusal.to_string()),
             false,
             presets,
+            revisions,
         );
         return render_page(&state, locale, &view, StatusCode::BAD_REQUEST);
     }
@@ -387,7 +424,16 @@ pub async fn character_save_endpoint(
                 &[("current", &current.to_string())],
             );
             let presets = preset_rows(&state, account).await;
-            let view = view_of(&look, revision, csrf, Some(message), false, presets);
+            let revisions = revision_rows(&state, account, revision).await;
+            let view = view_of(
+                &look,
+                revision,
+                csrf,
+                Some(message),
+                false,
+                presets,
+                revisions,
+            );
             render_page(&state, locale, &view, StatusCode::CONFLICT)
         }
         Err(error) => {
@@ -741,6 +787,43 @@ pub async fn preset_save_endpoint(
     }
 }
 
+/// Save a look the account chose through a form: the page's revision guards it, and a stale page is a conflict the
+/// editor shows rather than a lost edit.
+async fn save_from_form(
+    state: &AppState,
+    account: Uuid,
+    hash: &[u8],
+    look: &Look,
+    expected_revision: &str,
+    conflict_key: &str,
+    headers: &HeaderMap,
+) -> Response {
+    let locale = request_locale(state, headers);
+    let expected = expected_revision.trim().parse::<u32>().ok();
+    match state
+        .avatars
+        .save(account, look, expected, state.now())
+        .await
+    {
+        Ok(SaveOutcome::Saved { .. }) => Redirect::to("/character?saved=1").into_response(),
+        Ok(SaveOutcome::Conflict { current }) => {
+            let message =
+                state
+                    .i18n
+                    .format(locale, conflict_key, &[("current", &current.to_string())]);
+            let csrf = state.csrf.issue(hash, state.now()).ok();
+            match build_view(state, Some(account), csrf, Some(message), false).await {
+                Ok(view) => render_page(state, locale, &view, StatusCode::CONFLICT),
+                Err(response) => response,
+            }
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "a chosen look could not be saved");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
 /// Wear a named preset, keeping the revision the page was rendered from.
 pub async fn preset_apply_endpoint(
     State(state): State<AppState>,
@@ -748,7 +831,6 @@ pub async fn preset_apply_endpoint(
     Path(id): Path<Uuid>,
     Form(form): Form<PresetActionForm>,
 ) -> Response {
-    let locale = request_locale(&state, &headers);
     let (account, hash) = match form_account(&state, &headers, &form.csrf_token).await {
         Ok(found) => found,
         Err(response) => return response,
@@ -761,30 +843,48 @@ pub async fn preset_apply_endpoint(
             return AppError::Unavailable.into_response();
         }
     };
-    let expected = form.expected_revision.trim().parse::<u32>().ok();
-    match state
-        .avatars
-        .save(account, &look, expected, state.now())
-        .await
-    {
-        Ok(SaveOutcome::Saved { .. }) => Redirect::to("/character?saved=1").into_response(),
-        Ok(SaveOutcome::Conflict { current }) => {
-            let message = state.i18n.format(
-                locale,
-                "character.preset.conflict",
-                &[("current", &current.to_string())],
-            );
-            let csrf = state.csrf.issue(&hash, state.now()).ok();
-            match build_view(&state, Some(account), csrf, Some(message), false).await {
-                Ok(view) => render_page(&state, locale, &view, StatusCode::CONFLICT),
-                Err(response) => response,
-            }
-        }
+    save_from_form(
+        &state,
+        account,
+        &hash,
+        &look,
+        &form.expected_revision,
+        "character.preset.conflict",
+        &headers,
+    )
+    .await
+}
+
+/// Restore an earlier look. The restore saves a new revision with that look's bytes rather than rewinding the counter,
+/// so the history stays append-only and no page's `expected_revision` can become true a second time.
+pub async fn revision_restore_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(revision): Path<u32>,
+    Form(form): Form<PresetActionForm>,
+) -> Response {
+    let (account, hash) = match form_account(&state, &headers, &form.csrf_token).await {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let look = match state.avatars.revision_look(account, revision).await {
+        Ok(Some(look)) => look,
+        Ok(None) => return Redirect::to("/character").into_response(),
         Err(error) => {
-            tracing::error!(error = %error, "a preset could not be worn");
-            AppError::Unavailable.into_response()
+            tracing::error!(error = %error, "an earlier look could not be read");
+            return AppError::Unavailable.into_response();
         }
-    }
+    };
+    save_from_form(
+        &state,
+        account,
+        &hash,
+        &look,
+        &form.expected_revision,
+        "character.revision.conflict",
+        &headers,
+    )
+    .await
 }
 
 /// Delete a named preset. An id that is not this account's removes nothing and redirects, which is the same answer

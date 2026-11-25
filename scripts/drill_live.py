@@ -134,6 +134,41 @@ def main():
 
     status, url, page = request("/character")
     token = csrf(page)
+    # A second save that really changes the bytes: the history only keeps looks, so a save of what is already worn would
+    # leave nothing to go back to.
+    status, url, page = request(
+        "/character",
+        {
+            "csrf_token": token or "",
+            "expected_revision": "",
+            "body": BODY_A,
+            "fit.height": "1020",
+            "fit.torso": "980",
+            "tint.skin": "#e0b090",
+            "slot.shirt": TEE,
+            "slot.hat": "",
+        },
+    )
+    step("a second look is saved", status == 200 and "Saved" in page, f"{status}")
+
+    status, url, page = request("/character")
+    token = csrf(page)
+    previous = re.search(r'action="/character/revisions/(\d+)/restore"', page)
+    step("an earlier look offers a restore", previous is not None)
+    if previous:
+        status, url, page = request(
+            f"/character/revisions/{previous.group(1)}/restore",
+            {"csrf_token": token or "", "expected_revision": ""},
+        )
+        step(
+            "an earlier look is restored",
+            status == 200
+            and "Saved" in page
+            and f'value="{BEANIE}" selected' in page,
+            f"{status}",
+        )
+
+    token = csrf(page) or token
     status, url, page = request(
         "/character/presets", {"csrf_token": token or "", "name": "Drill Look"}
     )
