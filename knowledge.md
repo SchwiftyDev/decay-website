@@ -608,6 +608,15 @@ stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `ch
 `clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
 function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
 
+**A look can be named and worn again.** `POST /character/presets` snapshots the *stored* look rather than the posted
+form, so a half-typed edit can never be captured; `POST /character/presets/{id}/apply` reads the preset's look through
+`AvatarStore::preset_look` and saves it with the revision the page rendered, so two tabs produce the same 409 the
+editor does instead of a lost edit; `POST /character/presets/{id}/delete` removes the pointer. A preset stores a hash,
+never a copy, so both stores implement `preset_look` as a read: memory decodes the shared look row, Postgres joins
+`avatar_preset` to `avatar_look`. Ten per account, private by default, and a full list is a refusal that names the cap
+rather than replacing something. The three routes joined the registry (`mounted_surfaces` 65) and the budget moved
+with them.
+
 **The island draws the wardrobe it offers.** `decay/tools/avatar/export_wardrobe_preview.py` writes one decimated,
 unskinned preview per piece per body into `static/models/wardrobe/` (10 files, 306 KB), reusing the cooker's region
 predicates and builder so a preview cannot disagree with the piece it previews. `AssetUrls::wardrobe_previews` maps

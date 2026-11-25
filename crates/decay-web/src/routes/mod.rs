@@ -112,7 +112,7 @@ pub fn router(state: AppState) -> Router {
         // The origin's own pages link this prefix: `/assets/` is the static site's, with its own hashes.
         .route("/static/{hash}/{*path}", get(assets::asset))
         .route(PublicSurface::Robots.path(), get(home::robots));
-    experience_routes(friends_routes(account_routes(router)))
+    preset_routes(experience_routes(friends_routes(account_routes(router))))
         .fallback(not_found::not_found)
         .layer(axum::middleware::from_fn(http::trim_trailing_slash))
         .layer(DefaultBodyLimit::max(max_body))
@@ -152,6 +152,23 @@ pub fn router(state: AppState) -> Router {
 
 /// Account, device and settings routes. Split out only so the public router stays readable; every path still comes
 /// from [`PublicSurface`].
+/// The named-look forms: name the active look, wear one, delete one (D7).
+fn preset_routes(router: Router<AppState>) -> Router<AppState> {
+    router
+        .route(
+            PublicSurface::CharacterPresetSave.path(),
+            post(character::preset_save_endpoint),
+        )
+        .route(
+            PublicSurface::CharacterPresetApply.path(),
+            post(character::preset_apply_endpoint),
+        )
+        .route(
+            PublicSurface::CharacterPresetDelete.path(),
+            post(character::preset_delete_endpoint),
+        )
+}
+
 fn account_routes(router: Router<AppState>) -> Router<AppState> {
     router
         // Discord is the only way in, so these pages answer GET only: a posted handle and password is

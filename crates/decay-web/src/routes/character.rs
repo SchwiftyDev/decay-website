@@ -13,7 +13,7 @@
 //! @requirements F-02, F-26
 
 use axum::Json;
-use axum::extract::{Form, Query, State};
+use axum::extract::{Form, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use serde::Deserialize;
@@ -24,12 +24,15 @@ use crate::app::AppState;
 use crate::cli::first_party_garments;
 use crate::data::accounts::Accounts;
 use crate::data::avatar::{
-    AssetPin, CHANNELS, FIT_CHANNELS, Look, LookRefusal, Piece, SaveOutcome, TINT_CHANNELS,
+    AssetPin, CHANNELS, FIT_CHANNELS, Look, LookRefusal, Piece, PresetOutcome, PresetVisibility,
+    SaveOutcome, TINT_CHANNELS,
 };
 use crate::error::AppError;
 use crate::i18n::Locale;
 use crate::routes::device::{current_session_checked, locale as request_locale};
-use crate::templates::{CharacterBody, CharacterSlot, CharacterView, character_editor_page};
+use crate::templates::{
+    CharacterBody, CharacterPreset, CharacterSlot, CharacterView, character_editor_page,
+};
 
 /// Query values the character page reads.
 #[derive(Debug, Deserialize)]
@@ -89,6 +92,7 @@ fn view_of(
     csrf: Option<String>,
     message: Option<String>,
     saved: bool,
+    presets: Vec<CharacterPreset>,
 ) -> CharacterView {
     CharacterView {
         csrf,
@@ -113,9 +117,28 @@ fn view_of(
             })
             .collect(),
         wardrobe: wardrobe_slots(look),
+        presets,
         revision,
         message,
         saved,
+    }
+}
+
+/// The account's named looks, as the page lists them. A store that cannot answer lists nothing rather than failing
+/// the editor, because the form above it still works.
+async fn preset_rows(state: &AppState, account: Uuid) -> Vec<CharacterPreset> {
+    match state.avatars.presets(account).await {
+        Ok(presets) => presets
+            .into_iter()
+            .map(|preset| CharacterPreset {
+                id: preset.id.to_string(),
+                name: preset.name,
+            })
+            .collect(),
+        Err(error) => {
+            tracing::error!(error = %error, "presets could not be read for /character");
+            Vec::new()
+        }
     }
 }
 
@@ -189,7 +212,11 @@ async fn build_view(
     };
     let (look, revision) =
         stored.map_or_else(|| (default_look(), 0), |saved| (saved.look, saved.revision));
-    Ok(view_of(&look, revision, csrf, message, saved))
+    let presets = match account {
+        Some(id) => preset_rows(state, id).await,
+        None => Vec::new(),
+    };
+    Ok(view_of(&look, revision, csrf, message, saved, presets))
 }
 
 /// The smallest look a signed-out visitor is shown: the first first-party body.
@@ -330,11 +357,20 @@ pub async fn character_save_endpoint(
         stored.map_or_else(|| (default_look(), 0), |saved| (saved.look, saved.revision));
     let csrf = state.csrf.issue(token.hash().as_bytes(), state.now()).ok();
     if let Err(message) = apply_form(&mut look, &form) {
-        let view = view_of(&look, revision, csrf, Some(message), false);
+        let presets = preset_rows(&state, account).await;
+        let view = view_of(&look, revision, csrf, Some(message), false, presets);
         return render_page(&state, locale, &view, StatusCode::BAD_REQUEST);
     }
     if let Err(refusal) = look.validate() {
-        let view = view_of(&look, revision, csrf, Some(refusal.to_string()), false);
+        let presets = preset_rows(&state, account).await;
+        let view = view_of(
+            &look,
+            revision,
+            csrf,
+            Some(refusal.to_string()),
+            false,
+            presets,
+        );
         return render_page(&state, locale, &view, StatusCode::BAD_REQUEST);
     }
     let expected = form.expected_revision.trim().parse::<u32>().ok();
@@ -350,7 +386,8 @@ pub async fn character_save_endpoint(
                 "character.editor.conflict",
                 &[("current", &current.to_string())],
             );
-            let view = view_of(&look, revision, csrf, Some(message), false);
+            let presets = preset_rows(&state, account).await;
+            let view = view_of(&look, revision, csrf, Some(message), false, presets);
             render_page(&state, locale, &view, StatusCode::CONFLICT)
         }
         Err(error) => {
@@ -606,6 +643,169 @@ fn json_response(status: StatusCode, body: serde_json::Value) -> Response {
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
+}
+
+/// The signed-in account behind a CSRF-checked form post, and the session hash the page's token was issued for.
+async fn form_account(
+    state: &AppState,
+    headers: &HeaderMap,
+    csrf_token: &str,
+) -> std::result::Result<(Uuid, Vec<u8>), Response> {
+    let (token, session) = match current_session_checked(state, headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return Err(Redirect::to("/login").into_response()),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for a character form");
+            return Err(AppError::Unavailable.into_response());
+        }
+    };
+    let hash = token.hash().as_bytes().to_vec();
+    if !state.csrf.verify(csrf_token, &hash, state.now()) {
+        return Err(Redirect::to("/character").into_response());
+    }
+    match account_id(state, &session).await {
+        Some(account) => Ok((account, hash)),
+        None => Err(Redirect::to("/login").into_response()),
+    }
+}
+
+/// What naming a look posts.
+#[derive(Debug, Deserialize)]
+pub struct PresetNameForm {
+    /// Session-bound CSRF token.
+    pub csrf_token: String,
+    /// The name inside the account's ten.
+    pub name: String,
+}
+
+/// What wearing or deleting one posts: the token, and the revision the page was rendered from.
+#[derive(Debug, Deserialize)]
+pub struct PresetActionForm {
+    /// Session-bound CSRF token.
+    pub csrf_token: String,
+    /// The revision the page was rendered from; empty means "write regardless".
+    #[serde(default)]
+    pub expected_revision: String,
+}
+
+/// Keep the active look under a name (D7).
+///
+/// The preset snapshots what the account is wearing now, not what the form posts, so naming a look cannot store a
+/// half-typed edit. A full list of ten is a refusal the page shows, never a silent replace.
+pub async fn preset_save_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<PresetNameForm>,
+) -> Response {
+    let locale = request_locale(&state, &headers);
+    let (account, hash) = match form_account(&state, &headers, &form.csrf_token).await {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let look = match state.avatars.load(account).await {
+        Ok(Some(saved)) => saved.look,
+        Ok(None) => return Redirect::to("/character").into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "saved look could not be read for a preset");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    match state
+        .avatars
+        .save_preset(
+            account,
+            &form.name,
+            &look,
+            PresetVisibility::Private,
+            state.now(),
+        )
+        .await
+    {
+        Ok(PresetOutcome::Saved(_)) => Redirect::to("/character").into_response(),
+        Ok(PresetOutcome::LimitReached { max }) => {
+            let message = state.i18n.format(
+                locale,
+                "character.preset.limit",
+                &[("max", &max.to_string())],
+            );
+            let csrf = state.csrf.issue(&hash, state.now()).ok();
+            match build_view(&state, Some(account), csrf, Some(message), false).await {
+                Ok(view) => render_page(&state, locale, &view, StatusCode::BAD_REQUEST),
+                Err(response) => response,
+            }
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "a preset could not be written");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// Wear a named preset, keeping the revision the page was rendered from.
+pub async fn preset_apply_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    Form(form): Form<PresetActionForm>,
+) -> Response {
+    let locale = request_locale(&state, &headers);
+    let (account, hash) = match form_account(&state, &headers, &form.csrf_token).await {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let look = match state.avatars.preset_look(account, id).await {
+        Ok(Some(look)) => look,
+        Ok(None) => return Redirect::to("/character").into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "a preset's look could not be read");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let expected = form.expected_revision.trim().parse::<u32>().ok();
+    match state
+        .avatars
+        .save(account, &look, expected, state.now())
+        .await
+    {
+        Ok(SaveOutcome::Saved { .. }) => Redirect::to("/character?saved=1").into_response(),
+        Ok(SaveOutcome::Conflict { current }) => {
+            let message = state.i18n.format(
+                locale,
+                "character.preset.conflict",
+                &[("current", &current.to_string())],
+            );
+            let csrf = state.csrf.issue(&hash, state.now()).ok();
+            match build_view(&state, Some(account), csrf, Some(message), false).await {
+                Ok(view) => render_page(&state, locale, &view, StatusCode::CONFLICT),
+                Err(response) => response,
+            }
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "a preset could not be worn");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// Delete a named preset. An id that is not this account's removes nothing and redirects, which is the same answer
+/// the owner sees for an id that never existed.
+pub async fn preset_delete_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    Form(form): Form<PresetActionForm>,
+) -> Response {
+    let (account, _) = match form_account(&state, &headers, &form.csrf_token).await {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    match state.avatars.delete_preset(account, id, state.now()).await {
+        Ok(_) => Redirect::to("/character").into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "a preset could not be deleted");
+            AppError::Unavailable.into_response()
+        }
+    }
 }
 
 #[cfg(test)]

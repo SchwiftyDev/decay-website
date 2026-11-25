@@ -1034,6 +1034,12 @@ pub trait AvatarStore: Send + Sync + fmt::Debug {
         now: i64,
     ) -> Result<PresetOutcome>;
 
+    /// The look a preset points at, when the preset belongs to this account.
+    ///
+    /// A preset stores a hash, not a copy, so wearing one is a read of the shared look followed by a normal save. An
+    /// id that belongs to somebody else answers `None` rather than reading their look.
+    async fn preset_look(&self, account: Uuid, id: Uuid) -> Result<Option<Look>>;
+
     /// Delete one preset. False when it was not this account's.
     async fn delete_preset(&self, account: Uuid, id: Uuid, now: i64) -> Result<bool>;
 
@@ -1307,6 +1313,23 @@ impl AvatarStore for Avatars {
         let mut presets = inner.presets.get(&account).cloned().unwrap_or_default();
         presets.sort_by(|left, right| left.name.cmp(&right.name));
         Ok(presets)
+    }
+
+    async fn preset_look(&self, account: Uuid, id: Uuid) -> Result<Option<Look>> {
+        let inner = lock(&self.inner)?;
+        let Some(preset) = inner
+            .presets
+            .get(&account)
+            .and_then(|list| list.iter().find(|preset| preset.id == id))
+        else {
+            return Ok(None);
+        };
+        let Some(row) = inner.looks.get(&preset.hash) else {
+            return Ok(None);
+        };
+        Look::from_canonical(&row.bytes)
+            .map(Some)
+            .map_err(|refusal| Error::Parse(refusal.to_string()))
     }
 
     async fn save_preset(
@@ -1626,6 +1649,7 @@ impl AvatarStore for PgAvatars {
         .bind(account)
         .fetch_all(&self.pool)
         .await?;
+        // `preset_look` joins the same rows to `avatar_look`, so a preset never copies bytes.
         let mut presets = Vec::with_capacity(rows.len());
         for row in &rows {
             let visibility: String = row.try_get("visibility")?;
@@ -1639,6 +1663,23 @@ impl AvatarStore for PgAvatars {
             });
         }
         Ok(presets)
+    }
+
+    async fn preset_look(&self, account: Uuid, id: Uuid) -> Result<Option<Look>> {
+        let bytes: Option<String> = sqlx::query_scalar(
+            "SELECT l.bytes FROM avatar_preset p JOIN avatar_look l ON l.hash = p.look_hash \
+              WHERE p.account_id = $1 AND p.id = $2",
+        )
+        .bind(account)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        match bytes {
+            Some(text) => Look::from_canonical(&text)
+                .map(Some)
+                .map_err(|refusal| Error::Parse(refusal.to_string())),
+            None => Ok(None),
+        }
     }
 
     async fn save_preset(

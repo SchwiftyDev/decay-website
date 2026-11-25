@@ -713,12 +713,23 @@ pub struct CharacterView {
     pub tint: Vec<(String, String)>,
     /// Each wear channel that ships an item, with the options and the one worn now.
     pub wardrobe: Vec<CharacterSlot>,
+    /// The account's named looks, by name.
+    pub presets: Vec<CharacterPreset>,
     /// The revision this form was rendered from; the save carries it back.
     pub revision: u32,
     /// A refusal or a conflict, shown above the form that produced it.
     pub message: Option<String>,
     /// Set after a successful save and redirect.
     pub saved: bool,
+}
+
+/// One named look on the editor page.
+#[derive(Clone, Debug)]
+pub struct CharacterPreset {
+    /// Stable identity, so wearing or deleting it does not need the name.
+    pub id: String,
+    /// The name inside the account's ten.
+    pub name: String,
 }
 
 /// One wardrobe row: a wear channel, the items that fill it, and the pin worn now.
@@ -730,6 +741,47 @@ pub struct CharacterSlot {
     pub options: Vec<CharacterBody>,
     /// The pin worn now, empty when the channel is empty.
     pub worn: String,
+}
+
+/// The named looks: wear one, delete one, or name what is on the body now.
+///
+/// Each action is its own form with its own token, because a form inside a form is invalid HTML and the editor's save
+/// form must stay one form.
+fn preset_panel(csrf: &str, view: &CharacterView, locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        section class="character__presets" aria-labelledby="character-presets-heading" {
+            h2 class="section-heading" id="character-presets-heading" {
+                (i18n.t(locale, "character.presets.heading"))
+            }
+            @if view.presets.is_empty() {
+                p class="rail__empty" { (i18n.t(locale, "character.presets.empty")) }
+            } @else {
+                ul class="character__presets-list" {
+                    @for preset in &view.presets {
+                        li {
+                            form method="post" action=(format!("/character/presets/{}/apply", preset.id)) {
+                                (csrf_field(csrf))
+                                input type="hidden" name="expected_revision" value=(view.revision);
+                                button type="submit" class="button" { (preset.name) }
+                            }
+                            form method="post" action=(format!("/character/presets/{}/delete", preset.id)) {
+                                (csrf_field(csrf))
+                                button type="submit" class="button button--danger" {
+                                    (i18n.t(locale, "character.presets.delete"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            form method="post" action="/character/presets" class="character__preset-form" {
+                (csrf_field(csrf))
+                label for="preset-name" { (i18n.t(locale, "character.presets.name")) }
+                input id="preset-name" name="name" type="text" maxlength="32" required autocomplete="off";
+                button type="submit" class="button" { (i18n.t(locale, "character.presets.save")) }
+            }
+        }
+    }
 }
 
 /// The worn pieces' preview URLs for one body, space separated: what the island draws over the body.
@@ -886,6 +938,7 @@ pub fn character_editor_page(
                 (wardrobe_fieldset(locale, i18n, &view.wardrobe))
                 button type="submit" class="button button--primary" { (i18n.t(locale, "character.editor.save")) }
             }
+            (preset_panel(csrf, view, locale, i18n))
         } @else {
             p { a href="/login" { (i18n.t(locale, "character.editor.signed_out")) } }
         }
@@ -3579,6 +3632,10 @@ mod tests {
                 }],
                 worn: String::new(),
             }],
+            presets: vec![CharacterPreset {
+                id: "6f1d2a54-0000-4000-8000-000000000001".to_owned(),
+                name: "Weekend".to_owned(),
+            }],
             revision: 3,
             message: None,
             saved: false,
@@ -3593,6 +3650,17 @@ mod tests {
         assert!(page.contains("value=\"#e0b090\""));
         assert!(page.contains("name=\"slot.shirt\""));
         assert!(page.contains("Plain Tee"));
+        assert!(
+            page.contains(
+                "action=\"/character/presets/6f1d2a54-0000-4000-8000-000000000001/apply\""
+            )
+        );
+        assert!(
+            page.contains(
+                "action=\"/character/presets/6f1d2a54-0000-4000-8000-000000000001/delete\""
+            )
+        );
+        assert!(page.contains("name=\"name\""));
         assert!(page.contains("selected"));
         assert!(!page.contains("<script>"));
         assert!(!page.contains("onclick="));
@@ -3622,6 +3690,7 @@ mod tests {
             fit: Vec::new(),
             tint: Vec::new(),
             wardrobe: Vec::new(),
+            presets: Vec::new(),
             revision: 1,
             message: None,
             saved: false,

@@ -7,7 +7,7 @@ version = 1
 direct_dependencies = 40          # workspace.dependencies entries
 languages = 1                     # Rust only for first-party code
 deployable_roles = 3              # all, web, admin
-mounted_surfaces = 62             # measured today in routes/surfaces.rs; a new surface raises this deliberately
+mounted_surfaces = 65             # measured today in routes/surfaces.rs; a new surface raises this deliberately
                                   # 62 when experiences gained a list, a page and a launch handoff
                                   # 57 after friends, follows and favourites; 58 when /search got a real mount;
                                   # 59 when Settings gained the account export download

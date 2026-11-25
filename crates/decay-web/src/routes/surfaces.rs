@@ -42,6 +42,12 @@ pub enum PublicSurface {
     Character,
     /// The saved look record: the engine and editor read and write one appearance (D3).
     CharacterRecord,
+    /// Name the active look, so it can be worn again later (D7).
+    CharacterPresetSave,
+    /// Wear a named preset.
+    CharacterPresetApply,
+    /// Delete a named preset.
+    CharacterPresetDelete,
     /// The exchange catalog shell.
     Exchange,
     /// Numeric game placeholder redirect.
@@ -138,7 +144,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 65] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -155,6 +161,9 @@ impl PublicSurface {
         Self::Profile,
         Self::Character,
         Self::CharacterRecord,
+        Self::CharacterPresetSave,
+        Self::CharacterPresetApply,
+        Self::CharacterPresetDelete,
         Self::Exchange,
         Self::Game,
         Self::Assets,
@@ -223,6 +232,9 @@ impl PublicSurface {
             Self::Profile => "/users/{id}/{username}",
             Self::Character => "/character",
             Self::CharacterRecord => "/v1/character",
+            Self::CharacterPresetSave => "/character/presets",
+            Self::CharacterPresetApply => "/character/presets/{id}/apply",
+            Self::CharacterPresetDelete => "/character/presets/{id}/delete",
             Self::Exchange => "/exchange",
             Self::Game => "/games/{id}",
             Self::Assets => "/assets/{hash}/{*path}",
@@ -308,7 +320,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 62);
+        assert_eq!(PublicSurface::ALL.len(), 65);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

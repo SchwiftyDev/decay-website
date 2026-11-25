@@ -132,6 +132,29 @@ def main():
         f"{status} slots={sorted(slots)}",
     )
 
+    status, url, page = request("/character")
+    token = csrf(page)
+    status, url, page = request(
+        "/character/presets", {"csrf_token": token or "", "name": "Drill Look"}
+    )
+    step("a look is named", status == 200 and "Drill Look" in page, f"{status}")
+    found = re.search(r'action="/character/presets/([0-9a-f-]+)/apply"', page)
+    step("the named look offers a way to wear it", found is not None)
+    if found:
+        preset = found.group(1)
+        token = csrf(page) or token
+        status, url, page = request(
+            f"/character/presets/{preset}/apply",
+            {"csrf_token": token or "", "expected_revision": ""},
+        )
+        step("the named look is worn", status == 200 and "Saved" in page, f"{status}")
+        token = csrf(page) or token
+        status, url, page = request(
+            f"/character/presets/{preset}/delete",
+            {"csrf_token": token or "", "expected_revision": ""},
+        )
+        step("the named look is deleted", status == 200 and "Drill Look" not in page, f"{status}")
+
     status, url, page = request("/users/me")
     step("profile resolves", status == 200 and handle in page, f"{status} {url}")
 
