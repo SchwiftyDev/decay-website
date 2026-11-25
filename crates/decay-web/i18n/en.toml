@@ -162,12 +162,12 @@
 "home.welcome.new_tab" = " (opens in a new tab)"
 
 "home.favourites.heading" = "Favourites"
-"home.favourites.previous" = "Previous favourite games"
-"home.favourites.next" = "Next favourite games"
+"home.favourites.previous" = "Previous favourite items"
+"home.favourites.next" = "Next favourite items"
 
-"home.recent.heading" = "Recent"
-"home.recent.previous" = "Previous recent games"
-"home.recent.next" = "Next recent games"
+"home.recent.heading" = "New in the catalog"
+"home.recent.previous" = "Previous new catalog items"
+"home.recent.next" = "Next new catalog items"
 "home.recent.title" = "Game title"
 "home.recent.creator" = "Creator"
 "home.recent.playing" = "{count} playing"

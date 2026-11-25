@@ -1,5 +1,7 @@
 /*
- * Application shell. Only token references are allowed here., * Logical properties keep the layout ready for right-to-left locales., */,
+ * Application shell. Only token references are allowed here.
+ * Logical properties keep the layout ready for right-to-left locales.
+ */
 *,*::before,*::after{
   box-sizing: border-box;
 }

@@ -7,6 +7,9 @@ cd /d "%SITE_ROOT%"
 cargo fmt --all -- --check
 if errorlevel 1 goto fail
 
+python scripts/audit_css.py
+if errorlevel 1 goto fail
+
 cargo check --workspace --all-targets
 if errorlevel 1 goto fail
 

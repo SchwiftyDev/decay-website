@@ -1268,13 +1268,9 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
   align-self: stretch;
 }
 
-/* Keep the 22px red badge at the slot's top-right, but grow the button to
-   32px inward and clip the red to the original content box. */{
-  inline-size: 2rem;
-  block-size: 2rem;
-  padding: 0 0 0.625rem 0.625rem;
-  background-clip: content-box;
-}
+/* The 22px red badge sits at its slot's top-right inside a 32px button, clipped to the content box. The selector
+   was lost - the block below it had none - so it styles nothing; the rule returns with the Friends badge in Phase 5
+   of docs/refactor-plan.md rather than being guessed at here. */
 /* Sign in and sign up use Settings' rows: hairline sections, a label on the left, a pill input on the
    right. They own no width - the column is .main__inner's, exactly as on every other page. */.auth-form{
   margin: 0;
@@ -2074,4 +2070,10 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
   .topbar .primary {
     display: none;
   }
+}
+
+/* The friends column has always been arrows above the word and the faces under it: the arrows set the column's height
+   budget, so they belong at its top where the eye finds them before the first avatar. */
+.home-sections > .friends .section-header {
+  flex-direction: column-reverse;
 }
