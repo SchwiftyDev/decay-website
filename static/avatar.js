@@ -204,13 +204,68 @@ void main() {
     return out;
   };
 
-  const build = (gltf) => {
+  // One drawn piece's adjustment: seven whole numbers in millimetres, millidegrees and per-mille.
+  const adjustOf = (text) => {
+    if (!text || text === "-") return null;
+    const parts = text.split(",").map(Number);
+    if (parts.length !== 7 || parts.some((value) => !Number.isFinite(value))) {
+      return null;
+    }
+    return {
+      t: [parts[0] / 1000, parts[1] / 1000, parts[2] / 1000],
+      r: parts.slice(3, 6).map((value) => (value / 1000) * (Math.PI / 180)),
+      s: parts[6] / 1000,
+    };
+  };
+
+  // The piece's vertices moved by its adjustment, about its own centre so a rotation turns a hat rather than swinging it
+  // around the body's origin. Normals keep the garment's own shading: at these scales the difference is not visible.
+  const moved = (positions, adjust) => {
+    const count = positions.length / 3;
+    if (count === 0) return positions;
+    const centre = [0, 0, 0];
+    for (let i = 0; i < positions.length; i += 3) {
+      for (let axis = 0; axis < 3; axis += 1) {
+        centre[axis] += positions[i + axis] / count;
+      }
+    }
+    const [rx, ry, rz] = adjust.r;
+    const cx = Math.cos(rx);
+    const sx = Math.sin(rx);
+    const cy = Math.cos(ry);
+    const sy = Math.sin(ry);
+    const cz = Math.cos(rz);
+    const sz = Math.sin(rz);
+    const out = new Float32Array(positions.length);
+    for (let i = 0; i < positions.length; i += 3) {
+      let x = (positions[i] - centre[0]) * adjust.s;
+      let y = (positions[i + 1] - centre[1]) * adjust.s;
+      let z = (positions[i + 2] - centre[2]) * adjust.s;
+      let nx = x * cz - y * sz;
+      let ny = x * sz + y * cz;
+      x = nx;
+      y = ny;
+      nx = x * cy + z * sy;
+      let nz = -x * sy + z * cy;
+      x = nx;
+      z = nz;
+      ny = y * cx - z * sx;
+      nz = y * sx + z * cx;
+      out[i] = x + centre[0] + adjust.t[0];
+      out[i + 1] = ny + centre[1] + adjust.t[1];
+      out[i + 2] = nz + centre[2] + adjust.t[2];
+    }
+    return out;
+  };
+
+  const build = (gltf, adjust) => {
     const draws = [];
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
     for (const mesh of gltf.json.meshes || []) {
       for (const primitive of mesh.primitives || []) {
-        const positions = readAccessor(gltf, primitive.attributes.POSITION);
+        const raw = readAccessor(gltf, primitive.attributes.POSITION);
+        const positions = adjust ? moved(raw, adjust) : raw;
         const normals = primitive.attributes.NORMAL
           ? readAccessor(gltf, primitive.attributes.NORMAL)
           : new Float32Array(positions.length);
@@ -329,8 +384,9 @@ void main() {
       if (token !== generation) return;
       const body = build(gltf);
       // Every worn piece shares the body's space, so it draws with the body's own centring and scale.
-      for (const garmentUrl of wornGarments()) {
-        const garment = build(await parseCached(garmentUrl));
+      const adjusts = (canvas.dataset.adjusts || "").split(/\s+/).filter(Boolean);
+      for (const [index, garmentUrl] of wornGarments().entries()) {
+        const garment = build(await parseCached(garmentUrl), adjustOf(adjusts[index]));
         if (token !== generation) return;
         body.draws.push(...garment.draws);
       }

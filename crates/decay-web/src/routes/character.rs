@@ -24,8 +24,9 @@ use crate::app::AppState;
 use crate::cli::first_party_garments;
 use crate::data::accounts::Accounts;
 use crate::data::avatar::{
-    AssetPin, CHANNELS, FIT_CHANNELS, Look, LookRefusal, Piece, PresetOutcome, PresetVisibility,
-    SaveOutcome, TINT_CHANNELS,
+    Adjust, AssetPin, CHANNELS, FIT_CHANNELS, Look, LookRefusal, MAX_OFFSET_MM, MAX_ROTATION_MDEG,
+    MAX_SCALE_PERMILLE, MIN_SCALE_PERMILLE, Piece, PresetOutcome, PresetVisibility, SaveOutcome,
+    TINT_CHANNELS,
 };
 use crate::error::AppError;
 use crate::i18n::Locale;
@@ -181,16 +182,30 @@ pub(crate) fn wardrobe_slots(look: &Look) -> Vec<CharacterSlot> {
             if options.is_empty() {
                 return None;
             }
-            let worn = look
-                .slots
-                .get(*channel)
-                .and_then(|pieces| pieces.first())
+            let piece = look.slots.get(*channel).and_then(|pieces| pieces.first());
+            let worn = piece
                 .map(|piece| format!("{}@{}", piece.pin.asset, piece.pin.version))
                 .unwrap_or_default();
+            let adjust =
+                piece
+                    .and_then(|piece| piece.adjust.as_ref())
+                    .map_or_else(String::new, |adjust| {
+                        format!(
+                            "{},{},{},{},{},{},{}",
+                            adjust.t_mm[0],
+                            adjust.t_mm[1],
+                            adjust.t_mm[2],
+                            adjust.r_mdeg[0],
+                            adjust.r_mdeg[1],
+                            adjust.r_mdeg[2],
+                            adjust.s_permille
+                        )
+                    });
             Some(CharacterSlot {
                 channel: (*channel).to_owned(),
                 options,
                 worn,
+                adjust,
             })
         })
         .collect()
@@ -346,6 +361,30 @@ pub struct CharacterForm {
     /// The `waist` item.
     #[serde(default, rename = "slot.waist")]
     pub slot_waist: Option<String>,
+    /// The `hair` item's adjustment, `tx,ty,tz,rx,ry,rz,scale`; empty sits as made.
+    #[serde(default, rename = "adjust.hair")]
+    pub adjust_hair: Option<String>,
+    /// The `hat` item's adjustment.
+    #[serde(default, rename = "adjust.hat")]
+    pub adjust_hat: Option<String>,
+    /// The `face` item's adjustment.
+    #[serde(default, rename = "adjust.face")]
+    pub adjust_face: Option<String>,
+    /// The `shirt` item's adjustment.
+    #[serde(default, rename = "adjust.shirt")]
+    pub adjust_shirt: Option<String>,
+    /// The `pants` item's adjustment.
+    #[serde(default, rename = "adjust.pants")]
+    pub adjust_pants: Option<String>,
+    /// The `shoes` item's adjustment.
+    #[serde(default, rename = "adjust.shoes")]
+    pub adjust_shoes: Option<String>,
+    /// The `back` item's adjustment.
+    #[serde(default, rename = "adjust.back")]
+    pub adjust_back: Option<String>,
+    /// The `waist` item's adjustment.
+    #[serde(default, rename = "adjust.waist")]
+    pub adjust_waist: Option<String>,
 }
 
 /// Save the form's body, proportions and tints, keeping the wardrobe the record already carries.
@@ -480,17 +519,17 @@ fn apply_form(look: &mut Look, form: &CharacterForm) -> std::result::Result<(), 
         }
         look.tint.insert(channel.to_owned(), text.to_owned());
     }
-    for (channel, value) in [
-        ("hair", &form.slot_hair),
-        ("hat", &form.slot_hat),
-        ("face", &form.slot_face),
-        ("shirt", &form.slot_shirt),
-        ("pants", &form.slot_pants),
-        ("shoes", &form.slot_shoes),
-        ("back", &form.slot_back),
-        ("waist", &form.slot_waist),
+    for (channel, value, adjust) in [
+        ("hair", &form.slot_hair, &form.adjust_hair),
+        ("hat", &form.slot_hat, &form.adjust_hat),
+        ("face", &form.slot_face, &form.adjust_face),
+        ("shirt", &form.slot_shirt, &form.adjust_shirt),
+        ("pants", &form.slot_pants, &form.adjust_pants),
+        ("shoes", &form.slot_shoes, &form.adjust_shoes),
+        ("back", &form.slot_back, &form.adjust_back),
+        ("waist", &form.slot_waist, &form.adjust_waist),
     ] {
-        apply_slot(look, channel, value.as_deref())?;
+        apply_slot(look, channel, value.as_deref(), adjust.as_deref())?;
     }
     Ok(())
 }
@@ -504,9 +543,16 @@ fn apply_slot(
     look: &mut Look,
     channel: &str,
     value: Option<&str>,
+    adjustment: Option<&str>,
 ) -> std::result::Result<(), String> {
     let text = value.map(str::trim).unwrap_or_default();
+    let adjust_text = adjustment.map(str::trim).unwrap_or_default();
     if text.is_empty() {
+        if !adjust_text.is_empty() {
+            return Err(format!(
+                "adjust.{channel} has nothing to adjust; slot.{channel} is empty"
+            ));
+        }
         look.slots.remove(channel);
         return Ok(());
     }
@@ -531,9 +577,79 @@ fn apply_slot(
             garment.title, pin.version
         ));
     }
-    look.slots
-        .insert(channel.to_owned(), vec![Piece::new(pin.asset, pin.version)]);
+    let mut piece = Piece::new(pin.asset, pin.version);
+    piece.adjust = parse_adjust(adjust_text, &format!("adjust.{channel}"))?;
+    look.slots.insert(channel.to_owned(), vec![piece]);
     Ok(())
+}
+
+/// Read an adjustment: `tx,ty,tz,rx,ry,rz,scale` in millimetres, millidegrees and per-mille.
+///
+/// An empty value and an all-neutral one both mean "as made", and neither is stored: a record keeps an adjustment only
+/// when the person actually changed something, so the canonical bytes and their hash stay honest.
+fn parse_adjust(text: &str, field: &str) -> std::result::Result<Option<Adjust>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let parts: Vec<&str> = text.split(',').map(str::trim).collect();
+    if parts.len() != 7 {
+        return Err(format!(
+            "{field} must be tx,ty,tz,rx,ry,rz,scale, like 0,0,0,0,0,0,1000"
+        ));
+    }
+    let mut numbers = [0i64; 7];
+    for (index, part) in parts.iter().enumerate() {
+        numbers[index] = part
+            .parse::<i64>()
+            .map_err(|_| format!("{field} {part:?} is not a whole number"))?;
+    }
+    let t_mm = bounded(
+        [numbers[0], numbers[1], numbers[2]],
+        MAX_OFFSET_MM,
+        field,
+        "offset",
+    )?;
+    let r_mdeg = bounded(
+        [numbers[3], numbers[4], numbers[5]],
+        MAX_ROTATION_MDEG,
+        field,
+        "rotation",
+    )?;
+    let scale = numbers[6];
+    if !(i64::from(MIN_SCALE_PERMILLE)..=i64::from(MAX_SCALE_PERMILLE)).contains(&scale) {
+        return Err(format!(
+            "{field} scale must be {MIN_SCALE_PERMILLE}..={MAX_SCALE_PERMILLE}, not {scale}"
+        ));
+    }
+    let s_permille = u32::try_from(scale)
+        .map_err(|_| format!("{field} scale is not a whole number of per-mille"))?;
+    if t_mm == [0, 0, 0] && r_mdeg == [0, 0, 0] && s_permille == 1_000 {
+        return Ok(None);
+    }
+    Ok(Some(Adjust {
+        t_mm,
+        r_mdeg,
+        s_permille,
+    }))
+}
+
+/// Three axes, each within plus or minus `limit`, with the refusal naming the axis it could not accept.
+fn bounded(
+    axes: [i64; 3],
+    limit: i32,
+    field: &str,
+    name: &str,
+) -> std::result::Result<[i32; 3], String> {
+    let mut out = [0i32; 3];
+    for (axis, value) in axes.iter().enumerate() {
+        if value.unsigned_abs() > u64::try_from(limit).unwrap_or(u64::MAX) {
+            return Err(format!("{field} {name}[{axis}] must be within ±{limit}"));
+        }
+        out[axis] =
+            i32::try_from(*value).map_err(|_| format!("{field} {name}[{axis}] is too large"))?;
+    }
+    Ok(out)
 }
 
 /// Read a form value that pins an asset: `uuid@version` and nothing else. `field` names the control in the refusal.
@@ -979,6 +1095,14 @@ mod tests {
             slot_shoes: None,
             slot_back: None,
             slot_waist: None,
+            adjust_hair: None,
+            adjust_hat: None,
+            adjust_face: None,
+            adjust_shirt: None,
+            adjust_pants: None,
+            adjust_shoes: None,
+            adjust_back: None,
+            adjust_waist: None,
         }
     }
 
@@ -1031,6 +1155,76 @@ mod tests {
         form.slot_shirt = Some(format!("{}@1", beanie.id));
         let refusal = apply_form(&mut look, &form).expect_err("a hat is not a shirt");
         assert!(refusal.contains("worn in hat"), "{refusal}");
+        assert!(look.slots.is_empty());
+    }
+
+    #[test]
+    fn an_adjustment_rides_on_the_worn_piece() {
+        let tee = garment("shirt");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        apply_slot(
+            &mut look,
+            "shirt",
+            Some(&format!("{}@1", tee.id)),
+            Some("0,10,0,0,30,0,1050"),
+        )
+        .expect("a shipped shirt with a readable adjustment");
+        let adjust = look.slots["shirt"][0]
+            .adjust
+            .as_ref()
+            .expect("the adjustment is stored");
+        assert_eq!(adjust.t_mm, [0, 10, 0]);
+        assert_eq!(adjust.r_mdeg, [0, 30, 0]);
+        assert_eq!(adjust.s_permille, 1_050);
+    }
+
+    #[test]
+    fn a_neutral_adjustment_is_not_stored() {
+        let tee = garment("shirt");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        apply_slot(
+            &mut look,
+            "shirt",
+            Some(&format!("{}@1", tee.id)),
+            Some("0, 0, 0, 0, 0, 0, 1000"),
+        )
+        .expect("a neutral adjustment is accepted and dropped");
+        assert!(look.slots["shirt"][0].adjust.is_none());
+    }
+
+    #[test]
+    fn an_adjustment_out_of_bounds_is_refused_by_field() {
+        let tee = garment("shirt");
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        let refusal = apply_slot(
+            &mut look,
+            "shirt",
+            Some(&format!("{}@1", tee.id)),
+            Some("0,400,0,0,0,0,1000"),
+        )
+        .expect_err("400 mm is past the platform bound");
+        assert!(refusal.contains("adjust.shirt"), "{refusal}");
+        assert!(refusal.contains("offset[1]"), "{refusal}");
+    }
+
+    #[test]
+    fn an_adjustment_with_nothing_to_adjust_is_refused() {
+        let mut look = Look::new(AssetPin {
+            asset: Uuid::nil(),
+            version: 1,
+        });
+        let refusal = apply_slot(&mut look, "shirt", Some(""), Some("0,10,0,0,0,0,1000"))
+            .expect_err("an empty slot cannot be adjusted");
+        assert!(refusal.contains("nothing to adjust"), "{refusal}");
         assert!(look.slots.is_empty());
     }
 

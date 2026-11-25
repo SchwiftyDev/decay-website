@@ -608,6 +608,14 @@ stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `ch
 `clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
 function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
 
+**A worn piece can be adjusted.** The record has always carried `Adjust` (offsets in millimetres, rotations in
+millidegrees, scale in per-mille, bounded at ±250 mm, ±180° and 0.5×–2×), and nothing has ever set one. Each worn row
+on `/character` now has an `adjust.<channel>` field taking `tx,ty,tz,rx,ry,rz,scale`; the server refuses one without a
+piece, refuses an axis past its bound by name (`adjust.shirt offset[1]`), and stores nothing for a neutral value, so a
+record only carries an adjustment somebody actually made. The island bakes the transform into the garment's vertices
+about the piece's own centroid, so a rotated hat turns on the head instead of swinging around the body origin. The
+script budget rose to 15.5 KiB and both the code constant and `spec/budgets.toml` say so.
+
 **A profile draws the person.** The island existed only on the editor, so everyone else saw a banner and a name. `AvatarStage`
 now carries exactly what the island needs - the body, the bodies it can switch between, and the worn garment previews
 per side - and one `avatar_stage` helper renders it on both `/character` and `/users/{id}/{handle}`. The editor builds it

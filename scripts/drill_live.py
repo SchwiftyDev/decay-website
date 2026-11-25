@@ -104,6 +104,7 @@ def main():
             "tint.skin": "#e0b090",
             "slot.shirt": TEE,
             "slot.hat": BEANIE,
+            "adjust.hat": "0,10,0,0,30,0,1050",
         },
     )
     step("save the look", status == 200 and "Saved" in page, f"{status} {url}")
@@ -130,6 +131,15 @@ def main():
         "the record carries the garment",
         bool(shirt) and shirt[0]["asset"] == TEE.split("@")[0],
         f"{status} slots={sorted(slots)}",
+    )
+    hat = slots.get("hat", [])
+    adjust = (hat[0].get("adjust") if hat else None) or {}
+    step(
+        "the record carries the adjustment",
+        adjust.get("t_mm") == [0, 10, 0]
+        and adjust.get("r_mdeg") == [0, 30, 0]
+        and adjust.get("s_permille") == 1050,
+        f"{adjust}",
     )
 
     status, url, page = request("/character")

@@ -750,6 +750,8 @@ pub struct CharacterSlot {
     pub options: Vec<CharacterBody>,
     /// The pin worn now, empty when the channel is empty.
     pub worn: String,
+    /// The worn piece's adjustment as `tx,ty,tz,rx,ry,rz,scale`; empty when it sits as made.
+    pub adjust: String,
 }
 
 /// The named looks: wear one, delete one, or name what is on the body now.
@@ -863,6 +865,8 @@ pub struct AvatarStage {
     pub garments_a: String,
     /// The worn garment previews for body B, space separated.
     pub garments_b: String,
+    /// One adjustment per drawn garment, `-` when it sits as made, space separated and in the same order.
+    pub adjusts: String,
 }
 
 /// The stage one saved look asks for. Bodies come from the same first-party list the editor offers.
@@ -879,7 +883,52 @@ pub fn avatar_stage_for(look: &crate::data::avatar::Look, assets: &AssetUrls) ->
             .collect(),
         garments_a: look_garment_urls(look, assets, "a"),
         garments_b: look_garment_urls(look, assets, "b"),
+        adjusts: look_garment_adjusts(look),
     }
+}
+
+/// One adjustment per garment the island draws, in the order the URLs are given: `-` means the piece sits as made.
+fn look_garment_adjusts(look: &crate::data::avatar::Look) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for piece in look.slots.values().flatten() {
+        if !crate::cli::first_party_garments()
+            .iter()
+            .any(|garment| garment.id == piece.pin.asset)
+        {
+            continue;
+        }
+        out.push(piece.adjust.as_ref().map_or_else(
+            || "-".to_owned(),
+            |adjust| {
+                format!(
+                    "{},{},{},{},{},{},{}",
+                    adjust.t_mm[0],
+                    adjust.t_mm[1],
+                    adjust.t_mm[2],
+                    adjust.r_mdeg[0],
+                    adjust.r_mdeg[1],
+                    adjust.r_mdeg[2],
+                    adjust.s_permille
+                )
+            },
+        ));
+    }
+    out.join(" ")
+}
+
+/// One adjustment per garment the editor's rows name, in the order their previews are given.
+fn garment_adjusts(view: &CharacterView) -> String {
+    view.wardrobe
+        .iter()
+        .map(|slot| {
+            if slot.worn.is_empty() || slot.adjust.is_empty() {
+                "-".to_owned()
+            } else {
+                slot.adjust.clone()
+            }
+        })
+        .collect::<Vec<String>>()
+        .join(" ")
 }
 
 /// The preview URLs for the pieces one saved look wears, space separated: what the island draws over the body.
@@ -934,6 +983,7 @@ fn avatar_stage(locale: Locale, i18n: &I18n, assets: &AssetUrls, stage: &AvatarS
                 data-model-b=(model_b)
                 data-garments-a=(&stage.garments_a)
                 data-garments-b=(&stage.garments_b)
+                data-adjusts=(&stage.adjusts)
                 data-loading=(i18n.t(locale, "character.preview.loading"))
                 data-unavailable=(i18n.t(locale, "character.preview.unavailable"))
             {
@@ -974,13 +1024,28 @@ fn wardrobe_fieldset(locale: Locale, i18n: &I18n, slots: &[CharacterSlot]) -> Ma
             fieldset class="character__wardrobe" {
                 legend { (i18n.t(locale, "character.editor.wardrobe")) }
                 @for slot in slots {
-                    label for=(format!("slot-{}", slot.channel)) {
-                        (i18n.t(locale, &format!("character.slot.{}", slot.channel)))
-                    }
-                    select id=(format!("slot-{}", slot.channel)) name=(format!("slot.{}", slot.channel)) {
-                        option value="" selected[slot.worn.is_empty()] { (i18n.t(locale, "character.slot.none")) }
-                        @for option in &slot.options {
-                            option value=(&option.value) selected[option.value == slot.worn] { (&option.label) }
+                    div class="character__slot" {
+                        label for=(format!("slot-{}", slot.channel)) {
+                            (i18n.t(locale, &format!("character.slot.{}", slot.channel)))
+                        }
+                        select id=(format!("slot-{}", slot.channel)) name=(format!("slot.{}", slot.channel)) {
+                            option value="" selected[slot.worn.is_empty()] { (i18n.t(locale, "character.slot.none")) }
+                            @for option in &slot.options {
+                                option value=(&option.value) selected[option.value == slot.worn] { (&option.label) }
+                            }
+                        }
+                        @if !slot.worn.is_empty() {
+                            label class="character__adjust" for=(format!("adjust-{}", slot.channel)) {
+                                (i18n.t(locale, "character.adjust.label"))
+                            }
+                            input
+                                id=(format!("adjust-{}", slot.channel))
+                                class="character__adjust"
+                                name=(format!("adjust.{}", slot.channel))
+                                type="text"
+                                maxlength="64"
+                                placeholder=(i18n.t(locale, "character.adjust.hint"))
+                                value=(&slot.adjust);
                         }
                     }
                 }
@@ -1002,6 +1067,7 @@ pub fn character_editor_page(
         bodies: view.bodies.clone(),
         garments_a: garment_urls(view, assets, "a"),
         garments_b: garment_urls(view, assets, "b"),
+        adjusts: garment_adjusts(view),
     };
     let content = html! {
         header class="page-head" {
@@ -3744,6 +3810,7 @@ mod tests {
                     label: "Plain Tee".to_owned(),
                 }],
                 worn: String::new(),
+                adjust: String::new(),
             }],
             presets: vec![CharacterPreset {
                 id: "6f1d2a54-0000-4000-8000-000000000001".to_owned(),
@@ -4062,6 +4129,24 @@ mod tests {
     }
 
     #[test]
+    fn an_adjusted_piece_shows_its_numbers() {
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page = wardrobe_fieldset(
+            Locale::En,
+            &i18n,
+            &[CharacterSlot {
+                channel: "hat".to_owned(),
+                options: Vec::new(),
+                worn: "a490f43d-da33-5de0-b034-77db16c78a71@1".to_owned(),
+                adjust: "0,20,0,0,45,0,1100".to_owned(),
+            }],
+        )
+        .into_string();
+        assert!(page.contains("name=\"adjust.hat\""));
+        assert!(page.contains("value=\"0,20,0,0,45,0,1100\""));
+    }
+
+    #[test]
     fn profile_draws_the_look_it_is_given() {
         let (_directory, store) = fixture();
         let mut assets = AssetUrls::from_store(&store).unwrap();
@@ -4083,6 +4168,7 @@ mod tests {
             ],
             garments_a: "models/wardrobe/tee_a.glb".to_owned(),
             garments_b: "models/wardrobe/tee_b.glb".to_owned(),
+            adjusts: "0,10,0,0,30,0,1050".to_owned(),
         };
         let page = profile_page(
             Locale::En,
@@ -4101,6 +4187,7 @@ mod tests {
         .into_string();
         assert!(page.contains("id=\"character-preview\""));
         assert!(page.contains("data-garments-a=\"models/wardrobe/tee_a.glb\""));
+        assert!(page.contains("data-adjusts=\"0,10,0,0,30,0,1050\""));
         assert!(page.contains("src=\"/static/avatar/avatar.js\""));
 
         let bare = profile_page(

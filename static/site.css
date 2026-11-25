@@ -1234,6 +1234,16 @@ svg {
   inline-size: fit-content;
 }
 
+.character__slot {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.character__adjust {
+  font-variant-numeric: tabular-nums;
+}
+
 .character__presets {
   display: grid;
   gap: var(--space-3);
