@@ -990,6 +990,10 @@ fn avatar_stage(locale: Locale, i18n: &I18n, assets: &AssetUrls, stage: &AvatarS
                 (i18n.t(locale, "character.preview.unavailable"))
             }
             p id="character-preview-status" class="character__viewer-status" role="status" aria-live="polite" {}
+            // Hidden until the island has drawn once: a poster button that cannot make a poster is a broken promise.
+            button type="button" class="button character__poster" data-poster hidden {
+                (i18n.t(locale, "character.poster.save"))
+            }
             script type="module" src=(script) {}
         }
     }
@@ -4622,6 +4626,11 @@ mod tests {
         assert!(page.contains("data-garments-a=\"models/wardrobe/tee_a.glb\""));
         assert!(page.contains("data-adjusts=\"-\""));
         assert!(page.contains("src=\"/static/avatar/avatar.js\""));
+        assert!(page.contains("data-poster"));
+        assert!(
+            page.contains("class=\"button character__poster\" data-poster hidden"),
+            "the poster button waits for the island"
+        );
     }
 
     #[test]

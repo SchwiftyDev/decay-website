@@ -682,3 +682,19 @@ Favourites carousel (five invented games), a forty-card Recommended wall and pla
 tree predates them and only `deploy_pages.sh` can replace it, which needs `CLOUDFLARE_API_TOKEN`. Until that credential
 exists the live static home stays dishonest, and `/experiences` stays a 404 because the Worker's copy of the dynamic
 prefixes has not been deployed either.
+
+**A garment shows itself before anyone wears it.** The five shipped garments are catalogue rows with facts and
+versions, so the only way to learn what one looked like was to sign in, wear it and open the editor. `AssetView.preview`
+now carries an `AvatarStage` built by `preview_of` through the same `avatar_stage_for` helper the editor and profiles
+use: the one piece on the platform's first body, with no store read behind it, so a signed-out reader sees it and a
+deployment that lacks a preview bundle renders no stage rather than an empty canvas. The asset page is the third caller
+of the island, and the live drill checks that page carries the piece (twenty-seven steps).
+
+**The look saves itself as a picture.** The island could draw a look but nothing could take it away. The viewer now
+carries a `Save poster` button, hidden until a frame exists, and `avatar.js` draws once more and reads that frame back
+with `canvas.toBlob` - the read-back is why the context asks for `preserveDrawingBuffer`, which a browser otherwise
+clears after compositing. Nothing in this project renders images on the server, so a poster is the only honest image of
+a look: it is exactly the pixels the reader had. The button lives in `avatar_stage`, so the editor, a profile and a
+catalogue page all offer it, and a deployment without the island shows no button rather than a dead one.
+`javascript_bytes` moved to 17,408 (measured 16,490) and the whole-script total to 40,960, which is 279 bytes of
+headroom: the next script change has to pay for itself.

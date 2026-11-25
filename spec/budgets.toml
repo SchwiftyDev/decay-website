@@ -22,7 +22,7 @@ html_uncompressed_bytes = 100_000
 # enhancement" limit, not the size of the whole shipped set. 14 KiB is the D8
 # island host budget; the body viewer measured 12,315 bytes and is the largest
 # first-party script.
-javascript_bytes = 15_872         # raised for the per-piece adjustment transform; measured below
+javascript_bytes = 17_408         # raised for the adjustment transform and the poster read-back; measured below
 # The whole set of first-party scripts the shell can serve. Measured 36,506 on
 # 2026-11-24 (carousel, drag, avatar, viewer, viewer-hint, date-entry); 40 KiB
 # leaves room for one more island step without hiding growth.

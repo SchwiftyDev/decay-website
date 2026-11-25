@@ -1141,6 +1141,16 @@ svg {
   margin-block-end: var(--space-3, 0.75rem);
 }
 
+/* The poster button belongs to the viewer. `hidden` alone is not enough, because the button rule in the product layer
+ * sets its own display and author styles beat the UA stylesheet. */
+.character__poster {
+  margin-block-start: var(--space-3, 0.75rem);
+}
+
+.character__poster[hidden] {
+  display: none;
+}
+
 .character__viewer-canvas {
   display: block;
   inline-size: 100%;

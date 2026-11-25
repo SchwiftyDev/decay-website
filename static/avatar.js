@@ -21,7 +21,12 @@ function start(canvas, status) {
     if (status) status.textContent = message;
     canvas.setAttribute("aria-busy", "false");
   };
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: true });
+  // `preserveDrawingBuffer` is what lets the poster button read the frame back after the browser has composited it.
+  const gl = canvas.getContext("webgl2", {
+    alpha: false,
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
   if (!gl) {
     fail(canvas.dataset.unavailable);
     return;
@@ -37,6 +42,8 @@ function start(canvas, status) {
   const wornGarments = () => (select?.value === bodyB ? garmentsB : garmentsA);
   const loading = canvas.dataset.loading || "";
   const unavailable = canvas.dataset.unavailable || "";
+  // The page's own poster button, if it has one; it stays hidden until there is a frame worth saving.
+  const poster = canvas.closest(".character__viewer")?.querySelector("[data-poster]");
 
   const vertex = `#version 300 es
 layout(location=0) in vec3 p;
@@ -392,6 +399,7 @@ void main() {
       }
       scene = body;
       draw();
+      if (poster) poster.hidden = false;
       if (status) status.textContent = "";
     } catch {
       if (token === generation) fail(unavailable);
@@ -434,6 +442,24 @@ void main() {
     else return;
     event.preventDefault();
     draw();
+  });
+  // The poster is the frame on screen, read back as a PNG. Drawing first means the click never saves a stale or
+  // blank buffer, whatever the browser did to it since the last paint.
+  poster?.addEventListener("click", () => {
+    draw();
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        fail(unavailable);
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "decay-look.png";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    }, "image/png");
   });
   new ResizeObserver(draw).observe(canvas);
   gl.enable(gl.DEPTH_TEST);

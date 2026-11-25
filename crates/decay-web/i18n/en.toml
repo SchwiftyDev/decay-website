@@ -114,6 +114,7 @@
 "character.preview.label" = "3D preview of your saved body. Drag or use the arrow keys to turn it."
 "character.preview.loading" = "Loading preview…"
 "character.preview.unavailable" = "The 3D preview could not load. The form still saves your character."
+"character.poster.save" = "Save poster"
 "character.editor.conflict" = "Somebody else saved revision {current} while this form was open. Your values are still here; save again to replace theirs."
 
 "listings.previous" = "Previous games"

@@ -212,6 +212,10 @@ def main():
         "the catalogue page draws the garment it describes",
         status == 200 and "models/wardrobe/tee_a.glb" in page and 'class="asset__preview"' in page,
     )
+    step(
+        "the drawn look offers a poster",
+        status == 200 and 'data-poster hidden' in page,
+    )
     status, url, page = request(f"/catalog/{tee}/wear", {"csrf_token": token or ""})
     step(
         "wearing from the catalogue saves the look",

@@ -26,7 +26,7 @@ pub const MAX_SINGLE_ASSET_BYTES: u64 = 262_144;
 /// total caps (`spec/cloudflare.toml`) remain the outer limit for what may be served.
 pub const MAX_TOTAL_ASSET_BYTES: u64 = 8_388_608;
 /// Maximum size of the first-party JavaScript island.
-pub const MAX_JAVASCRIPT_BYTES: u64 = 15_872;
+pub const MAX_JAVASCRIPT_BYTES: u64 = 17_408;
 
 const REQUIRED_ASSETS: &[&str] = &[
     "tokens.css",
