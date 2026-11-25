@@ -608,6 +608,23 @@ stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `ch
 `clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
 function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
 
+**The signed-in journey is drilled against production, not assumed.** `scripts/drill_live.py` walks the deployed
+surface with a real session and erases what it made: the `/welcome` gate, `/home`, the editor and its wardrobe, a save,
+the reload, `/v1/character`, the profile, the catalog, friends, settings and erasure - fourteen steps, all green on
+2026-11-25. `scripts/provision_drill.py` writes the account and session rows the Discord callback would write, because
+signup is Discord-only; it uses `recently_authenticated` because erasure refuses a merely `authenticated` session with
+a redirect to sign in again, and `--clean` removes every row it made. `scripts/audit_live.py` is the other half: it
+crawls the public tree and prints every same-origin target that is not 200, reporting a redirect rather than following
+it, because following `/auth/discord/start` once made the audit read Discord's own bundles as if they were ours.
+
+**Four things the drill taught that the code did not say out loud.** Signup answers `405` to a posted handle and
+password by design - Discord is the only way in - so no script can create an account through the site. A fresh
+account is pinned to `/welcome` until it has a display name and a birth date, which is why `/character` redirected
+there before the row was complete. The danger zone's confirmation is the literal word `delete`, not the handle, and a
+wrong value re-renders settings with `400` rather than deleting anything. And a session pseudonym may carry only
+ASCII letters, digits, `_` and `-`: a hand-written row with a colon makes every page answer `503` with "stored
+pseudonym invalid" instead of signing the viewer in, which is a 5xx caused entirely by the row.
+
 **What the live site still gets wrong.** The signed-out home page served by Pages still carries a fabricated
 Favourites carousel (five invented games), a forty-card Recommended wall and placeholder friend avatars linking to
 `/users/2/star`, which 404s. The honest rails exist in the origin template and in the renderer; the checked-in Pages
