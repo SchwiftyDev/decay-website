@@ -130,6 +130,8 @@ pub struct AssetUrls {
     pub body_a_glb: Option<String>,
     /// Immutable URL for the Body B preview bundle.
     pub body_b_glb: Option<String>,
+    /// Immutable URLs for the wardrobe preview bundles, keyed `<slug>_<a|b>`.
+    pub wardrobe_previews: BTreeMap<String, String>,
 }
 
 impl AssetUrls {
@@ -167,6 +169,21 @@ impl AssetUrls {
             avatar_js: store.url_with_prefix(prefix, "avatar.js"),
             body_a_glb: store.url_with_prefix(prefix, "models/body_a.glb"),
             body_b_glb: store.url_with_prefix(prefix, "models/body_b.glb"),
+            // A preview the deployment does not carry is simply absent, which is what the island checks before it
+            // asks for one; the shipped pieces are the same table the form offers.
+            wardrobe_previews: crate::cli::first_party_garments()
+                .iter()
+                .flat_map(|garment| {
+                    ["a", "b"].into_iter().filter_map(move |side| {
+                        store
+                            .url_with_prefix(
+                                prefix,
+                                &format!("models/wardrobe/{}_{side}.glb", garment.slug),
+                            )
+                            .map(|url| (format!("{}_{side}", garment.slug), url))
+                    })
+                })
+                .collect(),
         })
     }
 }

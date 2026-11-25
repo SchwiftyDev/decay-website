@@ -31,6 +31,10 @@ function start(canvas, status) {
   const modelB = canvas.dataset.modelB;
   const bodyA = canvas.dataset.bodyA;
   const bodyB = canvas.dataset.bodyB;
+  // The worn pieces, as preview bundles beside the body: one list per body, because a garment is fitted to each.
+  const garmentsA = (canvas.dataset.garmentsA || "").split(/\s+/).filter(Boolean);
+  const garmentsB = (canvas.dataset.garmentsB || "").split(/\s+/).filter(Boolean);
+  const wornGarments = () => (select?.value === bodyB ? garmentsB : garmentsA);
   const loading = canvas.dataset.loading || "";
   const unavailable = canvas.dataset.unavailable || "";
 
@@ -304,22 +308,33 @@ void main() {
     gl.bindVertexArray(null);
   };
 
+  const parseCached = (url) => {
+    let parsed = cached.get(url);
+    if (!parsed) {
+      parsed = fetch(url, { credentials: "same-origin" }).then((response) => {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.arrayBuffer();
+      }).then(parseGlb);
+      cached.set(url, parsed);
+    }
+    return parsed;
+  };
+
   const load = async (url) => {
     const token = ++generation;
     if (status) status.textContent = loading;
     canvas.setAttribute("aria-busy", "true");
     try {
-      let parsed = cached.get(url);
-      if (!parsed) {
-        parsed = fetch(url, { credentials: "same-origin" }).then((response) => {
-          if (!response.ok) throw new Error(String(response.status));
-          return response.arrayBuffer();
-        }).then(parseGlb);
-        cached.set(url, parsed);
-      }
-      const gltf = await parsed;
+      const gltf = await parseCached(url);
       if (token !== generation) return;
-      scene = build(gltf);
+      const body = build(gltf);
+      // Every worn piece shares the body's space, so it draws with the body's own centring and scale.
+      for (const garmentUrl of wornGarments()) {
+        const garment = build(await parseCached(garmentUrl));
+        if (token !== generation) return;
+        body.draws.push(...garment.draws);
+      }
+      scene = body;
       draw();
       if (status) status.textContent = "";
     } catch {
@@ -331,6 +346,10 @@ void main() {
 
   const currentUrl = () => (select?.value === bodyB ? modelB : modelA);
   select?.addEventListener("change", () => load(currentUrl()));
+  // A wardrobe change redraws immediately, so choosing a hat shows the hat rather than waiting for a save.
+  for (const slot of document.querySelectorAll('select[id^="slot-"]')) {
+    slot.addEventListener("change", () => load(currentUrl()));
+  }
 
   canvas.addEventListener("pointerdown", (event) => {
     dragging = true;

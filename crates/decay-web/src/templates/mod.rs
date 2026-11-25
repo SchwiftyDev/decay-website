@@ -732,6 +732,32 @@ pub struct CharacterSlot {
     pub worn: String,
 }
 
+/// The worn pieces' preview URLs for one body, space separated: what the island draws over the body.
+///
+/// A pin with no preview bundle is left out rather than guessed at, so a deployment that lacks the previews draws the
+/// body alone instead of failing the whole island.
+fn garment_urls(view: &CharacterView, assets: &AssetUrls, side: &str) -> String {
+    let mut urls: Vec<&str> = Vec::new();
+    for slot in &view.wardrobe {
+        if slot.worn.is_empty() {
+            continue;
+        }
+        let Some(garment) = crate::cli::first_party_garments()
+            .iter()
+            .find(|garment| format!("{}@1", garment.id) == slot.worn)
+        else {
+            continue;
+        };
+        if let Some(url) = assets
+            .wardrobe_previews
+            .get(&format!("{}_{side}", garment.slug))
+        {
+            urls.push(url.as_str());
+        }
+    }
+    urls.join(" ")
+}
+
 /// The nine proportion channels, each an integer the server bounds at 900 to 1100 per-mille.
 fn fit_fieldset(locale: Locale, i18n: &I18n, fit: &[(String, u32)]) -> Markup {
     html! {
@@ -819,6 +845,8 @@ pub fn character_editor_page(
                         data-body-b=(body_b.value)
                         data-model-a=(model_a)
                         data-model-b=(model_b)
+                        data-garments-a=(garment_urls(view, assets, "a"))
+                        data-garments-b=(garment_urls(view, assets, "b"))
                         data-loading=(i18n.t(locale, "character.preview.loading"))
                         data-unavailable=(i18n.t(locale, "character.preview.unavailable"))
                     {
@@ -3604,6 +3632,10 @@ mod tests {
         assert!(page.contains("type=\"module\" src=\"/static/avatar/avatar.js\""));
         assert!(page.contains("data-model-a=\"/static/a/models/body_a.glb\""));
         assert!(page.contains("data-model-b=\"/static/b/models/body_b.glb\""));
+        // The island is told which pieces to draw; a deployment without preview bundles emits the attributes empty,
+        // which the island reads as "draw the body alone" rather than as a failure.
+        assert!(page.contains("data-garments-a="));
+        assert!(page.contains("data-garments-b="));
         assert!(!page.contains("<script>alert"));
         assert_eq!(page.matches("id=\"character-preview\"").count(), 1);
 

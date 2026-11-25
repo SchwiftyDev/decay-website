@@ -608,6 +608,17 @@ stylesheet edit has to be copied to `deploy/cloudflare/edge/site.css` before `ch
 `clippy::too_many_lines` at 100 lines applies to the `maud` page functions: the fix is to lift a fieldset into its own
 function (`fit_fieldset`, `wardrobe_fieldset`), never an allow.
 
+**The island draws the wardrobe it offers.** `decay/tools/avatar/export_wardrobe_preview.py` writes one decimated,
+unskinned preview per piece per body into `static/models/wardrobe/` (10 files, 306 KB), reusing the cooker's region
+predicates and builder so a preview cannot disagree with the piece it previews. `AssetUrls::wardrobe_previews` maps
+`<slug>_<a|b>` to an immutable URL, the page emits `data-garments-a`/`data-garments-b` as space-separated URLs for the
+worn pieces, and `avatar.js` parses each bundle with the same GLB reader it uses for the body and pushes the garment
+primitives into the body's draw list - they share the body's space, so they share its centring and scale, and a slot
+change reloads immediately instead of waiting for a save. A garment with no preview bundle is simply left out of the
+attribute, so a deployment that lacks the files draws the body alone. `static_total_bytes` is now 2 MiB (measured
+1,262,645) because ten preview bundles do not fit in one; `single_asset_bytes` is unchanged and the largest piece is
+153,788.
+
 **The signed-in journey is drilled against production, not assumed.** `scripts/drill_live.py` walks the deployed
 surface with a real session and erases what it made: the `/welcome` gate, `/home`, the editor and its wardrobe, a save,
 the reload, `/v1/character`, the profile, the catalog, friends, settings and erasure - fourteen steps, all green on

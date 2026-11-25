@@ -114,6 +114,10 @@ def main():
         status == 200 and "1020" in page and f'value="{TEE}" selected' in page,
         f"{status}",
     )
+    step(
+        "the preview is told which pieces to draw",
+        "models/wardrobe/tee_a.glb" in page and "models/wardrobe/beanie_a.glb" in page,
+    )
 
     status, url, body = request("/v1/character")
     try:
