@@ -1270,7 +1270,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 
 /* The 22px red badge sits at its slot's top-right inside a 32px button, clipped to the content box. The selector
    was lost - the block below it had none - so it styles nothing; the rule returns with the Friends badge in Phase 5
-   of tempplan/E-consistency-refactor.md rather than being guessed at here. */
+   of plans/TempPlan/E-WEBSITE-CONSISTENCY.md rather than being guessed at here. */
 /* Sign in and sign up use Settings' rows: hairline sections, a label on the left, a pill input on the
    right. They own no width - the column is .main__inner's, exactly as on every other page. */.auth-form{
   margin: 0;
