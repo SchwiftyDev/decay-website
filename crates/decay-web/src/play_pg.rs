@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::error::{Error, Result};
 use crate::ids::{ExperienceId, Pseudonym};
 
-use super::play::{Consume, LaunchCode, LaunchCodeStore, LaunchIntent, LaunchTicket, Origin};
+use super::play::{Consume, LaunchCode, LaunchCodeStore, LaunchIntent, LaunchTicket, Origin, Take};
 
 /// Postgres launch codes.
 #[derive(Clone, Debug)]
@@ -114,5 +114,58 @@ impl LaunchCodeStore for PgLaunchCodeStore {
         .await?;
         transaction.commit().await?;
         Ok(Consume::Consumed(intent))
+    }
+
+    async fn take(&self, code: &LaunchCode, origin: &Origin, now: i64) -> Result<Take> {
+        let mut transaction = self.pool.begin().await?;
+        let row = sqlx::query(
+            "SELECT account_pseudonym, experience, jti, origin, expires_at, consumed_at \
+             FROM launch_code WHERE code_hash = $1 FOR UPDATE",
+        )
+        .bind(code.hash().as_slice())
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let Some(row) = row else {
+            return Ok(Take::Unknown);
+        };
+        let expires_at: i64 = row.try_get("expires_at")?;
+        let stored_origin: String = row.try_get("origin")?;
+        let stored_account: String = row.try_get("account_pseudonym")?;
+        let consumed_at: Option<i64> = row.try_get("consumed_at")?;
+        if stored_origin != origin.as_str() {
+            return Ok(Take::Mismatch);
+        }
+        let jti: Uuid = row.try_get("jti")?;
+        let experience: Uuid = row.try_get("experience")?;
+        let intent = LaunchIntent {
+            experience: ExperienceId::new(experience),
+            account: Pseudonym::parse(&stored_account)
+                .map_err(|error| Error::Parse(format!("stored pseudonym invalid: {error}")))?,
+            jti,
+        };
+        if consumed_at.is_some() {
+            // The retry, inside the code's own minute: a launcher that lost the response binds again rather than being
+            // told its launch never happened. Past the minute the row is swept, so the window is the code's, not ours.
+            transaction.commit().await?;
+            return Ok(Take::Taken(intent));
+        }
+        if now >= expires_at {
+            sqlx::query("DELETE FROM launch_code WHERE code_hash = $1")
+                .bind(code.hash().as_slice())
+                .execute(&mut *transaction)
+                .await?;
+            transaction.commit().await?;
+            return Ok(Take::Expired);
+        }
+        sqlx::query(
+            "UPDATE launch_code SET consumed_at = $2, consumed_jti = $3 WHERE code_hash = $1",
+        )
+        .bind(code.hash().as_slice())
+        .bind(now)
+        .bind(jti)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(Take::Taken(intent))
     }
 }

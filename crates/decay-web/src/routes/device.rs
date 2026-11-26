@@ -231,7 +231,7 @@ pub async fn token_endpoint(
     }
 }
 
-async fn account_labels(
+pub(crate) async fn account_labels(
     state: &AppState,
     account: &crate::ids::Pseudonym,
 ) -> crate::error::Result<(Option<String>, Option<String>)> {

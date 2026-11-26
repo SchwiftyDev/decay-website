@@ -178,6 +178,20 @@ impl DeviceStore for PgDeviceStore {
         Ok(Polled::Approved { account, chain })
     }
 
+    async fn bind(&self, account: &Pseudonym, now: i64) -> Result<Uuid> {
+        let chain = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO device_chain (id, account_pseudonym, counter, created_at, last_rotation) \
+             VALUES ($1, $2, 0, $3, $3)",
+        )
+        .bind(chain)
+        .bind(account.as_str())
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(chain)
+    }
+
     async fn chain(&self, id: Uuid) -> Result<Option<ChainRecord>> {
         let row = sqlx::query(
             "SELECT account_pseudonym, counter, last_rotation, created_at, revoked_at \

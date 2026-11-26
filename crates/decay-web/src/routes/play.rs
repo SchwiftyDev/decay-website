@@ -43,13 +43,15 @@ pub struct PlayResponse {
     pub attempt: String,
 }
 
-/// What a launcher posts to redeem a code: the code and its device chain's refresh token.
+/// What a launcher posts to redeem a code: the code, and its device chain's refresh token when it has one.
 #[derive(Debug, Deserialize)]
 pub struct ExchangeRequest {
     /// The 43-character code from the link.
     pub code: String,
-    /// The launcher's device refresh token, which names the account.
-    pub refresh_token: String,
+    /// The launcher's device refresh token, which names the account. Absent or empty means "bind this PC": the code
+    /// is the proof, because pressing Play in a signed-in browser is the approval.
+    #[serde(default)]
+    pub refresh_token: Option<String>,
 }
 
 /// An accepted exchange. The launcher turns this into a join ticket for its shard.
@@ -59,6 +61,22 @@ pub struct ExchangeResponse {
     pub experience: String,
     /// The launch identity the consumed row keeps.
     pub jti: String,
+    /// A first refresh token, present only when this exchange bound the device. Same shape as a sign-in's, so the
+    /// launcher stores one thing by one code path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    /// The new chain's id, for a later sign-out that names exactly this device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chain: Option<String>,
+    /// The account the code belonged to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// The creator handle, so the launcher can say who is playing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handle: Option<String>,
+    /// The profile display name, when the account has one and no handle exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
 }
 
 /// A named refusal, so a launcher can tell "wrong account" from "expired".
@@ -150,9 +168,23 @@ pub async fn exchange_endpoint(
         return AppError::BadRequest.into_response();
     };
     let now = state.now();
+    // No chain in the request is the player's half of the handshake, not a malformed one: a PC that has never signed
+    // in clicks Play, and the click itself is the approval. See `bind_and_exchange`.
+    if body
+        .refresh_token
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
+    {
+        return bind_and_exchange(&state, &code, now).await;
+    }
     let account = match state
         .device_flow
-        .account_for_token(body.refresh_token.trim(), now)
+        .account_for_token(
+            body.refresh_token.as_deref().unwrap_or_default().trim(),
+            now,
+        )
         .await
     {
         Ok(Some(account)) => account,
@@ -184,6 +216,11 @@ pub async fn exchange_endpoint(
                 Json(ExchangeResponse {
                     experience: intent.experience.into_inner().to_string(),
                     jti: intent.jti.to_string(),
+                    refresh_token: None,
+                    chain: None,
+                    account: None,
+                    handle: None,
+                    display_name: None,
                 })
                 .into_response(),
             )
@@ -206,6 +243,82 @@ pub async fn exchange_endpoint(
             AppError::Unavailable.into_response()
         }
     }
+}
+
+/// Redeem a code for a launcher that has no chain yet, and hand it one.
+///
+/// This is the whole of "pressing Play is the sign-in". The code was minted behind a signed-in session, belongs to one
+/// account, is bound to this origin, works once and lives a minute; the launcher holding it proved everything the
+/// device-approval page would have asked it to prove with a second code. Binding is therefore a signature on a fact the
+/// account already stated, not a new permission: the chain it starts is the same chain a browser approval produces, it
+/// can be revoked from settings like any other, and it dies on the same ninety-day cap.
+///
+/// The refusal words match the chain path on purpose, so a launcher has one vocabulary for one exchange.
+async fn bind_and_exchange(state: &AppState, code: &LaunchCode, now: i64) -> Response {
+    let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
+        return AppError::Unavailable.into_response();
+    };
+    let intent = match state.launch_codes.take(code, &origin, now).await {
+        Ok(play::Take::Taken(intent)) => intent,
+        Ok(play::Take::Mismatch) => {
+            return refusal(
+                StatusCode::FORBIDDEN,
+                "mismatch",
+                "this launch was minted by another site",
+            );
+        }
+        Ok(play::Take::Expired) => {
+            return refusal(StatusCode::GONE, "expired", "this launch code has expired");
+        }
+        Ok(play::Take::Unknown) => {
+            return refusal(
+                StatusCode::GONE,
+                "unknown",
+                "this launch code was never issued or is already spent",
+            );
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "launch code could not be taken for a binding");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    if let Err(error) =
+        state
+            .launch_attempts
+            .report_by_code(code, play::LaunchStatus::Redeemed, now)
+    {
+        tracing::warn!(error = %error, "a bound launch could not be marked on its attempt");
+    }
+    let (refresh, chain) = match state.device_flow.bind(&intent.account, now).await {
+        Ok(bound) => bound,
+        Err(error) => {
+            tracing::error!(error = %error, "a device could not be bound by a launch code");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let (handle, display_name) = match crate::routes::device::account_labels(state, &intent.account)
+        .await
+    {
+        Ok(labels) => labels,
+        Err(error) => {
+            // The chain exists and the code is spent; refusing here would strand a launch that already succeeded over a
+            // missing display name. The launcher shows what it has and learns the rest on its next refresh.
+            tracing::warn!(error = %error, "account labels could not be read for a bound device");
+            (None, None)
+        }
+    };
+    no_store(
+        Json(ExchangeResponse {
+            experience: intent.experience.into_inner().to_string(),
+            jti: intent.jti.to_string(),
+            refresh_token: Some(refresh.expose().to_owned()),
+            chain: Some(chain.to_string()),
+            account: Some(intent.account.as_str().to_owned()),
+            handle,
+            display_name,
+        })
+        .into_response(),
+    )
 }
 
 /// What the page receives when it asks about a launch.

@@ -387,6 +387,13 @@ pub trait DeviceStore: Send + Sync + fmt::Debug {
     /// Every chain an account has, oldest first, for the settings page.
     async fn chains_for(&self, account: &Pseudonym) -> Result<Vec<(Uuid, ChainRecord)>>;
 
+    /// Start a chain for an account with no approval step, and answer its id.
+    ///
+    /// Only the launch handshake uses this, and it is an approval in a different costume: the launch code was minted in
+    /// the account's own signed-in session, is bound to one origin, works once and lives a minute, so a caller holding
+    /// one has already proved what the browser would have asked it to prove a second time.
+    async fn bind(&self, account: &Pseudonym, now: i64) -> Result<Uuid>;
+
     /// Revoke every live chain an account has, and report how many ended.
     async fn revoke_all(&self, account: &Pseudonym, now: i64) -> Result<u64>;
 
@@ -527,6 +534,21 @@ impl DeviceStore for MemoryDeviceStore {
         Ok(Polled::Approved { account, chain })
     }
 
+    async fn bind(&self, account: &Pseudonym, now: i64) -> Result<Uuid> {
+        let chain = Uuid::new_v4();
+        Self::lock(&self.chains)?.insert(
+            chain,
+            ChainRecord {
+                account: account.clone(),
+                counter: 0,
+                last_rotation: now,
+                created_at: now,
+                revoked: false,
+            },
+        );
+        Ok(chain)
+    }
+
     async fn chain(&self, id: Uuid) -> Result<Option<ChainRecord>> {
         Ok(Self::lock(&self.chains)?.get(&id).cloned())
     }
@@ -642,6 +664,13 @@ impl DeviceFlow {
         now: i64,
     ) -> Result<Approval> {
         self.store.approve(user_code.as_str(), account, now).await
+    }
+
+    /// Bind a device to an account without the browser half of the flow, for a caller that proved itself another way.
+    /// Returns the first refresh token and the chain id, which is exactly what [`Self::poll`] hands a launcher.
+    pub async fn bind(&self, account: &Pseudonym, now: i64) -> Result<(ChainToken, Uuid)> {
+        let chain = self.store.bind(account, now).await?;
+        Ok((ChainToken(self.token_for(chain, 0)), chain))
     }
 
     /// What a person is being asked to approve.
@@ -1139,6 +1168,29 @@ mod tests {
             flow.poll(&started.device_code, 1_008).await.expect("poll"),
             Poll::Unknown,
             "an approval that was never collected dies with sign-out-everywhere"
+        );
+    }
+
+    #[tokio::test]
+    async fn f10_a_bound_device_names_its_account_without_a_browser_approval() {
+        let flow = flow();
+        let (refresh, chain) = flow.bind(&account(), 1_000).await.expect("bind");
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_010)
+                .await
+                .expect("lookup"),
+            Some(account()),
+            "a chain started by a launch code authenticates like any other"
+        );
+        // The same chain a browser approval would have produced, so every other rule still applies to it: it appears in
+        // settings, it rotates, and signing out everywhere ends it.
+        assert_eq!(flow.chains_for(&account()).await.expect("chains").len(), 1);
+        assert!(flow.revoke_chain(chain, 1_010).await.expect("revoke"));
+        assert_eq!(
+            flow.account_for_token(refresh.expose(), 1_011)
+                .await
+                .expect("lookup"),
+            None
         );
     }
 

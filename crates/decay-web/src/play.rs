@@ -426,6 +426,24 @@ pub enum Consume {
     Unknown,
 }
 
+/// The answer when the code itself is the capability, which is how a launcher binds a PC by being asked to play.
+///
+/// Same rules as [`Consume`] minus the account comparison, because there is no account to compare: the caller proves
+/// itself with a code that was minted in a signed-in browser session, is bound to one origin, and lives one minute.
+/// Holding it *is* the approval - a person who pressed Play on their own game page should not be handed a device code
+/// to approve a second time.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Take {
+    /// Spent, or retried: the intent, for the code's own minute.
+    Taken(LaunchIntent),
+    /// Another origin minted it. The code is untouched.
+    Mismatch,
+    /// Past its minute. The row is done.
+    Expired,
+    /// Never issued, or already consumed and its minute is over.
+    Unknown,
+}
+
 /// Single-use code storage.
 #[async_trait]
 pub trait LaunchCodeStore: Send + Sync + fmt::Debug {
@@ -442,6 +460,11 @@ pub trait LaunchCodeStore: Send + Sync + fmt::Debug {
         account: &Pseudonym,
         now: i64,
     ) -> Result<Consume>;
+
+    /// Spend a code for whoever holds it, which is what binding a device to a launch needs. Repeatable inside the
+    /// code's minute for the same reason [`Self::consume`] is: a launcher whose response was lost retries, and the
+    /// code it holds is the only thing it can prove.
+    async fn take(&self, code: &LaunchCode, origin: &Origin, now: i64) -> Result<Take>;
 }
 
 #[derive(Clone, Debug)]
@@ -536,6 +559,44 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
         }
         Ok(Consume::Consumed(intent))
     }
+
+    async fn take(&self, code: &LaunchCode, origin: &Origin, now: i64) -> Result<Take> {
+        let mut codes = self
+            .codes
+            .lock()
+            .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
+        let hash = code.hash();
+        let Some((consumed, expires_at, experience, owner, jti, stored_origin)) =
+            codes.get(&hash).map(|p| {
+                (
+                    p.consumed,
+                    p.expires_at,
+                    p.experience,
+                    p.account.clone(),
+                    p.jti,
+                    p.origin.clone(),
+                )
+            })
+        else {
+            return Ok(Take::Unknown);
+        };
+        if stored_origin != *origin {
+            return Ok(Take::Mismatch);
+        }
+        if now >= expires_at {
+            codes.remove(&hash);
+            return Ok(Take::Expired);
+        }
+        let intent = LaunchIntent {
+            experience,
+            account: owner,
+            jti,
+        };
+        if !consumed && let Some(entry) = codes.get_mut(&hash) {
+            entry.consumed = true;
+        }
+        Ok(Take::Taken(intent))
+    }
 }
 
 /// Constant-time check used by stores when comparing stored hashes.
@@ -609,6 +670,55 @@ mod tests {
                 jti: ticket.jti,
             }),
             "a retry by the rightful account gets the same intent, not a second launch and not a refusal"
+        );
+    }
+
+    #[tokio::test]
+    async fn f08_a_code_alone_binds_the_device_that_holds_it() {
+        let store = MemoryLaunchCodeStore::new();
+        let other = Origin::parse("https://evil.example").expect("origin");
+        let experience = ExperienceId::new(Uuid::new_v4());
+        let ticket = mint(&store, experience, account(), &origin(), 1_000)
+            .await
+            .expect("mint");
+        let intent = LaunchIntent {
+            experience,
+            account: account(),
+            jti: ticket.jti,
+        };
+
+        // The origin is still compared, and that is the whole of what a stolen link loses: a code minted for
+        // `decay.example` binds nothing on another site's launcher.
+        assert_eq!(
+            store.take(&ticket.code, &other, 1_001).await.expect("take"),
+            Take::Mismatch,
+            "a foreign origin cannot bind, and the code is not burned by the attempt"
+        );
+        assert_eq!(
+            store
+                .take(&ticket.code, &origin(), 1_001)
+                .await
+                .expect("take"),
+            Take::Taken(intent.clone()),
+            "holding the code is the approval"
+        );
+        // Retried inside the code's minute, which is the window a lost response needs. The caller cannot be told its
+        // launch never happened when it did.
+        assert_eq!(
+            store
+                .take(&ticket.code, &origin(), 1_030)
+                .await
+                .expect("take"),
+            Take::Taken(intent),
+            "a retry inside the minute gets the same intent"
+        );
+        assert_eq!(
+            store
+                .take(&ticket.code, &origin(), 1_100)
+                .await
+                .expect("take"),
+            Take::Expired,
+            "past the minute the code is over"
         );
     }
 
