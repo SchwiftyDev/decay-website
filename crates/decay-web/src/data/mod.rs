@@ -25,6 +25,7 @@ pub mod outbox;
 pub mod presence;
 pub mod publish;
 pub mod schema;
+pub mod search;
 pub mod storage;
 
 pub use accounts::{

@@ -91,8 +91,12 @@ pub async fn request_endpoint(
     let Some(account) = account_id(&state, &session).await else {
         return Redirect::to("/login").into_response();
     };
+    // Forbidden, not a redirect. `http::csrf` documents a missing or mismatched token as a
+    // forbidden response, and every other mutating handler returns 403 through that guard;
+    // these three were the only ones that answered a CSRF failure with a 302 to `/friends`,
+    // which reads as success to a client that does not follow the hop.
     if !csrf_ok(&state, &token, &form.csrf_token) {
-        return Redirect::to("/friends").into_response();
+        return AppError::Forbidden.into_response();
     }
     let handle = form.handle.trim().trim_start_matches('@').to_lowercase();
     let Some(store) = store(&state) else {
@@ -149,8 +153,12 @@ pub async fn accept_endpoint(
     let Some(account) = account_id(&state, &session).await else {
         return Redirect::to("/login").into_response();
     };
+    // Forbidden, not a redirect. `http::csrf` documents a missing or mismatched token as a
+    // forbidden response, and every other mutating handler returns 403 through that guard;
+    // these three were the only ones that answered a CSRF failure with a 302 to `/friends`,
+    // which reads as success to a client that does not follow the hop.
     if !csrf_ok(&state, &token, &form.csrf_token) {
-        return Redirect::to("/friends").into_response();
+        return AppError::Forbidden.into_response();
     }
     let Some(other) = parse_account(&form.account) else {
         return AppError::BadRequest.into_response();
@@ -180,8 +188,12 @@ pub async fn remove_endpoint(
     let Some(account) = account_id(&state, &session).await else {
         return Redirect::to("/login").into_response();
     };
+    // Forbidden, not a redirect. `http::csrf` documents a missing or mismatched token as a
+    // forbidden response, and every other mutating handler returns 403 through that guard;
+    // these three were the only ones that answered a CSRF failure with a 302 to `/friends`,
+    // which reads as success to a client that does not follow the hop.
     if !csrf_ok(&state, &token, &form.csrf_token) {
-        return Redirect::to("/friends").into_response();
+        return AppError::Forbidden.into_response();
     }
     let Some(other) = parse_account(&form.account) else {
         return AppError::BadRequest.into_response();

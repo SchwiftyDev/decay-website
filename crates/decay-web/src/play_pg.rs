@@ -71,11 +71,29 @@ impl LaunchCodeStore for PgLaunchCodeStore {
         let Some(row) = row else {
             return Ok(Consume::Unknown);
         };
-        let consumed_at: Option<i64> = row.try_get("consumed_at")?;
-        if consumed_at.is_some() {
-            return Ok(Consume::Unknown);
-        }
         let expires_at: i64 = row.try_get("expires_at")?;
+        let stored_origin: String = row.try_get("origin")?;
+        let stored_account: String = row.try_get("account_pseudonym")?;
+        let consumed_at: Option<i64> = row.try_get("consumed_at")?;
+        // Ownership first, then the clock, then the spent flag. The order is the rule: a code spent by somebody else
+        // is a `mismatch` and not a `unknown`, and a code retried by its owner is the same intent again, because a
+        // launcher that lost the response must not be told its launch never happened.
+        if stored_origin != origin.as_str() || stored_account != account.as_str() {
+            return Ok(Consume::Mismatch);
+        }
+        let jti: Uuid = row.try_get("jti")?;
+        let experience: Uuid = row.try_get("experience")?;
+        let intent = LaunchIntent {
+            experience: ExperienceId::new(experience),
+            account: Pseudonym::parse(&stored_account)
+                .map_err(|error| Error::Parse(format!("stored pseudonym invalid: {error}")))?,
+            jti,
+        };
+        if consumed_at.is_some() {
+            // The retry path. Nothing is written: the row already holds the `jti` presence is checked against.
+            transaction.commit().await?;
+            return Ok(Consume::Consumed(intent));
+        }
         if now >= expires_at {
             // Match the memory store: an expired code is gone, not a row that answers `expired` forever. A consumed row
             // stays because presence checks the `jti` it recorded, but an unconsumed one has nothing left to protect.
@@ -86,13 +104,6 @@ impl LaunchCodeStore for PgLaunchCodeStore {
             transaction.commit().await?;
             return Ok(Consume::Expired);
         }
-        let stored_origin: String = row.try_get("origin")?;
-        let stored_account: String = row.try_get("account_pseudonym")?;
-        if stored_origin != origin.as_str() || stored_account != account.as_str() {
-            return Ok(Consume::Mismatch);
-        }
-        let jti: Uuid = row.try_get("jti")?;
-        let experience: Uuid = row.try_get("experience")?;
         sqlx::query(
             "UPDATE launch_code SET consumed_at = $2, consumed_jti = $3 WHERE code_hash = $1",
         )
@@ -102,11 +113,6 @@ impl LaunchCodeStore for PgLaunchCodeStore {
         .execute(&mut *transaction)
         .await?;
         transaction.commit().await?;
-        Ok(Consume::Consumed(LaunchIntent {
-            experience: ExperienceId::new(experience),
-            account: Pseudonym::parse(&stored_account)
-                .map_err(|error| Error::Parse(format!("stored pseudonym invalid: {error}")))?,
-            jti,
-        }))
+        Ok(Consume::Consumed(intent))
     }
 }

@@ -1,0 +1,40 @@
+# HELP decay_http_requests_total Completed HTTP requests, bounded by method and status class.
+# TYPE decay_http_requests_total counter
+decay_http_requests_total{method="GET",status="2xx"} 122
+decay_http_requests_total{method="GET",status="3xx"} 104
+decay_http_requests_total{method="GET",status="4xx"} 2
+
+# HELP decay_http_requests_in_flight Requests currently being served.
+# TYPE decay_http_requests_in_flight gauge
+decay_http_requests_in_flight 1
+
+# HELP decay_http_request_duration_seconds HTTP request latency in seconds, bounded by method and status class.
+# TYPE decay_http_request_duration_seconds summary
+decay_http_request_duration_seconds{method="GET",status="4xx",quantile="0"} 0
+decay_http_request_duration_seconds{method="GET",status="4xx",quantile="0.5"} 0
+decay_http_request_duration_seconds{method="GET",status="4xx",quantile="0.9"} 0
+decay_http_request_duration_seconds{method="GET",status="4xx",quantile="0.95"} 0
+decay_http_request_duration_seconds{method="GET",status="4xx",quantile="0.99"} 0
+decay_http_request_duration_seconds{method="GET",status="4xx",quantile="0.999"} 0
+decay_http_request_duration_seconds{method="GET",status="4xx",quantile="1"} 0
+decay_http_request_duration_seconds_sum{method="GET",status="4xx"} 0.0006742
+decay_http_request_duration_seconds_count{method="GET",status="4xx"} 2
+decay_http_request_duration_seconds{method="GET",status="2xx",quantile="0"} 0.0001024
+decay_http_request_duration_seconds{method="GET",status="2xx",quantile="0.5"} 0.0004693789920038855
+decay_http_request_duration_seconds{method="GET",status="2xx",quantile="0.9"} 0.0005253215376536303
+decay_http_request_duration_seconds{method="GET",status="2xx",quantile="0.95"} 0.0005253215376536303
+decay_http_request_duration_seconds{method="GET",status="2xx",quantile="0.99"} 0.0005253215376536303
+decay_http_request_duration_seconds{method="GET",status="2xx",quantile="0.999"} 0.0005253215376536303
+decay_http_request_duration_seconds{method="GET",status="2xx",quantile="1"} 0.0027227
+decay_http_request_duration_seconds_sum{method="GET",status="2xx"} 0.5404878999999999
+decay_http_request_duration_seconds_count{method="GET",status="2xx"} 122
+decay_http_request_duration_seconds{method="GET",status="3xx",quantile="0"} 0.0001271
+decay_http_request_duration_seconds{method="GET",status="3xx",quantile="0.5"} 0.00013029622643822948
+decay_http_request_duration_seconds{method="GET",status="3xx",quantile="0.9"} 0.0006313185245276901
+decay_http_request_duration_seconds{method="GET",status="3xx",quantile="0.95"} 0.0006313185245276901
+decay_http_request_duration_seconds{method="GET",status="3xx",quantile="0.99"} 0.0006313185245276901
+decay_http_request_duration_seconds{method="GET",status="3xx",quantile="0.999"} 0.0006313185245276901
+decay_http_request_duration_seconds{method="GET",status="3xx",quantile="1"} 0.000678
+decay_http_request_duration_seconds_sum{method="GET",status="3xx"} 0.035712
+decay_http_request_duration_seconds_count{method="GET",status="3xx"} 104
+

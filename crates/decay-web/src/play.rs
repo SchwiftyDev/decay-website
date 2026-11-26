@@ -111,6 +111,9 @@ pub struct LaunchTicket {
     pub account: Pseudonym,
     /// Identity of this launch, kept by the consumed row.
     pub jti: Uuid,
+    /// An opaque id the page keeps so it can ask what became of the click. It authorises nothing: it cannot
+    /// redeem, read an account or name a destination.
+    pub attempt: String,
     /// Unix seconds after which the code is refused.
     pub expires_at: i64,
 }
@@ -123,6 +126,252 @@ impl LaunchTicket {
     #[must_use]
     pub fn deep_link(&self) -> String {
         format!("decay://join?code={}", self.code.expose())
+    }
+}
+
+/// How long an attempt is remembered: the code's minute plus ten, so a page polling a second too late reads
+/// `expired` rather than `unknown`.
+pub const ATTEMPT_TTL_SECS: i64 = TICKET_TTL_SECS + 600;
+
+/// How a launch is going, as far as the origin can tell. This is the answer to the only question a page can
+/// honestly ask: not "did the browser hand over a link" — it cannot know — but "did Decay take it".
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LaunchStatus {
+    /// Minted and handed to the page. Nothing has come back yet.
+    Created,
+    /// The launcher exchanged the code: Decay has it.
+    Redeemed,
+    /// The launcher is resolving and starting the game.
+    Launching,
+    /// The launcher saw the game process exist. Evidence, not optimism.
+    Started,
+    /// A named refusal the launcher reported. Terminal.
+    Refused,
+    /// The machine has no device chain. Terminal for this attempt; the page offers sign-in.
+    NeedsSignIn,
+    /// Past its minute with no redemption. Terminal.
+    Expired,
+    /// Nothing is known: never issued, already gone, or the origin restarted.
+    Unknown,
+}
+
+impl LaunchStatus {
+    /// The wire spelling the page and the launcher both read.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Redeemed => "redeemed",
+            Self::Launching => "launching",
+            Self::Started => "started",
+            Self::Refused => "refused",
+            Self::NeedsSignIn => "needs-sign-in",
+            Self::Expired => "expired",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// Parse a reported status. Lowercase only: the vocabulary is closed and one spelling of each word.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "created" => Self::Created,
+            "redeemed" => Self::Redeemed,
+            "launching" => Self::Launching,
+            "started" => Self::Started,
+            "refused" => Self::Refused,
+            "needs-sign-in" => Self::NeedsSignIn,
+            "expired" => Self::Expired,
+            "unknown" => Self::Unknown,
+            _ => return None,
+        })
+    }
+
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Created => 0,
+            Self::Redeemed => 1,
+            Self::Launching => 2,
+            Self::Started => 3,
+            Self::Refused | Self::NeedsSignIn | Self::Expired => 100,
+            Self::Unknown => 100,
+        }
+    }
+
+    /// Whether a report may move an attempt from `self` to `to`.
+    ///
+    /// Two rules, and both are about not lying to the person watching the page:
+    ///
+    /// - **Forward only.** A confused or late reporter cannot walk an attempt back to "still opening" about a
+    ///   launch that has already failed.
+    /// - **A start is evidence.** `refused` and `needs-sign-in` may end a launch that never produced a running
+    ///   process, and may not overwrite one that did: a game that started and then died is a crash, and a crash
+    ///   is the game's own report, not a launch refusal that makes the page offer to install Decay again.
+    #[must_use]
+    pub const fn advances(self, to: Self) -> bool {
+        if self.rank() >= 100 {
+            return false;
+        }
+        if matches!(to, Self::Created | Self::Unknown) {
+            return false;
+        }
+        if to.rank() >= 100 {
+            return !matches!(self, Self::Started);
+        }
+        to.rank() > self.rank()
+    }
+}
+
+#[derive(Debug)]
+struct AttemptEntry {
+    status: LaunchStatus,
+    code_hash: [u8; 32],
+    /// What this attempt is for, kept so signing in can *finish* a launch instead of starting it over. Only a
+    /// route that already holds a browser session reads it; the attempt id alone still reveals nothing.
+    experience: ExperienceId,
+    /// The one account the launch belongs to. A resume from another account is refused by name.
+    account: Pseudonym,
+    expires_at: i64,
+}
+
+#[derive(Debug, Default)]
+struct Attempts {
+    by_attempt: HashMap<String, AttemptEntry>,
+    /// Code hash → attempt, so the launcher can report by the only thing it holds. The link stays exactly
+    /// `decay://join?code=…`: adding an attempt to it would put a second identity in a URL that is pasted
+    /// into chats, and the server already knows which attempt a code belongs to.
+    by_code: HashMap<[u8; 32], String>,
+}
+
+/// Launch progress, per attempt. In memory, and deliberately: it describes a sixty-second interaction, so the
+/// honest lifetime is the interaction's. An origin restart inside that window makes every attempt `unknown`,
+/// which is what the page then says — a persisted record would let it claim a launch it can no longer explain.
+#[derive(Clone, Debug, Default)]
+pub struct AttemptRegistry {
+    attempts: Arc<Mutex<Attempts>>,
+}
+
+impl AttemptRegistry {
+    /// An empty registry.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record a freshly minted attempt and the code that names it.
+    pub fn issue(&self, ticket: &LaunchTicket, now: i64) -> Result<()> {
+        let mut state = self.lock()?;
+        expire(&mut state, now);
+        let code_hash = ticket.code.hash();
+        state.by_attempt.insert(
+            ticket.attempt.clone(),
+            AttemptEntry {
+                status: LaunchStatus::Created,
+                code_hash,
+                experience: ticket.experience,
+                account: ticket.account.clone(),
+                expires_at: now.saturating_add(ATTEMPT_TTL_SECS),
+            },
+        );
+        state.by_code.insert(code_hash, ticket.attempt.clone());
+        Ok(())
+    }
+
+    /// Put a fresh code behind an existing attempt: the sign-in continuation.
+    ///
+    /// The attempt id is kept, because the page is already polling it and a continuation that minted a new id would
+    /// leave that page watching a launch that no longer exists. The status goes back to `created`, which is what a
+    /// new handoff is: nothing has been redeemed yet, and anything a previous code achieved stays true because the
+    /// new code carries the same account and the same experience.
+    pub fn reissue(&self, attempt: &str, code_hash: [u8; 32], now: i64) -> Result<bool> {
+        let mut state = self.lock()?;
+        expire(&mut state, now);
+        let Some(previous) = state.by_attempt.get(attempt).map(|entry| entry.code_hash) else {
+            return Ok(false);
+        };
+        state.by_code.remove(&previous);
+        if let Some(entry) = state.by_attempt.get_mut(attempt) {
+            entry.code_hash = code_hash;
+            entry.status = LaunchStatus::Created;
+            entry.expires_at = now.saturating_add(ATTEMPT_TTL_SECS);
+        }
+        state.by_code.insert(code_hash, attempt.to_owned());
+        Ok(true)
+    }
+
+    /// What this attempt is for and whose it is, for the one caller that must know both: the sign-in continuation,
+    /// which is only reachable with a browser session and so cannot be used to enumerate anything.
+    pub fn binding(&self, attempt: &str, now: i64) -> Result<Option<(ExperienceId, Pseudonym)>> {
+        let mut state = self.lock()?;
+        expire(&mut state, now);
+        Ok(state
+            .by_attempt
+            .get(attempt)
+            .map(|entry| (entry.experience, entry.account.clone())))
+    }
+
+    /// Report progress by attempt id. Returns the status the attempt holds afterwards, which may be further
+    /// along than the report.
+    pub fn report(&self, attempt: &str, to: LaunchStatus, now: i64) -> Result<LaunchStatus> {
+        let mut state = self.lock()?;
+        expire(&mut state, now);
+        Ok(advance(&mut state, attempt, to))
+    }
+
+    /// Report progress by the code the launcher holds.
+    pub fn report_by_code(
+        &self,
+        code: &LaunchCode,
+        to: LaunchStatus,
+        now: i64,
+    ) -> Result<LaunchStatus> {
+        let mut state = self.lock()?;
+        expire(&mut state, now);
+        let Some(attempt) = state.by_code.get(&code.hash()).cloned() else {
+            return Ok(LaunchStatus::Unknown);
+        };
+        Ok(advance(&mut state, &attempt, to))
+    }
+
+    /// What the page is told. An expired or unknown attempt is `Unknown` rather than an error, because "nothing
+    /// is known" is the useful answer and a 404 is not.
+    pub fn read(&self, attempt: &str, now: i64) -> Result<LaunchStatus> {
+        let mut state = self.lock()?;
+        expire(&mut state, now);
+        Ok(state
+            .by_attempt
+            .get(attempt)
+            .map_or(LaunchStatus::Unknown, |entry| entry.status))
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Attempts>> {
+        self.attempts
+            .lock()
+            .map_err(|_| Error::Crypto("launch attempt registry lock poisoned".to_owned()))
+    }
+}
+
+fn advance(state: &mut Attempts, attempt: &str, to: LaunchStatus) -> LaunchStatus {
+    let Some(entry) = state.by_attempt.get_mut(attempt) else {
+        return LaunchStatus::Unknown;
+    };
+    if entry.status.advances(to) {
+        entry.status = to;
+    }
+    entry.status
+}
+
+fn expire(state: &mut Attempts, now: i64) {
+    let dead: Vec<String> = state
+        .by_attempt
+        .iter()
+        .filter(|(_, entry)| now >= entry.expires_at)
+        .map(|(attempt, _)| attempt.clone())
+        .collect();
+    for attempt in dead {
+        if let Some(entry) = state.by_attempt.remove(&attempt) {
+            state.by_code.remove(&entry.code_hash);
+        }
     }
 }
 
@@ -139,6 +388,7 @@ pub async fn mint(
         experience,
         account,
         jti: Uuid::new_v4(),
+        attempt: opaque_token()?,
         expires_at: now.saturating_add(TICKET_TTL_SECS),
     };
     store.issue(&ticket, origin).await?;
@@ -157,6 +407,12 @@ pub struct LaunchIntent {
 }
 
 /// The answer to a consume attempt. `Mismatch` and `Expired` do not burn a code that is still valid for its owner.
+///
+/// **`Consumed` is idempotent for its own account.** A launcher that redeemed a code and then lost the response —
+/// a dropped connection, a proxy timeout, a laptop that slept at the wrong moment — retries with the same code and
+/// the same chain. Answering `Unknown` there strands a player whose launch already succeeded, which is the one
+/// failure the status protocol exists to prevent. A *different* account or origin still gets `Mismatch`, so the
+/// relaxation adds no capability: proving you hold the code and the chain already proved everything.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Consume {
     /// Spent by its rightful account from the right origin.
@@ -175,7 +431,9 @@ pub trait LaunchCodeStore: Send + Sync + fmt::Debug {
     /// Store a ticket's hash until its expiry.
     async fn issue(&self, ticket: &LaunchTicket, origin: &Origin) -> Result<()>;
 
-    /// Consume a code exactly once, for one origin and one account. A mismatched origin or account does not burn it.
+    /// Consume a code for one origin and one account. The first call spends it, and every later call by the same
+    /// account and origin gets the same intent back (a retry), which is what makes the exchange safe to repeat. A
+    /// mismatched origin or account does not burn it.
     async fn consume(
         &self,
         code: &LaunchCode,
@@ -243,29 +501,38 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             .lock()
             .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
         let hash = code.hash();
-        let Some((consumed, expires_at)) = codes.get(&hash).map(|p| (p.consumed, p.expires_at))
-        else {
+        // One snapshot, copied out, so the borrow from `get` is over before anything mutates the map.
+        let Some((consumed, expires_at, experience, owner, jti, stored_origin)) = codes.get(&hash).map(|p| {
+            (
+                p.consumed,
+                p.expires_at,
+                p.experience,
+                p.account.clone(),
+                p.jti,
+                p.origin.clone(),
+            )
+        }) else {
             return Ok(Consume::Unknown);
         };
-        if consumed {
-            return Ok(Consume::Unknown);
-        }
         if now >= expires_at {
             codes.remove(&hash);
             return Ok(Consume::Expired);
         }
-        let Some(pending) = codes.get_mut(&hash) else {
-            return Ok(Consume::Unknown);
-        };
-        if pending.origin != *origin || &pending.account != account {
+        // Checked before the consumed flag: a code spent by somebody else must read as `mismatch` rather than as
+        // `unknown`, and a code retried by its owner must not read as either.
+        if stored_origin != *origin || &owner != account {
             return Ok(Consume::Mismatch);
         }
         let intent = LaunchIntent {
-            experience: pending.experience,
-            account: pending.account.clone(),
-            jti: pending.jti,
+            experience,
+            account: owner,
+            jti,
         };
-        pending.consumed = true;
+        if !consumed {
+            if let Some(entry) = codes.get_mut(&hash) {
+                entry.consumed = true;
+            }
+        }
         Ok(Consume::Consumed(intent))
     }
 }
@@ -326,13 +593,110 @@ mod tests {
         assert_eq!(intent.experience, experience);
         assert_eq!(intent.account, account());
         assert_eq!(intent.jti, ticket.jti);
+        // **Idempotent for its own account** (§17's open decision, settled this way in G5). A launcher that lost
+        // the response retries with the same code and the same chain, and it must be told the launch it already
+        // made rather than `unknown`. The test above proves the code is still nobody else's: same origin, same
+        // account, same `jti`, no second launch.
         assert_eq!(
             store
-                .consume(&ticket.code, &origin(), &account(), 1_010)
+                .consume(&ticket.code, &origin(), &account(), 1_011)
                 .await
                 .expect("consume"),
-            Consume::Unknown,
-            "replay is unknown, not a second launch"
+            Consume::Consumed(LaunchIntent {
+                experience,
+                account: account(),
+                jti: ticket.jti,
+            }),
+            "a retry by the rightful account gets the same intent, not a second launch and not a refusal"
+        );
+    }
+
+    #[tokio::test]
+    async fn f08_a_retry_does_not_hand_the_code_to_another_account() {
+        let store = MemoryLaunchCodeStore::new();
+        let experience = ExperienceId::new(Uuid::new_v4());
+        let ticket = mint(&store, experience, account(), &origin(), 1_000)
+            .await
+            .expect("mint");
+        assert!(matches!(
+            store
+                .consume(&ticket.code, &origin(), &account(), 1_001)
+                .await
+                .expect("consume"),
+            Consume::Consumed(_)
+        ));
+        let stranger = Pseudonym::parse("mars").expect("account");
+        assert_eq!(
+            store
+                .consume(&ticket.code, &origin(), &stranger, 1_002)
+                .await
+                .expect("consume"),
+            Consume::Mismatch,
+            "a spent code is a mismatch for anyone else, never a retry"
+        );
+    }
+
+    #[tokio::test]
+    async fn g05_a_resume_keeps_the_attempt_and_puts_a_fresh_code_behind_it() {
+        let registry = AttemptRegistry::new();
+        let store = MemoryLaunchCodeStore::new();
+        let experience = ExperienceId::new(Uuid::new_v4());
+        let ticket = mint(&store, experience, account(), &origin(), 1_000)
+            .await
+            .expect("mint");
+        registry.issue(&ticket, 1_000).expect("issue");
+
+        // The machine had no chain, so the attempt reached `needs-sign-in` and the page offered the continuation.
+        assert_eq!(
+            registry
+                .report(&ticket.attempt, LaunchStatus::NeedsSignIn, 1_010)
+                .expect("report"),
+            LaunchStatus::NeedsSignIn
+        );
+        assert_eq!(
+            registry.binding(&ticket.attempt, 1_010).expect("binding"),
+            Some((experience, account())),
+            "the attempt remembers what it was for and whose it was, which is what a resume needs"
+        );
+
+        let resumed = mint(&store, experience, account(), &origin(), 1_020)
+            .await
+            .expect("mint");
+        assert!(
+            registry
+                .reissue(&ticket.attempt, resumed.code.hash(), 1_020)
+                .expect("reissue"),
+            "the same attempt id takes the new code"
+        );
+        assert_eq!(
+            registry.read(&ticket.attempt, 1_020).expect("read"),
+            LaunchStatus::Created,
+            "a fresh handoff is `created` again: nothing has been redeemed yet"
+        );
+        // The page keeps polling the id it always had, and the launcher that spends the new code reports against
+        // the same attempt — which is the whole point of not minting a second id.
+        assert_eq!(
+            registry
+                .report(&ticket.attempt, LaunchStatus::Redeemed, 1_021)
+                .expect("report"),
+            LaunchStatus::Redeemed
+        );
+        assert_eq!(
+            registry
+                .report_by_code(&resumed.code, LaunchStatus::Launching, 1_022)
+                .expect("report"),
+            LaunchStatus::Launching,
+            "the launcher's code maps to the attempt the page is watching"
+        );
+        assert!(
+            !registry
+                .reissue(&ticket.attempt, resumed.code.hash(), 1_700)
+                .expect("reissue"),
+            "an attempt past its window cannot be resumed"
+        );
+        assert_eq!(
+            registry.binding(&ticket.attempt, 1_200).expect("binding"),
+            None
         );
     }
 
@@ -416,6 +780,125 @@ mod tests {
         assert!(!debug.to_ascii_lowercase().contains("token"));
         assert!(!format!("{:?}", ticket.code).contains(ticket.code.expose()));
         assert!(!format!("{ticket:?}").contains(ticket.code.expose()));
+    }
+
+    #[tokio::test]
+    async fn g5_an_attempt_advances_and_never_goes_backwards() {
+        let registry = AttemptRegistry::new();
+        let store = MemoryLaunchCodeStore::new();
+        let ticket = mint(
+            &store,
+            ExperienceId::new(Uuid::nil()),
+            account(),
+            &origin(),
+            1_000,
+        )
+        .await
+        .expect("mint");
+        registry
+            .issue(&ticket, 1_000)
+            .expect("issue");
+        assert_eq!(
+            registry.read(&ticket.attempt, 1_000).expect("read"),
+            LaunchStatus::Created
+        );
+        // The exchange knows only the code, and the registry still finds the attempt: the link carries one
+        // parameter and always will.
+        assert_eq!(
+            registry
+                .report_by_code(&ticket.code, LaunchStatus::Redeemed, 1_001)
+                .expect("report"),
+            LaunchStatus::Redeemed
+        );
+        assert_eq!(
+            registry
+                .report(&ticket.attempt, LaunchStatus::Started, 1_002)
+                .expect("report"),
+            LaunchStatus::Started
+        );
+        assert_eq!(
+            registry
+                .report(&ticket.attempt, LaunchStatus::Launching, 1_003)
+                .expect("report"),
+            LaunchStatus::Started,
+            "a status never walks backwards, so a late report cannot un-start a launch"
+        );
+        assert_eq!(
+            registry
+                .report(&ticket.attempt, LaunchStatus::Refused, 1_004)
+                .expect("report"),
+            LaunchStatus::Started,
+            "the game was seen running; a later refusal does not erase that"
+        );
+    }
+
+    #[tokio::test]
+    async fn g5_an_attempt_expires_to_unknown_and_an_unknown_id_is_unknown() {
+        let registry = AttemptRegistry::new();
+        let ticket = mint(
+            &MemoryLaunchCodeStore::new(),
+            ExperienceId::new(Uuid::nil()),
+            account(),
+            &origin(),
+            1_000,
+        )
+        .await
+        .expect("mint");
+        registry
+            .issue(&ticket, 1_000)
+            .expect("issue");
+        assert_eq!(
+            registry
+                .read(&ticket.attempt, 1_000 + ATTEMPT_TTL_SECS - 1)
+                .expect("read"),
+            LaunchStatus::Created
+        );
+        assert_eq!(
+            registry
+                .read(&ticket.attempt, 1_000 + ATTEMPT_TTL_SECS)
+                .expect("read"),
+            LaunchStatus::Unknown,
+            "past its life it is unknown, not created"
+        );
+        assert_eq!(
+            registry.read("never-issued-at-all", 1_001).expect("read"),
+            LaunchStatus::Unknown
+        );
+        // An expired attempt's code no longer maps to it either, so a launcher reporting late is told
+        // `unknown` rather than resurrecting the panel.
+        assert_eq!(
+            registry
+                .report_by_code(
+                    &ticket.code,
+                    LaunchStatus::Started,
+                    1_000 + ATTEMPT_TTL_SECS
+                )
+                .expect("report"),
+            LaunchStatus::Unknown
+        );
+    }
+
+    #[test]
+    fn g5_the_status_vocabulary_is_closed() {
+        for status in [
+            LaunchStatus::Created,
+            LaunchStatus::Redeemed,
+            LaunchStatus::Launching,
+            LaunchStatus::Started,
+            LaunchStatus::Refused,
+            LaunchStatus::NeedsSignIn,
+            LaunchStatus::Expired,
+            LaunchStatus::Unknown,
+        ] {
+            assert_eq!(LaunchStatus::parse(status.as_str()), Some(status));
+        }
+        assert!(LaunchStatus::parse("sideways").is_none());
+        assert!(
+            LaunchStatus::parse("Started").is_none(),
+            "the wire is lowercase"
+        );
+        assert!(!LaunchStatus::Unknown.advances(LaunchStatus::Started));
+        assert!(!LaunchStatus::Created.advances(LaunchStatus::Created));
     }
 
     #[test]

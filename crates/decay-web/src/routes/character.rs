@@ -433,7 +433,7 @@ pub async fn character_save_endpoint(
         .csrf
         .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
     {
-        return Redirect::to("/character").into_response();
+        return AppError::Forbidden.into_response();
     }
     let Some(account) = account_id(&state, &session).await else {
         return Redirect::to("/login").into_response();
@@ -911,7 +911,7 @@ async fn form_account(
     };
     let hash = token.hash().as_bytes().to_vec();
     if !state.csrf.verify(csrf_token, &hash, state.now()) {
-        return Err(Redirect::to("/character").into_response());
+        return Err(AppError::Forbidden.into_response());
     }
     match account_id(state, &session).await {
         Some(account) => Ok((account, hash)),

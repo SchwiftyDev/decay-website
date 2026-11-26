@@ -110,7 +110,11 @@ pub async fn welcome_submit_endpoint(
         .csrf
         .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
     {
-        return redirect("/welcome");
+        // Forbidden, not a hop back to the form: `http/csrf.rs` defines a missing or mismatched token
+        // as forbidden, and a 303 to `/welcome` is indistinguishable from "the form was submitted and
+        // rejected for its data" to any client that does not follow it. This was the ninth branch
+        // answering a CSRF failure with something other than 403, found by capturing the refusal.
+        return AppError::Forbidden.into_response();
     }
     let Some(db) = state.db.as_ref() else {
         return AppError::Unavailable.into_response();

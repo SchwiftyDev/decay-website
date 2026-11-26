@@ -55,6 +55,12 @@
   cursor: default;
 }
 
+/* Row actions take the full tap target but a tighter inline pad; without a rule they rendered as
+   21px browser-default buttons. */
+.friend__action {
+  padding-inline: var(--space-3);
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;

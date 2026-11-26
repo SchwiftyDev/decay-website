@@ -70,6 +70,8 @@ pub enum PublicSurface {
     Play,
     /// Redeem a launch code with a launcher device chain (A4).
     PlayExchange,
+    /// Ask what became of a launch, and let a launcher report how far it got (G5).
+    PlayStatus,
     /// Start an editor device authorization (A2).
     DeviceStart,
     /// Collect an approved editor device authorization (A2).
@@ -130,6 +132,8 @@ pub enum PublicSurface {
     ExperiencePage,
     /// Mint one launch code from an experience page.
     ExperiencePlay,
+    /// Finish a launch after signing in: the same attempt, a fresh code (G5).
+    ExperiencePlayResume,
     /// The friends list and the form that sends a request.
     Friends,
     /// Incoming friend requests, which is the same page.
@@ -148,7 +152,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 67] = [
+    pub const ALL: [Self; 69] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -179,6 +183,7 @@ impl PublicSurface {
         Self::Login,
         Self::Play,
         Self::PlayExchange,
+        Self::PlayStatus,
         Self::DeviceStart,
         Self::DeviceToken,
         Self::DeviceRefresh,
@@ -209,6 +214,7 @@ impl PublicSurface {
         Self::Experiences,
         Self::ExperiencePage,
         Self::ExperiencePlay,
+        Self::ExperiencePlayResume,
         Self::Friends,
         Self::FriendRequests,
         Self::FriendRequest,
@@ -252,6 +258,7 @@ impl PublicSurface {
             Self::Login => "/login",
             Self::Play => "/v1/play",
             Self::PlayExchange => "/v1/play/exchange",
+            Self::PlayStatus => "/v1/play/status",
             Self::DeviceStart => "/v1/editor/device",
             Self::DeviceToken => "/v1/editor/device/token",
             Self::DeviceRefresh => "/v1/editor/device/refresh",
@@ -282,6 +289,7 @@ impl PublicSurface {
             Self::Experiences => "/experiences",
             Self::ExperiencePage => "/experiences/{handle}",
             Self::ExperiencePlay => "/experiences/{handle}/play",
+            Self::ExperiencePlayResume => "/experiences/{handle}/play/resume",
             Self::Friends => "/friends",
             Self::FriendRequests => "/friends/requests",
             Self::FriendRequest => "/friends/request",
@@ -328,7 +336,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 67);
+        assert_eq!(PublicSurface::ALL.len(), 69);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

@@ -10,6 +10,7 @@ pub mod api_json;
 pub mod client_ip;
 pub mod csrf;
 pub mod edge;
+pub mod fault;
 pub mod health;
 pub mod metrics;
 pub mod origin;

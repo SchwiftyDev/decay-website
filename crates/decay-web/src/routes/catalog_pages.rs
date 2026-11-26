@@ -248,7 +248,10 @@ pub async fn wear_endpoint(
         .csrf
         .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
     {
-        return redirect_no_store("/catalog");
+        // Forbidden, not a hop. `http/csrf.rs` documents a refused token as a forbidden
+        // response; a 303 to `/catalog` is indistinguishable from the success path for any
+        // client that does not follow the redirect, and hides the refusal from monitoring.
+        return AppError::Forbidden.into_response();
     }
     let Some(asset) = Uuid::parse_str(id.trim()).ok() else {
         return AppError::NotFound.into_response();
@@ -414,7 +417,10 @@ pub async fn favourite_endpoint(
         .csrf
         .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
     {
-        return redirect_no_store("/catalog");
+        // Forbidden, not a hop. `http/csrf.rs` documents a refused token as a forbidden
+        // response; a 303 to `/catalog` is indistinguishable from the success path for any
+        // client that does not follow the redirect, and hides the refusal from monitoring.
+        return AppError::Forbidden.into_response();
     }
     let Some(asset) = Uuid::parse_str(form.asset.trim()).ok() else {
         return AppError::BadRequest.into_response();

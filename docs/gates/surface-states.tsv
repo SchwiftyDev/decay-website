@@ -1,0 +1,499 @@
+listener	path	surface	family	class	state	status	http	sha256	reason
+origin	/	Root	public	public	empty	static			redirects to /home with 308; the target is a page, the redirect has no data state
+origin	/	Root	public	public	one	static			redirects to /home with 308; the target is a page, the redirect has no data state
+origin	/	Root	public	public	full	static			redirects to /home with 308; the target is a page, the redirect has no data state
+origin	/	Root	public	public	error	static			redirects to /home with 308; the target is a page, the redirect has no data state
+origin	/	Root	public	public	refused	static			redirects to /home with 308; the target is a page, the redirect has no data state
+origin	/	Root	public	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/ at HTTP 308 -> /home
+origin	/home	Home	public	public	empty	captured	200	b20e15024f92b90456a930a63df6f79e206dadaeb0d11f0e262babdb6b66923a	captured from http://127.0.0.1:8120/home at HTTP 200
+origin	/home	Home	public	public	one	captured	200	bad8084ecc69236e1aa6cd73893053800b6d22fb3e0da26b23d44dc0e4474de3	captured from http://127.0.0.1:8120/home at HTTP 200
+origin	/home	Home	public	public	full	captured	200	2f863b3ed21632955924cd6111612b3abf42b816018c03bba4c0bae270efffe9	captured from http://127.0.0.1:8120/home at HTTP 200
+origin	/home	Home	public	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/home at HTTP 503
+origin	/home	Home	public	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/home	Home	public	public	unauthorised	captured	200	024478a5b337ee93ff61828c68f1ca2e8c084e3edd3a9f87872db54fe1131099	captured from http://127.0.0.1:8099/home at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/listings	Listings	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/listings at HTTP 308 -> /catalog
+origin	/listings	Listings	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/listings at HTTP 308 -> /catalog
+origin	/listings	Listings	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/listings at HTTP 308 -> /catalog
+origin	/listings	Listings	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/listings at HTTP 503
+origin	/listings	Listings	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/listings	Listings	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/listings at HTTP 308 -> /catalog
+origin	/search	Search	discovery	public	empty	captured	200	bbce9f630c160833585eec61aa565483ae033b858d3d29524c455c138f123749	captured from http://127.0.0.1:8120/search at HTTP 200
+origin	/search	Search	discovery	public	one	captured	200	ded22ea99e663ae71c068a17590ac3048ca3a09327013ad8a9ba637423d1d7a8	captured from http://127.0.0.1:8120/search at HTTP 200
+origin	/search	Search	discovery	public	full	captured	200	2b0a0ad4a3fcbeea2514b32ec0a418a0c1182135862a1896e68d5187156034fc	captured from http://127.0.0.1:8120/search at HTTP 200
+origin	/search	Search	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/search at HTTP 503
+origin	/search	Search	discovery	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/search	Search	discovery	public	unauthorised	captured	200	eb6d455f4ccfd687bc851586d11b2b5b846b0f192cf154d7d66888e0643083ca	captured from http://127.0.0.1:8099/search at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/recent	Recent	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/recent at HTTP 308 -> /catalog?sort=recent
+origin	/recent	Recent	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/recent at HTTP 308 -> /catalog?sort=recent
+origin	/recent	Recent	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/recent at HTTP 308 -> /catalog?sort=recent
+origin	/recent	Recent	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/recent at HTTP 503
+origin	/recent	Recent	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/recent	Recent	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/recent at HTTP 308 -> /catalog?sort=recent
+origin	/discover/favourites	Favourites	social	session	empty	captured	200	f1a27a1cbe72973a750d6ebe7af70739a9d7a1c41ce1ce700916666e4f1a6e4c	captured from http://127.0.0.1:8120/discover/favourites at HTTP 200
+origin	/discover/favourites	Favourites	social	session	one	captured	200	c8c8c8c5d5f0b7a2f56ce40678a7023cf100e9f22e859ba09e29bf0871455094	captured from http://127.0.0.1:8120/discover/favourites at HTTP 200
+origin	/discover/favourites	Favourites	social	session	full	captured	200	8a63db088cbd81df601e596e50b304fea960fdc8e50b95c76eca94d3b518e684	captured from http://127.0.0.1:8120/discover/favourites at HTTP 200
+origin	/discover/favourites	Favourites	social	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/discover/favourites at HTTP 503
+origin	/discover/favourites	Favourites	social	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/discover/favourites	Favourites	social	session	unauthorised	captured	200	8ce1e64d9501988263fbbd39db2873dea85f961ab908611c569f7859701fd5ad	captured from http://127.0.0.1:8099/discover/favourites at HTTP 200 (anonymous page: offers sign-in instead of refusing)
+origin	/discover/popular	Popular	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/popular at HTTP 308 -> /catalog
+origin	/discover/popular	Popular	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/popular at HTTP 308 -> /catalog
+origin	/discover/popular	Popular	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/popular at HTTP 308 -> /catalog
+origin	/discover/popular	Popular	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/discover/popular at HTTP 503
+origin	/discover/popular	Popular	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/discover/popular	Popular	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discover/popular at HTTP 308 -> /catalog
+origin	/discover/trending	Trending	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/trending at HTTP 308 -> /catalog
+origin	/discover/trending	Trending	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/trending at HTTP 308 -> /catalog
+origin	/discover/trending	Trending	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/trending at HTTP 308 -> /catalog
+origin	/discover/trending	Trending	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/discover/trending at HTTP 503
+origin	/discover/trending	Trending	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/discover/trending	Trending	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discover/trending at HTTP 308 -> /catalog
+origin	/discover/promising	Promising	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/promising at HTTP 308 -> /catalog
+origin	/discover/promising	Promising	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/promising at HTTP 308 -> /catalog
+origin	/discover/promising	Promising	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/promising at HTTP 308 -> /catalog
+origin	/discover/promising	Promising	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/discover/promising at HTTP 503
+origin	/discover/promising	Promising	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/discover/promising	Promising	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discover/promising at HTTP 308 -> /catalog
+origin	/discover/recommended	DiscoverRecommended	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/recommended at HTTP 308 -> /catalog
+origin	/discover/recommended	DiscoverRecommended	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/recommended at HTTP 308 -> /catalog
+origin	/discover/recommended	DiscoverRecommended	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/discover/recommended at HTTP 308 -> /catalog
+origin	/discover/recommended	DiscoverRecommended	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/discover/recommended at HTTP 503
+origin	/discover/recommended	DiscoverRecommended	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/discover/recommended	DiscoverRecommended	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discover/recommended at HTTP 308 -> /catalog
+origin	/discovery/{section}	DiscoverySection	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discovery/popular at HTTP 308 (registered /discovery/{section}) -> /catalog
+origin	/discovery/{section}	DiscoverySection	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discovery/popular at HTTP 308 (registered /discovery/{section}) -> /catalog
+origin	/discovery/{section}	DiscoverySection	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discovery/popular at HTTP 308 (registered /discovery/{section}) -> /catalog
+origin	/discovery/{section}	DiscoverySection	discovery	public	error	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/discovery/{section}	DiscoverySection	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/discovery/{section}	DiscoverySection	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/discovery/popular at HTTP 308 (registered /discovery/{section}) -> /catalog
+origin	/users/{id}	User	social	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/users/900001 at HTTP 308 (registered /users/{id}) -> /users/900001/fixtureemptys0c53e17
+origin	/users/{id}	User	social	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/users/900101 at HTTP 308 (registered /users/{id}) -> /users/900101/fixtureones0862d58
+origin	/users/{id}	User	social	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/users/900201 at HTTP 308 (registered /users/{id}) -> /users/900201/fixturefulls0fcc693
+origin	/users/{id}	User	social	public	error	static			redirects to the canonical /users/{number}/{handle} with 308; no data state of its own
+origin	/users/{id}	User	social	public	refused	static			redirects to the canonical /users/{number}/{handle} with 308; no data state of its own
+origin	/users/{id}	User	social	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/users/2561 at HTTP 308 (registered /users/{id}) -> /users/2561/fixtures1328
+origin	/users/me	MyProfile	social	session	empty	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/users/me at HTTP 303 -> /login
+origin	/users/me	MyProfile	social	session	one	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/users/me at HTTP 303 -> /login
+origin	/users/me	MyProfile	social	session	full	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/users/me at HTTP 303 -> /login
+origin	/users/me	MyProfile	social	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/users/me at HTTP 503
+origin	/users/me	MyProfile	social	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/users/me	MyProfile	social	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/users/me at HTTP 303 -> /login
+origin	/users/{id}/{username}	Profile	social	public	empty	captured	200	335ab31d05cb39d8ab70f8d6a7c97c9002d0d99724119201c98d7c21adacb7de	captured from http://127.0.0.1:8120/users/900001/fixtureemptys0c53e17 at HTTP 200 (registered /users/{id}/{username})
+origin	/users/{id}/{username}	Profile	social	public	one	captured	200	dd0111873a4ce642aaedf75ae7e5fbdd88c08f9ad6cd4030fec3e7b27859c476	captured from http://127.0.0.1:8120/users/900101/fixtureones0862d58 at HTTP 200 (registered /users/{id}/{username})
+origin	/users/{id}/{username}	Profile	social	public	full	captured	200	05ddf5df93934d0d66a8566c0914c21b2c2ad9776e5c2e6221de6824980047e4	captured from http://127.0.0.1:8120/users/900201/fixturefulls0fcc693 at HTTP 200 (registered /users/{id}/{username})
+origin	/users/{id}/{username}	Profile	social	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/users/2576/fixtures8286 at HTTP 503 (registered /users/{id}/{username})
+origin	/users/{id}/{username}	Profile	social	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/users/{id}/{username}	Profile	social	public	unauthorised	captured	200	70a3056588a03665b6a390c47955e304b6db289114d9ba47decb3e49a7a8396a	captured from http://127.0.0.1:8099/users/2694/fixtures26e2 at HTTP 200 (anonymous page: offers sign-in instead of refusing) (registered /users/{id}/{username})
+origin	/character	Character	character	public	empty	captured	200	5dea562acbd8317ae8a64eaf2d7c086f7206978f663eda736b9ea5b3216b895c	captured from http://127.0.0.1:8120/character at HTTP 200
+origin	/character	Character	character	public	one	captured	200	e1b3ebfe4cf009e605bb1dea06ef24f27b2f1de25a3297d7d7aaf3b854fa9eee	captured from http://127.0.0.1:8120/character at HTTP 200
+origin	/character	Character	character	public	full	captured	200	68c866ffe2e573e27ba506773911c5c2f9f83a9da22abf2ae82651e15e52f77b	captured from http://127.0.0.1:8120/character at HTTP 200
+origin	/character	Character	character	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/character at HTTP 503
+origin	/character	Character	character	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/character	Character	character	public	unauthorised	captured	200	6bd197c79dac297b93a2be082767c011a4ef96b8e31e4fe61ed53d9b908dd208	captured from http://127.0.0.1:8099/character at HTTP 200 (anonymous page: offers sign-in instead of refusing)
+origin	/v1/character	CharacterRecord	character	session	empty	captured	200	12f644ee5950afcdd0bf4bd771c41ddafe195650863fc3a2c112eef3f545ecaa	captured from http://127.0.0.1:8099/v1/character at HTTP 200
+origin	/v1/character	CharacterRecord	character	session	one	captured	200	74db08cbcd355cbb55d3ab2adbf8b80a33ffbf0232ba575519a678be27738282	captured from http://127.0.0.1:8099/v1/character at HTTP 200
+origin	/v1/character	CharacterRecord	character	session	full	captured	200	12f644ee5950afcdd0bf4bd771c41ddafe195650863fc3a2c112eef3f545ecaa	captured from http://127.0.0.1:8099/v1/character at HTTP 200
+origin	/v1/character	CharacterRecord	character	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/character at HTTP 503
+origin	/v1/character	CharacterRecord	character	session	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/character	CharacterRecord	character	session	unauthorised	captured	401	a5efb0c9a5df6369eaf2d76fb0f62201b58ec9e833621235c72c1ab5115bcfaa	captured from http://127.0.0.1:8099/v1/character at HTTP 401
+origin	/character/presets	CharacterPresetSave	character	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets	CharacterPresetSave	character	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets	CharacterPresetSave	character	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets	CharacterPresetSave	character	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets	CharacterPresetSave	character	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/character/presets at HTTP 403
+origin	/character/presets	CharacterPresetSave	character	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/apply	CharacterPresetApply	character	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/apply	CharacterPresetApply	character	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/apply	CharacterPresetApply	character	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/apply	CharacterPresetApply	character	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/apply	CharacterPresetApply	character	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/character/presets/00000000-0000-0000-0000-000000000000/apply at HTTP 403 (registered /character/presets/{id}/apply)
+origin	/character/presets/{id}/apply	CharacterPresetApply	character	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/delete	CharacterPresetDelete	character	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/delete	CharacterPresetDelete	character	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/delete	CharacterPresetDelete	character	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/delete	CharacterPresetDelete	character	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/presets/{id}/delete	CharacterPresetDelete	character	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/character/presets/00000000-0000-0000-0000-000000000000/delete at HTTP 403 (registered /character/presets/{id}/delete)
+origin	/character/presets/{id}/delete	CharacterPresetDelete	character	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/revisions/{revision}/restore	CharacterRevisionRestore	character	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/revisions/{revision}/restore	CharacterRevisionRestore	character	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/revisions/{revision}/restore	CharacterRevisionRestore	character	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/revisions/{revision}/restore	CharacterRevisionRestore	character	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/character/revisions/{revision}/restore	CharacterRevisionRestore	character	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/character/revisions/1/restore at HTTP 403 (registered /character/revisions/{revision}/restore)
+origin	/character/revisions/{revision}/restore	CharacterRevisionRestore	character	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/exchange	Exchange	discovery	public	empty	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/exchange at HTTP 308 -> /catalog
+origin	/exchange	Exchange	discovery	public	one	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/exchange at HTTP 308 -> /catalog
+origin	/exchange	Exchange	discovery	public	full	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/exchange at HTTP 308 -> /catalog
+origin	/exchange	Exchange	discovery	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/exchange at HTTP 503
+origin	/exchange	Exchange	discovery	public	refused	static			permanent 308 into /catalog; the states that exist are recorded, and a route-level redirect has no data state of its own
+origin	/exchange	Exchange	discovery	public	unauthorised	captured	308	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/exchange at HTTP 308 -> /catalog
+origin	/games/{id}	Game	catalog	public	empty	by-design	404		no game page exists (D10): the route answers the site's own 404 deliberately. Measured at /games/1 (2026-11-25); --probe re-measures, so implementing the page fails this row.
+origin	/games/{id}	Game	catalog	public	one	by-design	404		no game page exists (D10): the route answers the site's own 404 deliberately. Measured at /games/1 (2026-11-25); --probe re-measures, so implementing the page fails this row.
+origin	/games/{id}	Game	catalog	public	full	by-design	404		no game page exists (D10): the route answers the site's own 404 deliberately. Measured at /games/1 (2026-11-25); --probe re-measures, so implementing the page fails this row.
+origin	/games/{id}	Game	catalog	public	error	by-design	404		no game page exists (D10): the route answers the site's own 404 deliberately. Measured at /games/1 (2026-11-25); --probe re-measures, so implementing the page fails this row.
+origin	/games/{id}	Game	catalog	public	refused	by-design	404		no game page exists (D10): the route answers the site's own 404 deliberately. Measured at /games/1 (2026-11-25); --probe re-measures, so implementing the page fails this row.
+origin	/games/{id}	Game	catalog	public	unauthorised	by-design	404		no game page exists (D10): the route answers the site's own 404 deliberately. Measured at /games/1 (2026-11-25); --probe re-measures, so implementing the page fails this row.
+origin	/assets/{hash}/{*path}	Assets	assets	public	empty	captured	200	9503852e548da43840289aadbfade2f9fe628c2508154adce28f3c82b86220ef	captured from http://127.0.0.1:8099/assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/site.css at HTTP 200 (registered /assets/{hash}/{*path})
+origin	/assets/{hash}/{*path}	Assets	assets	public	one	captured	200	9503852e548da43840289aadbfade2f9fe628c2508154adce28f3c82b86220ef	captured from http://127.0.0.1:8099/assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/site.css at HTTP 200 (registered /assets/{hash}/{*path})
+origin	/assets/{hash}/{*path}	Assets	assets	public	full	captured	200	9503852e548da43840289aadbfade2f9fe628c2508154adce28f3c82b86220ef	captured from http://127.0.0.1:8099/assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/site.css at HTTP 200 (registered /assets/{hash}/{*path})
+origin	/assets/{hash}/{*path}	Assets	assets	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/site.css at HTTP 503 (registered /assets/{hash}/{*path})
+origin	/assets/{hash}/{*path}	Assets	assets	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/assets/{hash}/{*path}	Assets	assets	public	unauthorised	captured	200	d33952db7c2737b7c8092b9830ac6656ac62f85aefaef8cbf405ed765df6fedd	captured from http://127.0.0.1:8099/assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/site.css at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /assets/{hash}/{*path})
+origin	/robots.txt	Robots	ops	public	empty	captured	200	331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1	captured from http://127.0.0.1:8120/robots.txt at HTTP 200
+origin	/robots.txt	Robots	ops	public	one	captured	200	331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1	captured from http://127.0.0.1:8120/robots.txt at HTTP 200
+origin	/robots.txt	Robots	ops	public	full	captured	200	331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1	captured from http://127.0.0.1:8120/robots.txt at HTTP 200
+origin	/robots.txt	Robots	ops	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/robots.txt at HTTP 503
+origin	/robots.txt	Robots	ops	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/robots.txt	Robots	ops	public	unauthorised	captured	200	331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1	captured from http://127.0.0.1:8099/robots.txt at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/healthz	Live	ops	public	empty	captured	200	dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22	captured from http://127.0.0.1:8120/healthz at HTTP 200
+origin	/healthz	Live	ops	public	one	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/healthz	Live	ops	public	full	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/healthz	Live	ops	public	error	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/healthz	Live	ops	public	refused	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/healthz	Live	ops	public	unauthorised	captured	200	dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22	captured from http://127.0.0.1:8099/healthz at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/readyz	Ready	ops	public	empty	captured	200	ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b	captured from http://127.0.0.1:8120/readyz at HTTP 200
+origin	/readyz	Ready	ops	public	one	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/readyz	Ready	ops	public	full	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/readyz	Ready	ops	public	error	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/readyz	Ready	ops	public	refused	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+origin	/readyz	Ready	ops	public	unauthorised	captured	200	ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b	captured from http://127.0.0.1:8099/readyz at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/signup	Signup	identity	public	empty	captured	200	7c4aced49b5381dcc2d85dad748d0549141372404fee8fdea67ddf122c535e00	captured from http://127.0.0.1:8120/signup at HTTP 200
+origin	/signup	Signup	identity	public	one	captured	200	7c4aced49b5381dcc2d85dad748d0549141372404fee8fdea67ddf122c535e00	captured from http://127.0.0.1:8120/signup at HTTP 200
+origin	/signup	Signup	identity	public	full	captured	200	7c4aced49b5381dcc2d85dad748d0549141372404fee8fdea67ddf122c535e00	captured from http://127.0.0.1:8120/signup at HTTP 200
+origin	/signup	Signup	identity	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/signup at HTTP 503
+origin	/signup	Signup	identity	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/signup	Signup	identity	public	unauthorised	captured	200	7c4aced49b5381dcc2d85dad748d0549141372404fee8fdea67ddf122c535e00	captured from http://127.0.0.1:8099/signup at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/login	Login	identity	public	empty	captured	200	4beb6cf785c6397d142ed2b6e043e10d3423635f86e0647ad58482524d0adf61	captured from http://127.0.0.1:8120/login at HTTP 200
+origin	/login	Login	identity	public	one	captured	200	04ab22571b0a1b004fd4b52ab3a54ca5e63426b272a72c98fca7324553c72610	captured from http://127.0.0.1:8120/login at HTTP 200
+origin	/login	Login	identity	public	full	captured	200	f7f09063b4d6f9ede4e188890539c8a8cabf985a1906fb0464ac1731f3221231	captured from http://127.0.0.1:8120/login at HTTP 200
+origin	/login	Login	identity	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/login at HTTP 503
+origin	/login	Login	identity	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/login	Login	identity	public	unauthorised	captured	200	5c1f17018afbd076c45ba080393a3deea19f405228a2db9fafd2c17cd795c4b6	captured from http://127.0.0.1:8099/login at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/v1/play	Play	platform	public	empty	captured	200	6d58b20f6636d5ed99d984704cae0428e35b1873b91a30f0bc35087334157f6b	captured from http://127.0.0.1:8099/v1/play at HTTP 200
+origin	/v1/play	Play	platform	public	one	captured	200	3d23422c804b7a9c2c9fe676d91b1bf4d49a976769ff0b1f9f009eed6e3d7e05	captured from http://127.0.0.1:8099/v1/play at HTTP 200
+origin	/v1/play	Play	platform	public	full	captured	200	76abb8f23826410395a989715bab7e047aae2d2f8d021d6b3cb6d8b74678c60d	captured from http://127.0.0.1:8099/v1/play at HTTP 200
+origin	/v1/play	Play	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/play at HTTP 503
+origin	/v1/play	Play	platform	public	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/play	Play	platform	public	unauthorised	captured	401	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/v1/play at HTTP 401
+origin	/v1/play/exchange	PlayExchange	platform	public	empty	static			needs a live launch code: an unknown code is refused 400 by the exchange itself, which is neither a CSRF nor an authentication state
+origin	/v1/play/exchange	PlayExchange	platform	public	one	captured	200	21ae8b784d51b342f2d67691e80b7c91c2f6ec92e48a65f40ec8ad79b16beffc	captured from http://127.0.0.1:8099/v1/play/exchange at HTTP 200
+origin	/v1/play/exchange	PlayExchange	platform	public	full	static			needs a live launch code: an unknown code is refused 400 by the exchange itself, which is neither a CSRF nor an authentication state
+origin	/v1/play/exchange	PlayExchange	platform	public	error	static			needs a live launch code: an unknown code is refused 400 by the exchange itself, which is neither a CSRF nor an authentication state
+origin	/v1/play/exchange	PlayExchange	platform	public	refused	captured	403	b947a5ad2fb9493f992f30ddac6cf9842787fdf5aaff268bff1afb575d295007	captured from http://127.0.0.1:8099/v1/play/exchange at HTTP 403
+origin	/v1/play/exchange	PlayExchange	platform	public	unauthorised	static			needs a live launch code: an unknown code is refused 400 by the exchange itself, which is neither a CSRF nor an authentication state
+origin	/v1/play/status	PlayStatus	platform	public	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/play/status	PlayStatus	platform	public	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/play/status	PlayStatus	platform	public	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/play/status	PlayStatus	platform	public	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/play/status	PlayStatus	platform	public	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/play/status	PlayStatus	platform	public	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/editor/device	DeviceStart	platform	public	empty	captured	200	6dc3cbb2db73cc2d921ea2c1f94eb8c0cff82523569ba1e63190e4c8b0fe7c62	captured from http://127.0.0.1:8099/v1/editor/device at HTTP 200
+origin	/v1/editor/device	DeviceStart	platform	public	one	static			device start is stateless: each call mints a fresh code and an approval URL, so the one- and full-account states are the same exchange as empty (captured).
+origin	/v1/editor/device	DeviceStart	platform	public	full	static			device start is stateless: each call mints a fresh code and an approval URL, so the one- and full-account states are the same exchange as empty (captured).
+origin	/v1/editor/device	DeviceStart	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/editor/device at HTTP 503
+origin	/v1/editor/device	DeviceStart	platform	public	refused	static			signed API: the start route carries no CSRF token; an unauthenticated POST is a supported call (captured as unauthorised), so there is no refusal to forge.
+origin	/v1/editor/device	DeviceStart	platform	public	unauthorised	captured	200	84d937bd5ff6687130fb4115926424513b1d2d6b09a518f24c9dbdcf01217aae	captured from http://127.0.0.1:8099/v1/editor/device at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/v1/editor/device/token	DeviceToken	platform	public	empty	static			needs a device code minted by a start; a made-up code is refused 400
+origin	/v1/editor/device/token	DeviceToken	platform	public	one	captured	200	73fc05c03cf53a26b304478c6a0dab115f579cf545f5307121407970d28966b1	captured from http://127.0.0.1:8099/v1/editor/device/token at HTTP 200
+origin	/v1/editor/device/token	DeviceToken	platform	public	full	static			needs a device code minted by a start; a made-up code is refused 400
+origin	/v1/editor/device/token	DeviceToken	platform	public	error	static			needs a device code minted by a start; a made-up code is refused 400
+origin	/v1/editor/device/token	DeviceToken	platform	public	refused	static			needs a device code minted by a start; a made-up code is refused 400
+origin	/v1/editor/device/token	DeviceToken	platform	public	unauthorised	static			needs a device code minted by a start; a made-up code is refused 400
+origin	/v1/editor/device/refresh	DeviceRefresh	platform	public	empty	static			needs a real device chain: without one the endpoint answers 401 (captured), and the states are chain lifetimes rather than page data.
+origin	/v1/editor/device/refresh	DeviceRefresh	platform	public	one	captured	200	79171862029adbeba9cae8614ee7df78d860f78aeb694c559ea278f26f87f9df	captured from http://127.0.0.1:8099/v1/editor/device/refresh at HTTP 200
+origin	/v1/editor/device/refresh	DeviceRefresh	platform	public	full	static			needs a real device chain: without one the endpoint answers 401 (captured), and the states are chain lifetimes rather than page data.
+origin	/v1/editor/device/refresh	DeviceRefresh	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/editor/device/refresh at HTTP 503
+origin	/v1/editor/device/refresh	DeviceRefresh	platform	public	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/editor/device/refresh	DeviceRefresh	platform	public	unauthorised	captured	401	404725003de775170de0e78577955e4df5cc754971c6ee560f652369ee4d5439	captured from http://127.0.0.1:8099/v1/editor/device/refresh at HTTP 401
+origin	/v1/editor/device/status	DeviceStatus	platform	public	empty	static			needs a real device chain: without one the endpoint answers 401 (captured), and the states are chain lifetimes rather than page data.
+origin	/v1/editor/device/status	DeviceStatus	platform	public	one	captured	200	a104a21a644b56865446e8cc516a7c30d8a9640e266b539e5b0c3984131b421a	captured from http://127.0.0.1:8099/v1/editor/device/status at HTTP 200
+origin	/v1/editor/device/status	DeviceStatus	platform	public	full	static			needs a real device chain: without one the endpoint answers 401 (captured), and the states are chain lifetimes rather than page data.
+origin	/v1/editor/device/status	DeviceStatus	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/editor/device/status at HTTP 503
+origin	/v1/editor/device/status	DeviceStatus	platform	public	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/editor/device/status	DeviceStatus	platform	public	unauthorised	captured	401	5f732bb208d060d9e8bf4e3a531827254ae6d0bf3c729cf9853c4032c73c0255	captured from http://127.0.0.1:8099/v1/editor/device/status at HTTP 401
+origin	/v1/editor/device/revoke	DeviceRevoke	platform	public	empty	static			needs a real device chain: without one the endpoint answers 401 (captured), and the states are chain lifetimes rather than page data.
+origin	/v1/editor/device/revoke	DeviceRevoke	platform	public	one	static			needs a real device chain: without one the endpoint answers 401 (captured), and the states are chain lifetimes rather than page data.
+origin	/v1/editor/device/revoke	DeviceRevoke	platform	public	full	static			needs a real device chain: without one the endpoint answers 401 (captured), and the states are chain lifetimes rather than page data.
+origin	/v1/editor/device/revoke	DeviceRevoke	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/editor/device/revoke at HTTP 503
+origin	/v1/editor/device/revoke	DeviceRevoke	platform	public	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/editor/device/revoke	DeviceRevoke	platform	public	unauthorised	captured	401	5f732bb208d060d9e8bf4e3a531827254ae6d0bf3c729cf9853c4032c73c0255	captured from http://127.0.0.1:8099/v1/editor/device/revoke at HTTP 401
+origin	/auth/device	DeviceApprove	identity	session	empty	captured	200	b6c973ea1277ea43abb23ae9167d05f176852fb4e9ec36f15305c3e547b889ef	captured from http://127.0.0.1:8120/auth/device at HTTP 200
+origin	/auth/device	DeviceApprove	identity	session	one	captured	200	39611aaaecd82d9c8c36c11ba90b5f679dbc987de49c0ad0380b78b3538c3ff0	captured from http://127.0.0.1:8120/auth/device at HTTP 200
+origin	/auth/device	DeviceApprove	identity	session	full	captured	200	dcf24f3ae25d87de66ed944dbb36a756f514429cbedde7d063cd61c25231681c	captured from http://127.0.0.1:8120/auth/device at HTTP 200
+origin	/auth/device	DeviceApprove	identity	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/auth/device at HTTP 503
+origin	/auth/device	DeviceApprove	identity	session	refused	captured	403	45c0dca9c50c2efd58b5816f07f42e60117d591760cc65bb3328ca0305bc16c9	captured from http://127.0.0.1:8099/auth/device at HTTP 403
+origin	/auth/device	DeviceApprove	identity	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/auth/device at HTTP 303 -> /login?next=%2Fauth%2Fdevice
+origin	/settings	Settings	settings	session	empty	captured	200	5350e98eebd4b69b1149cf7d70679423def622de1b0c4ee5b13fe240b9e7591f	captured from http://127.0.0.1:8120/settings at HTTP 200
+origin	/settings	Settings	settings	session	one	captured	200	7407d1a934e2616f2d8c7902c376c9c93a9de8d692312bf36aa3e478180dbf9f	captured from http://127.0.0.1:8120/settings at HTTP 200
+origin	/settings	Settings	settings	session	full	captured	200	7791b7e95d1800f65a33af166055882dded54be41b320efb152b77fddf87c988	captured from http://127.0.0.1:8120/settings at HTTP 200
+origin	/settings	Settings	settings	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/settings at HTTP 503
+origin	/settings	Settings	settings	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/settings	Settings	settings	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/settings at HTTP 303 -> /login
+origin	/settings/export	SettingsExport	settings	session	empty	captured	200	aef3427b42bea518b5c5f102aca44cfce92c94c0a58d6b2052461aecc10a5c48	captured from http://127.0.0.1:8120/settings/export at HTTP 200
+origin	/settings/export	SettingsExport	settings	session	one	captured	200	5ed5d68bc5571c11049a4d9cc38b45eb00d137a896851882d7f5019000d07110	captured from http://127.0.0.1:8120/settings/export at HTTP 200
+origin	/settings/export	SettingsExport	settings	session	full	captured	200	83464dcd40126f1b6bbb44d711fb2a00b1a48ce5dbb6c88d370da19d2fea37cf	captured from http://127.0.0.1:8120/settings/export at HTTP 200
+origin	/settings/export	SettingsExport	settings	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/settings/export at HTTP 503
+origin	/settings/export	SettingsExport	settings	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/settings/export	SettingsExport	settings	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/settings/export at HTTP 303 -> /login
+origin	/settings/delete	SettingsDelete	settings	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/delete	SettingsDelete	settings	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/delete	SettingsDelete	settings	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/delete	SettingsDelete	settings	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/delete	SettingsDelete	settings	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/settings/delete at HTTP 403
+origin	/settings/delete	SettingsDelete	settings	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/v1/me	Me	platform	session	empty	captured	200	dd08fd9c9015c8e2d17f5a877cf997c313b96d36b55cf2bfb3af596f14d677b1	captured from http://127.0.0.1:8099/v1/me at HTTP 200
+origin	/v1/me	Me	platform	session	one	captured	200	fa0651c70bf3086a6499f239d59af1fe1ff8a5285b6ca2957dcdd526d1201c53	captured from http://127.0.0.1:8099/v1/me at HTTP 200
+origin	/v1/me	Me	platform	session	full	captured	200	2e0a4ff44882a5fa6d8beb5f92fa839e31eded402358ee26422d7184348591ee	captured from http://127.0.0.1:8099/v1/me at HTTP 200
+origin	/v1/me	Me	platform	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/me at HTTP 503
+origin	/v1/me	Me	platform	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/v1/me	Me	platform	session	unauthorised	captured	401	a5efb0c9a5df6369eaf2d76fb0f62201b58ec9e833621235c72c1ab5115bcfaa	captured from http://127.0.0.1:8099/v1/me at HTTP 401
+origin	/auth/discord/start	DiscordStart	identity	public	empty	static			needs a Discord application; without one the route refuses 403 and there is no flow to walk
+origin	/auth/discord/start	DiscordStart	identity	public	one	static			needs a Discord application; without one the route refuses 403 and there is no flow to walk
+origin	/auth/discord/start	DiscordStart	identity	public	full	static			needs a Discord application; without one the route refuses 403 and there is no flow to walk
+origin	/auth/discord/start	DiscordStart	identity	public	error	static			needs a Discord application; without one the route refuses 403 and there is no flow to walk
+origin	/auth/discord/start	DiscordStart	identity	public	refused	static			needs a Discord application; without one the route refuses 403 and there is no flow to walk
+origin	/auth/discord/start	DiscordStart	identity	public	unauthorised	static			needs a Discord application; without one the route refuses 403 and there is no flow to walk
+origin	/auth/discord/callback	DiscordCallback	identity	public	empty	static			needs a Discord application and a real authorization code; the route answers 400 without them
+origin	/auth/discord/callback	DiscordCallback	identity	public	one	static			needs a Discord application and a real authorization code; the route answers 400 without them
+origin	/auth/discord/callback	DiscordCallback	identity	public	full	static			needs a Discord application and a real authorization code; the route answers 400 without them
+origin	/auth/discord/callback	DiscordCallback	identity	public	error	static			needs a Discord application and a real authorization code; the route answers 400 without them
+origin	/auth/discord/callback	DiscordCallback	identity	public	refused	static			needs a Discord application and a real authorization code; the route answers 400 without them
+origin	/auth/discord/callback	DiscordCallback	identity	public	unauthorised	static			needs a Discord application and a real authorization code; the route answers 400 without them
+origin	/signout	Signout	identity	session	empty	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/signout at HTTP 303 -> /
+origin	/signout	Signout	identity	session	one	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/signout at HTTP 303 -> /
+origin	/signout	Signout	identity	session	full	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/signout at HTTP 303 -> /
+origin	/signout	Signout	identity	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/signout at HTTP 503
+origin	/signout	Signout	identity	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/signout at HTTP 403
+origin	/signout	Signout	identity	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/signout at HTTP 303 -> /login
+origin	/welcome	Welcome	identity	public	empty	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/welcome at HTTP 303 -> /login
+origin	/welcome	Welcome	identity	public	one	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/welcome at HTTP 303 -> /login
+origin	/welcome	Welcome	identity	public	full	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/welcome at HTTP 303 -> /login
+origin	/welcome	Welcome	identity	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/welcome at HTTP 503
+origin	/welcome	Welcome	identity	public	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/welcome at HTTP 403
+origin	/welcome	Welcome	identity	public	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/welcome at HTTP 303 -> /login
+origin	/settings/signout-all	SettingsSignoutAll	settings	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/signout-all	SettingsSignoutAll	settings	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/signout-all	SettingsSignoutAll	settings	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/signout-all	SettingsSignoutAll	settings	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/signout-all	SettingsSignoutAll	settings	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/settings/signout-all at HTTP 403
+origin	/settings/signout-all	SettingsSignoutAll	settings	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/devices/revoke	SettingsDeviceRevoke	settings	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/devices/revoke	SettingsDeviceRevoke	settings	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/devices/revoke	SettingsDeviceRevoke	settings	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/devices/revoke	SettingsDeviceRevoke	settings	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/devices/revoke	SettingsDeviceRevoke	settings	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/settings/devices/revoke at HTTP 403
+origin	/settings/devices/revoke	SettingsDeviceRevoke	settings	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/settings/security	SettingsSecurity	settings	session	empty	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/settings/security at HTTP 303 -> /settings
+origin	/settings/security	SettingsSecurity	settings	session	one	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/settings/security at HTTP 303 -> /settings
+origin	/settings/security	SettingsSecurity	settings	session	full	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8120/settings/security at HTTP 303 -> /settings
+origin	/settings/security	SettingsSecurity	settings	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/settings/security at HTTP 503
+origin	/settings/security	SettingsSecurity	settings	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/settings/security at HTTP 403
+origin	/settings/security	SettingsSecurity	settings	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/settings/security at HTTP 303 -> /login
+origin	/v1/presence	Presence	platform	session	empty	static			signed shard batch: PUT with no shard key answers 503 (captured), GET is 405
+origin	/v1/presence	Presence	platform	session	one	static			signed shard batch: PUT with no shard key answers 503 (captured), GET is 405
+origin	/v1/presence	Presence	platform	session	full	static			signed shard batch: PUT with no shard key answers 503 (captured), GET is 405
+origin	/v1/presence	Presence	platform	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/presence at HTTP 503
+origin	/v1/presence	Presence	platform	session	refused	static			signed shard batch: PUT with no shard key answers 503 (captured), GET is 405
+origin	/v1/presence	Presence	platform	session	unauthorised	static			signed shard batch: PUT with no shard key answers 503 (captured), GET is 405
+origin	/v1/me/presence	MePresence	platform	session	empty	captured	200	4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945	captured from http://127.0.0.1:8099/v1/me/presence at HTTP 200
+origin	/v1/me/presence	MePresence	platform	session	one	captured	200	4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945	captured from http://127.0.0.1:8099/v1/me/presence at HTTP 200
+origin	/v1/me/presence	MePresence	platform	session	full	captured	200	4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945	captured from http://127.0.0.1:8099/v1/me/presence at HTTP 200
+origin	/v1/me/presence	MePresence	platform	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/me/presence at HTTP 503
+origin	/v1/me/presence	MePresence	platform	session	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/me/presence	MePresence	platform	session	unauthorised	captured	401	a5efb0c9a5df6369eaf2d76fb0f62201b58ec9e833621235c72c1ab5115bcfaa	captured from http://127.0.0.1:8099/v1/me/presence at HTTP 401
+origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	empty	captured	200	eb4fe6621e4381ff0d434372a63c4f1bd6107951a008dd736105c7773c51aae4	captured from http://127.0.0.1:8120/creators/fixture-own-empty/analytics at HTTP 200 (registered /creators/{handle}/analytics)
+origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	one	captured	200	e18304e1f973643fb280b1f784a7290149c44e739dfd9c5d35fac9ff4634251c	captured from http://127.0.0.1:8120/creators/fixture-own-one/analytics at HTTP 200 (registered /creators/{handle}/analytics)
+origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	full	captured	200	b3290fcbe1d2bb9351530abfd57619ede9394db3628d4b4864fa9268da0278d5	captured from http://127.0.0.1:8120/creators/fixture-own-full/analytics at HTTP 200 (registered /creators/{handle}/analytics)
+origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/creators/fixture-own-100f57/analytics at HTTP 503 (registered /creators/{handle}/analytics)
+origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/creators/fixture-own/analytics at HTTP 303 (registered /creators/{handle}/analytics) -> /login
+origin	/v1/publish/ticket	PublishTicket	platform	session	empty	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
+origin	/v1/publish/ticket	PublishTicket	platform	session	one	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
+origin	/v1/publish/ticket	PublishTicket	platform	session	full	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
+origin	/v1/publish/ticket	PublishTicket	platform	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/publish/ticket at HTTP 503
+origin	/v1/publish/ticket	PublishTicket	platform	session	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/publish/ticket	PublishTicket	platform	session	unauthorised	captured	401	a5efb0c9a5df6369eaf2d76fb0f62201b58ec9e833621235c72c1ab5115bcfaa	captured from http://127.0.0.1:8099/v1/publish/ticket at HTTP 401 via POST
+origin	/v1/upload/reserve	UploadReserve	platform	session	empty	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
+origin	/v1/upload/reserve	UploadReserve	platform	session	one	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
+origin	/v1/upload/reserve	UploadReserve	platform	session	full	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
+origin	/v1/upload/reserve	UploadReserve	platform	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/upload/reserve at HTTP 503
+origin	/v1/upload/reserve	UploadReserve	platform	session	refused	static			signed API: an unauthenticated POST answers 401, which is the unauthorised state (captured); there is no CSRF token to forge.
+origin	/v1/upload/reserve	UploadReserve	platform	session	unauthorised	captured	401	a5efb0c9a5df6369eaf2d76fb0f62201b58ec9e833621235c72c1ab5115bcfaa	captured from http://127.0.0.1:8099/v1/upload/reserve at HTTP 401 via POST
+origin	/v1/catalog	Catalog	platform	public	empty	captured	200	aade0505f138bb8bee71fe5ac2d4486ef1135001202bf28b4999e3ff6405a4c4	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
+origin	/v1/catalog	Catalog	platform	public	one	captured	200	7a8bf0a08461cf28d5eb1569205997f5cda88b303785d3f7bb1f9df5b21e676d	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
+origin	/v1/catalog	Catalog	platform	public	full	captured	200	294ed3e0623a6fe6af5fbe017f9a76039cc23897205598a33faf3989c9a930c7	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
+origin	/v1/catalog	Catalog	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/catalog at HTTP 503
+origin	/v1/catalog	Catalog	platform	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/v1/catalog	Catalog	platform	public	unauthorised	captured	200	294ed3e0623a6fe6af5fbe017f9a76039cc23897205598a33faf3989c9a930c7	captured from http://127.0.0.1:8099/v1/catalog at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/catalog	Catalogue	catalog	public	empty	captured	200	6cbf3469a01921ebccb91ea543b9602cbc040f3e3d5889db631e76c3944c9428	captured from http://127.0.0.1:8120/catalog at HTTP 200
+origin	/catalog	Catalogue	catalog	public	one	captured	200	bb2cc10d510c55b38fe67232b31ded9b1bb6352589db99f67df8e30a7033a4d9	captured from http://127.0.0.1:8120/catalog at HTTP 200
+origin	/catalog	Catalogue	catalog	public	full	captured	200	4d1836e5c59c3c0cfa9d772796c7391b65979fe8df9e3ab2703a9ca63c21108c	captured from http://127.0.0.1:8120/catalog at HTTP 200
+origin	/catalog	Catalogue	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/catalog at HTTP 503
+origin	/catalog	Catalogue	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/catalog	Catalogue	catalog	public	unauthorised	captured	200	eb6d455f4ccfd687bc851586d11b2b5b846b0f192cf154d7d66888e0643083ca	captured from http://127.0.0.1:8099/catalog at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/catalog/{id}	AssetPage	catalog	public	empty	captured	200	73d2ed403a3d3f0e73e820f2ca4cd4d57a7caa59ce4e4dc0dd1e13f28bda3cd6	captured from http://127.0.0.1:8120/catalog/b4e0a7fd-90bd-5402-a1c7-484a1733ead8 at HTTP 200 (registered /catalog/{id})
+origin	/catalog/{id}	AssetPage	catalog	public	one	captured	200	3498e1a822e9364cad8d6da4a5fd6cbf422709e69fac33c5422e040e795146ff	captured from http://127.0.0.1:8120/catalog/aab3e99c-9526-5b8e-8976-7fc77963bb2f at HTTP 200 (registered /catalog/{id})
+origin	/catalog/{id}	AssetPage	catalog	public	full	captured	200	5a16fcea7e05ffc9e1f60166f9df1d437fe1cbf56bc69570c1ee7d49200919e4	captured from http://127.0.0.1:8120/catalog/d8865715-5688-55b5-87a5-40b7c7143874 at HTTP 200 (registered /catalog/{id})
+origin	/catalog/{id}	AssetPage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/catalog/f0a40f22-426d-4b53-828c-fa3b33c8a453 at HTTP 503 (registered /catalog/{id})
+origin	/catalog/{id}	AssetPage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/catalog/{id}	AssetPage	catalog	public	unauthorised	captured	200	cf50e55431bc82d4b39171a9a5188e885cc05f66a9a2971adc768927a7347150	captured from http://127.0.0.1:8099/catalog/c45f7d2b-0d84-4915-b3ae-d9d72b52690b at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /catalog/{id})
+origin	/catalog/{id}/wear	WearAsset	catalog	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/{id}/wear	WearAsset	catalog	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/{id}/wear	WearAsset	catalog	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/{id}/wear	WearAsset	catalog	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/{id}/wear	WearAsset	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/catalog/e08cffb2-1814-437d-9d88-0b7d937e7bf2/wear at HTTP 403 (registered /catalog/{id}/wear)
+origin	/catalog/{id}/wear	WearAsset	catalog	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/favourite	Favourite	catalog	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/favourite	Favourite	catalog	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/favourite	Favourite	catalog	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/favourite	Favourite	catalog	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/catalog/favourite	Favourite	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/catalog/favourite at HTTP 403
+origin	/catalog/favourite	Favourite	catalog	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/experiences	Experiences	catalog	public	empty	captured	200	7c337a849059c52e389686b477fe24202de88183c706e22e429b490f4f5911f6	captured from http://127.0.0.1:8120/experiences at HTTP 200
+origin	/experiences	Experiences	catalog	public	one	captured	200	2c0255b91d52c94d879cae3e42b726cd536060447c5421560b7890886f36d465	captured from http://127.0.0.1:8120/experiences at HTTP 200
+origin	/experiences	Experiences	catalog	public	full	captured	200	c619128415df5b05fb64cc31e5877d28eaf76ce1c658a45b23f540d2c2c65424	captured from http://127.0.0.1:8120/experiences at HTTP 200
+origin	/experiences	Experiences	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/experiences at HTTP 503
+origin	/experiences	Experiences	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/experiences	Experiences	catalog	public	unauthorised	captured	200	4e1b1242d4775cdb7e7179694e0082b99e766ef60e0f2e555dc44716088c70ec	captured from http://127.0.0.1:8099/experiences at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/experiences/{handle}	ExperiencePage	catalog	public	empty	captured	200	3fdd2b4b85b8e6e64b0c7e078166ab2cf9a49bed3fdc3f775e648eef5990b56a	captured from http://127.0.0.1:8120/experiences/fixture-own-empty at HTTP 200 (registered /experiences/{handle})
+origin	/experiences/{handle}	ExperiencePage	catalog	public	one	captured	200	67ae09aa6cc6f9c2640fc60f3390d762a17a06f0d60f8c2ae0b6fd6dc9012bba	captured from http://127.0.0.1:8120/experiences/fixture-own-one at HTTP 200 (registered /experiences/{handle})
+origin	/experiences/{handle}	ExperiencePage	catalog	public	full	captured	200	cf879b1322bf518f24d349eddba39a390bc484dd0d0a4d52e384118273133db0	captured from http://127.0.0.1:8120/experiences/fixture-own-full at HTTP 200 (registered /experiences/{handle})
+origin	/experiences/{handle}	ExperiencePage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/experiences/fixture-own-100f57 at HTTP 503 (registered /experiences/{handle})
+origin	/experiences/{handle}	ExperiencePage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/experiences/{handle}	ExperiencePage	catalog	public	unauthorised	captured	200	7d6c1c3bd6aefa6ee0f833523ed27f8f32b0313d91a8493ae0045a7ae8f1ae62	captured from http://127.0.0.1:8099/experiences/fixture-own-60a13c at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /experiences/{handle})
+origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/experiences/fixture-own-028901/play at HTTP 403 (registered /experiences/{handle}/play)
+origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	empty	pending			fixture pending (pending: the sign-in continuation needs an attempt bound to a signed-in account); the state cannot be produced yet
+origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	one	pending			fixture pending (pending: the sign-in continuation needs an attempt bound to a signed-in account); the state cannot be produced yet
+origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	full	pending			fixture pending (pending: the sign-in continuation needs an attempt bound to a signed-in account); the state cannot be produced yet
+origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	error	pending			fixture pending (pending: the sign-in continuation needs an attempt bound to a signed-in account); the state cannot be produced yet
+origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	refused	pending			fixture pending (pending: the sign-in continuation needs an attempt bound to a signed-in account); the state cannot be produced yet
+origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	unauthorised	pending			fixture pending (pending: the sign-in continuation needs an attempt bound to a signed-in account); the state cannot be produced yet
+origin	/friends	Friends	social	session	empty	captured	200	036c8e2c331da0093b0e9148ecd860805a7bf6747eea4184b2d94ae46aef793d	captured from http://127.0.0.1:8120/friends at HTTP 200
+origin	/friends	Friends	social	session	one	captured	200	6ef13c58e488dacb5305f9dcc84c57fdcda7844c6f4464c17bb887c3795181b3	captured from http://127.0.0.1:8120/friends at HTTP 200
+origin	/friends	Friends	social	session	full	captured	200	13fc401bda9e1026f516c07a3300ae03d24c4c9b351965784e60ba4f7ec136f2	captured from http://127.0.0.1:8120/friends at HTTP 200
+origin	/friends	Friends	social	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/friends at HTTP 503
+origin	/friends	Friends	social	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/friends	Friends	social	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/friends at HTTP 303 -> /login
+origin	/friends/requests	FriendRequests	social	session	empty	captured	200	036c8e2c331da0093b0e9148ecd860805a7bf6747eea4184b2d94ae46aef793d	captured from http://127.0.0.1:8120/friends/requests at HTTP 200
+origin	/friends/requests	FriendRequests	social	session	one	captured	200	6ef13c58e488dacb5305f9dcc84c57fdcda7844c6f4464c17bb887c3795181b3	captured from http://127.0.0.1:8120/friends/requests at HTTP 200
+origin	/friends/requests	FriendRequests	social	session	full	captured	200	13fc401bda9e1026f516c07a3300ae03d24c4c9b351965784e60ba4f7ec136f2	captured from http://127.0.0.1:8120/friends/requests at HTTP 200
+origin	/friends/requests	FriendRequests	social	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/friends/requests at HTTP 503
+origin	/friends/requests	FriendRequests	social	session	refused	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/requests	FriendRequests	social	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/friends/requests at HTTP 303 -> /login
+origin	/friends/request	FriendRequest	social	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/request	FriendRequest	social	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/request	FriendRequest	social	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/request	FriendRequest	social	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/request	FriendRequest	social	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/friends/request at HTTP 403
+origin	/friends/request	FriendRequest	social	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/accept	FriendAccept	social	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/accept	FriendAccept	social	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/accept	FriendAccept	social	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/accept	FriendAccept	social	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/accept	FriendAccept	social	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/friends/accept at HTTP 403
+origin	/friends/accept	FriendAccept	social	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/remove	FriendRemove	social	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/remove	FriendRemove	social	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/remove	FriendRemove	social	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/remove	FriendRemove	social	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/friends/remove	FriendRemove	social	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/friends/remove at HTTP 403
+origin	/friends/remove	FriendRemove	social	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/follow	Follow	social	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/follow	Follow	social	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/follow	Follow	social	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/follow	Follow	social	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/follow	Follow	social	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/users/follow at HTTP 403
+origin	/users/follow	Follow	social	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/unfollow	Unfollow	social	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/unfollow	Unfollow	social	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/unfollow	Unfollow	social	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/unfollow	Unfollow	social	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/users/unfollow	Unfollow	social	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/users/unfollow at HTTP 403
+origin	/users/unfollow	Unfollow	social	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+admin	/	Index	admin	admin	empty	captured	200	589375c2aba9d2ffec3003614f132e8ae484b616b30c048c3b7b642734563fbc	captured from http://127.0.0.1:9099/ at HTTP 200
+admin	/	Index	admin	admin	one	static			admin index: a fixed list of probe links, identical in every data state
+admin	/	Index	admin	admin	full	static			admin index: a fixed list of probe links, identical in every data state
+admin	/	Index	admin	admin	error	static			admin index: a fixed list of probe links, identical in every data state
+admin	/	Index	admin	admin	refused	static			admin index: a fixed list of probe links, identical in every data state
+admin	/	Index	admin	admin	unauthorised	captured	200	589375c2aba9d2ffec3003614f132e8ae484b616b30c048c3b7b642734563fbc	captured from http://127.0.0.1:9099/ at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+admin	/healthz	Live	admin	admin	empty	captured	200	dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22	captured from http://127.0.0.1:8120/healthz at HTTP 200
+admin	/healthz	Live	admin	admin	one	captured	200	dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22	captured from http://127.0.0.1:8120/healthz at HTTP 200
+admin	/healthz	Live	admin	admin	full	captured	200	dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22	captured from http://127.0.0.1:8120/healthz at HTTP 200
+admin	/healthz	Live	admin	admin	error	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+admin	/healthz	Live	admin	admin	refused	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+admin	/healthz	Live	admin	admin	unauthorised	captured	200	dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22	captured from http://127.0.0.1:8099/healthz at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+admin	/readyz	Ready	admin	admin	empty	captured	200	ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b	captured from http://127.0.0.1:8120/readyz at HTTP 200
+admin	/readyz	Ready	admin	admin	one	captured	200	ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b	captured from http://127.0.0.1:8120/readyz at HTTP 200
+admin	/readyz	Ready	admin	admin	full	captured	200	ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b	captured from http://127.0.0.1:8120/readyz at HTTP 200
+admin	/readyz	Ready	admin	admin	error	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+admin	/readyz	Ready	admin	admin	refused	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+admin	/readyz	Ready	admin	admin	unauthorised	captured	200	ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b	captured from http://127.0.0.1:8099/readyz at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+admin	/metrics	Metrics	admin	admin	empty	captured	200	e07d6bb6463782acd2a6aa5ddd66387c40d5d779fdfe631bb1a1a89e22ea2c26	captured from http://127.0.0.1:9099/metrics at HTTP 200
+admin	/metrics	Metrics	admin	admin	one	captured	200	9514d65bb3c1f10ebc5e4863ece2a95fa0d16b277fd781e59a9fe48e96044be0	captured from http://127.0.0.1:9099/metrics at HTTP 200
+admin	/metrics	Metrics	admin	admin	full	captured	200	12db8e6d1ef956d6074a58e9de5832200bfbbad081c3ff745c4a6cc9bec2ae2d	captured from http://127.0.0.1:9099/metrics at HTTP 200
+admin	/metrics	Metrics	admin	admin	error	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+admin	/metrics	Metrics	admin	admin	refused	static			monitoring endpoint: 200 while the process is healthy, 503 when it is not; there is no data state
+admin	/metrics	Metrics	admin	admin	unauthorised	captured	200	5b59a9adcd66fe52c691a5b2c7ac0f576661f9b7520bb2f18dcb612d6897d4a3	captured from http://127.0.0.1:9099/metrics at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+pages	/home/	Index	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/home/	Index	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/home/	Index	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/home/	Index	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/home/	Index	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/home/	Index	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/about/	about/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/about/	about/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/about/	about/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/about/	about/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/about/	about/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/about/	about/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/news/	news/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/news/	news/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/news/	news/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/news/	news/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/news/	news/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/news/	news/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/help/	help/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/help/	help/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/help/	help/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/help/	help/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/help/	help/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/help/	help/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/privacy/	privacy/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/privacy/	privacy/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/privacy/	privacy/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/privacy/	privacy/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/privacy/	privacy/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/privacy/	privacy/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/terms/	terms/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/terms/	terms/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/terms/	terms/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/terms/	terms/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/terms/	terms/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/terms/	terms/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/cookies/	cookies/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/cookies/	cookies/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/cookies/	cookies/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/cookies/	cookies/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/cookies/	cookies/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/cookies/	cookies/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/thanks/	donate/thanks/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/thanks/	donate/thanks/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/thanks/	donate/thanks/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/thanks/	donate/thanks/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/thanks/	donate/thanks/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/thanks/	donate/thanks/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/cancelled/	donate/cancelled/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/cancelled/	donate/cancelled/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/cancelled/	donate/cancelled/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/cancelled/	donate/cancelled/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/cancelled/	donate/cancelled/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/donate/cancelled/	donate/cancelled/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/404.html	404.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
+pages	/404.html	404.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
+pages	/404.html	404.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states
+pages	/404.html	404.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
+pages	/404.html	404.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
+pages	/404.html	404.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states

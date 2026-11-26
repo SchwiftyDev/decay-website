@@ -55,6 +55,12 @@
   cursor: default;
 }
 
+/* Row actions sit inside a list row, so they take the full tap target but a tighter inline pad.
+   They carried no class rule at all before, and rendered as 21px browser-default buttons. */
+.friend__action{
+  padding-inline: var(--space-3);
+}
+
 .tabs{
   display: flex;
   flex-wrap: wrap;
@@ -266,7 +272,7 @@
 
 .settings-switch{
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
   min-inline-size: 0;
@@ -298,7 +304,7 @@
 .settings-option{
   display: flex;
   align-items: center;
-  min-block-size: 2.25rem;
+  min-block-size: var(--size-tap);
   padding-inline: var(--space-3);
   border-radius: var(--radius);
   color: var(--color-muted);
@@ -1270,7 +1276,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 
 /* The 22px red badge sits at its slot's top-right inside a 32px button, clipped to the content box. The selector
    was lost - the block below it had none - so it styles nothing; the rule returns with the Friends badge in Phase 5
-   of tempplan/E-consistency-refactor.md rather than being guessed at here. */
+   of plans/TempPlan/E-WEBSITE-CONSISTENCY.md rather than being guessed at here. */
 /* Sign in and sign up use Settings' rows: hairline sections, a label on the left, a pill input on the
    right. They own no width - the column is .main__inner's, exactly as on every other page. */.auth-form{
   margin: 0;
@@ -1312,7 +1318,9 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 /* The support card above the home rails. One surface, two columns: the invitation and the two ways to help on the
    left, the grey Discord illustration on the right. It is a normal section in the column, so the friends carousel,   and the listing rails keep their own scroll and their own space. */.support-card{
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
+  /* 13rem is 416px at 200% text, which is wider than the card itself in the home grid;
+     the art column may shrink to half the card before it overflows. */
+  grid-template-columns: minmax(0, 1fr) minmax(min(13rem, 50%), 17rem);
   align-items: center;
   gap: var(--space-5) var(--space-6);
   padding: clamp(var(--space-5), 3vw, 2.75rem);
@@ -1801,7 +1809,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 
 .settings-facts{
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
   gap: var(--space-3);
   margin: 0;
 }
@@ -2076,4 +2084,28 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
    budget, so they belong at its top where the eye finds them before the first avatar. */
 .home-sections > .friends .section-header {
   flex-direction: column-reverse;
+}
+
+/* WCAG 2.5.5 at phone width wants 44x44. The token was 2.5rem so the desktop header stayed 40px
+   tall; below 30rem the header is a different layout, so the token can carry the larger value.
+   The search buttons stretch inside a bordered box, so they need the block size themselves. */
+@media (max-width: 30rem) {
+  :root {
+    --size-tap: 2.75rem;
+  }
+
+  .search__submit,
+  .search__clear {
+    min-block-size: var(--size-tap);
+  }
+
+  /* Form controls were 42px: a 40px box plus a border, from a padding rule that predates the
+     token. At phone width the token is the authority for every control, not just links. */
+  input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .button,
+  button {
+    min-block-size: var(--size-tap);
+  }
 }

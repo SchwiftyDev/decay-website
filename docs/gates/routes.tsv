@@ -1,0 +1,84 @@
+listener	variant	path	family	owner	fixture	gates	class
+origin	Root	/	public	website/public	docs/gates/captures/root__origin/unauthorised.html	check_pages	public
+origin	Home	/home	public	website/public	docs/gates/captures/home/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	Listings	/listings	discovery	website/discovery	docs/gates/captures/listings/full.html	check_pages	public
+origin	Search	/search	discovery	website/discovery	docs/gates/captures/search/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	Recent	/recent	discovery	website/discovery	docs/gates/captures/recent/full.html	check_pages	public
+origin	Favourites	/discover/favourites	social	website/social	docs/gates/captures/discover_favourites/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
+origin	Popular	/discover/popular	discovery	website/discovery	docs/gates/captures/discover_popular/full.html	check_pages	public
+origin	Trending	/discover/trending	discovery	website/discovery	docs/gates/captures/discover_trending/full.html	check_pages	public
+origin	Promising	/discover/promising	discovery	website/discovery	docs/gates/captures/discover_promising/full.html	check_pages	public
+origin	DiscoverRecommended	/discover/recommended	discovery	website/discovery	docs/gates/captures/discover_recommended/full.html	check_pages	public
+origin	DiscoverySection	/discovery/{section}	discovery	website/discovery	docs/gates/captures/discovery_section/full.html	check_pages	public
+origin	User	/users/{id}	social	website/social	docs/gates/captures/users_id/full.html	check_pages	public
+origin	MyProfile	/users/me	social	website/social	docs/gates/captures/users_me/full.html	check_pages	session
+origin	Profile	/users/{id}/{username}	social	website/social	docs/gates/captures/users_id_username/full.html	check_pages	public
+origin	Character	/character	character	website/character	docs/gates/captures/character/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	CharacterRecord	/v1/character	character	website/character	docs/gates/captures/v1_character/full.html	check_pages	session
+origin	CharacterPresetSave	/character/presets	character	website/character	docs/gates/captures/character_presets/refused.html	check_pages	session
+origin	CharacterPresetApply	/character/presets/{id}/apply	character	website/character	docs/gates/captures/character_presets_id_apply/refused.html	check_pages	session
+origin	CharacterPresetDelete	/character/presets/{id}/delete	character	website/character	docs/gates/captures/character_presets_id_delete/refused.html	check_pages	session
+origin	CharacterRevisionRestore	/character/revisions/{revision}/restore	character	website/character	docs/gates/captures/character_revisions_revision_restore/refused.html	check_pages	session
+origin	Exchange	/exchange	discovery	website/discovery	docs/gates/captures/exchange/full.html	check_pages	public
+origin	Game	/games/{id}	catalog	website/catalog	docs/gates/surface-states.tsv	check_pages	public
+origin	Assets	/assets/{hash}/{*path}	assets	website/assets	docs/gates/captures/assets_hash_path/full.html	check_pages	public
+origin	Robots	/robots.txt	ops	website/ops	docs/gates/captures/robots_txt/full.html	check_pages	public
+origin	Live	/healthz	ops	website/ops	docs/gates/captures/healthz__origin/empty.html	check_pages	public
+origin	Ready	/readyz	ops	website/ops	docs/gates/captures/readyz__origin/empty.html	check_pages	public
+origin	Signup	/signup	identity	website/identity	docs/gates/captures/signup/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	Login	/login	identity	website/identity	docs/gates/captures/login/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	Play	/v1/play	platform	website/platform	docs/gates/captures/v1_play/full.html	check_pages	public
+origin	PlayExchange	/v1/play/exchange	platform	website/platform	docs/gates/captures/v1_play_exchange/one.html	check_pages	public
+origin	PlayStatus	/v1/play/status	platform	website/platform	docs/gates/surface-states.tsv	check_pages	public
+origin	DeviceStart	/v1/editor/device	platform	website/platform	docs/gates/captures/v1_editor_device/empty.html	check_pages	public
+origin	DeviceToken	/v1/editor/device/token	platform	website/platform	docs/gates/captures/v1_editor_device_token/one.html	check_pages	public
+origin	DeviceRefresh	/v1/editor/device/refresh	platform	website/platform	docs/gates/captures/v1_editor_device_refresh/one.html	check_pages	public
+origin	DeviceStatus	/v1/editor/device/status	platform	website/platform	docs/gates/captures/v1_editor_device_status/one.html	check_pages	public
+origin	DeviceRevoke	/v1/editor/device/revoke	platform	website/platform	docs/gates/captures/v1_editor_device_revoke/unauthorised.html	check_pages	public
+origin	DeviceApprove	/auth/device	identity	website/identity	docs/gates/captures/auth_device/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
+origin	Settings	/settings	settings	website/settings	docs/gates/captures/settings/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
+origin	SettingsExport	/settings/export	settings	website/settings	docs/gates/captures/settings_export/full.html	check_pages	session
+origin	SettingsDelete	/settings/delete	settings	website/settings	docs/gates/captures/settings_delete/refused.html	check_pages	session
+origin	Me	/v1/me	platform	website/platform	docs/gates/captures/v1_me/full.html	check_pages	session
+origin	DiscordStart	/auth/discord/start	identity	website/identity	docs/gates/surface-states.tsv	check_pages	public
+origin	DiscordCallback	/auth/discord/callback	identity	website/identity	docs/gates/surface-states.tsv	check_pages	public
+origin	Signout	/signout	identity	website/identity	docs/gates/captures/signout/full.html	check_pages	session
+origin	Welcome	/welcome	identity	website/identity	docs/gates/captures/welcome/full.html	check_pages	public
+origin	SettingsSignoutAll	/settings/signout-all	settings	website/settings	docs/gates/captures/settings_signout_all/refused.html	check_pages	session
+origin	SettingsDeviceRevoke	/settings/devices/revoke	settings	website/settings	docs/gates/captures/settings_devices_revoke/refused.html	check_pages	session
+origin	SettingsSecurity	/settings/security	settings	website/settings	docs/gates/captures/settings_security/full.html	check_pages	session
+origin	Presence	/v1/presence	platform	website/platform	docs/gates/captures/v1_presence/error.html	check_pages	session
+origin	MePresence	/v1/me/presence	platform	website/platform	docs/gates/captures/v1_me_presence/full.html	check_pages	session
+origin	CreatorAnalytics	/creators/{handle}/analytics	platform	website/platform	docs/gates/captures/creators_handle_analytics/full.html	check_pages	session
+origin	PublishTicket	/v1/publish/ticket	platform	website/platform	docs/gates/captures/v1_publish_ticket/unauthorised.html	check_pages	session
+origin	UploadReserve	/v1/upload/reserve	platform	website/platform	docs/gates/captures/v1_upload_reserve/unauthorised.html	check_pages	session
+origin	Catalog	/v1/catalog	platform	website/platform	docs/gates/captures/v1_catalog/full.html	check_pages	public
+origin	Catalogue	/catalog	catalog	website/catalog	docs/gates/captures/catalog/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	AssetPage	/catalog/{id}	catalog	website/catalog	docs/gates/captures/catalog_id/full.html	check_pages	public
+origin	WearAsset	/catalog/{id}/wear	catalog	website/catalog	docs/gates/captures/catalog_id_wear/refused.html	check_pages	session
+origin	Favourite	/catalog/favourite	catalog	website/catalog	docs/gates/captures/catalog_favourite/refused.html	check_pages	session
+origin	Experiences	/experiences	catalog	website/catalog	docs/gates/captures/experiences/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	ExperiencePage	/experiences/{handle}	catalog	website/catalog	docs/gates/captures/experiences_handle/full.html	check_pages	public
+origin	ExperiencePlay	/experiences/{handle}/play	catalog	website/catalog	docs/gates/captures/experiences_handle_play/refused.html	check_pages	public
+origin	ExperiencePlayResume	/experiences/{handle}/play/resume	catalog	website/catalog	docs/gates/surface-states.tsv	check_pages	session
+origin	Friends	/friends	social	website/social	docs/gates/captures/friends/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
+origin	FriendRequests	/friends/requests	social	website/social	docs/gates/captures/friends_requests/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
+origin	FriendRequest	/friends/request	social	website/social	docs/gates/captures/friends_request/refused.html	check_pages	session
+origin	FriendAccept	/friends/accept	social	website/social	docs/gates/captures/friends_accept/refused.html	check_pages	session
+origin	FriendRemove	/friends/remove	social	website/social	docs/gates/captures/friends_remove/refused.html	check_pages	session
+origin	Follow	/users/follow	social	website/social	docs/gates/captures/users_follow/refused.html	check_pages	session
+origin	Unfollow	/users/unfollow	social	website/social	docs/gates/captures/users_unfollow/refused.html	check_pages	session
+admin	Index	/	admin	website/admin	docs/gates/captures/root__admin/empty.html	check_pages	admin
+admin	Live	/healthz	admin	website/admin	docs/gates/captures/healthz__admin/full.html	check_pages	admin
+admin	Ready	/readyz	admin	website/admin	docs/gates/captures/readyz__admin/full.html	check_pages	admin
+admin	Metrics	/metrics	admin	website/admin	docs/gates/captures/metrics/full.html	check_pages	admin
+pages	Index	/home/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	about/index.html	/about/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	news/index.html	/news/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	help/index.html	/help/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	privacy/index.html	/privacy/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	terms/index.html	/terms/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	cookies/index.html	/cookies/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	donate/thanks/index.html	/donate/thanks/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	donate/cancelled/index.html	/donate/cancelled/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	404.html	/404.html	public	website/public	docs/gates/surface-states.tsv	check_pages	public

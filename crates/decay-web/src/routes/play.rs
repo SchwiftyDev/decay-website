@@ -10,7 +10,7 @@
 //! @requirements F-08, F-10
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -39,6 +39,8 @@ pub struct PlayResponse {
     pub deep_link: String,
     /// Seconds until the code expires.
     pub expires_in: i64,
+    /// The id the page polls to find out what became of the click. It authorises nothing.
+    pub attempt: String,
 }
 
 /// What a launcher posts to redeem a code: the code and its device chain's refresh token.
@@ -118,10 +120,17 @@ pub async fn play_endpoint(
     .await
     {
         Ok(ticket) => {
+            // Recorded before the page is told about it: a page that polls an id the origin does not know yet
+            // would read `unknown` and offer to install Decay to someone who has just that second installed it.
+            if let Err(error) = state.launch_attempts.issue(&ticket, state.now()) {
+                tracing::error!(error = %error, "launch attempt could not be recorded");
+                return AppError::Unavailable.into_response();
+            }
             let body = Json(PlayResponse {
                 code: ticket.code.expose().to_owned(),
                 deep_link: ticket.deep_link(),
                 expires_in: play::TICKET_TTL_SECS,
+                attempt: ticket.attempt.clone(),
             });
             no_store(body.into_response())
         }
@@ -161,13 +170,24 @@ pub async fn exchange_endpoint(
         .consume(&code, &origin, &account, now)
         .await
     {
-        Ok(Consume::Consumed(intent)) => no_store(
-            Json(ExchangeResponse {
-                experience: intent.experience.into_inner().to_string(),
-                jti: intent.jti.to_string(),
-            })
-            .into_response(),
-        ),
+        Ok(Consume::Consumed(intent)) => {
+            // The page's half of the same fact: the code was taken, so the panel stops saying "opening Decay".
+            // A failure here is logged and does not fail the launch — the launch already happened.
+            if let Err(error) =
+                state
+                    .launch_attempts
+                    .report_by_code(&code, play::LaunchStatus::Redeemed, now)
+            {
+                tracing::warn!(error = %error, "a redeemed launch could not be marked on its attempt");
+            }
+            no_store(
+                Json(ExchangeResponse {
+                    experience: intent.experience.into_inner().to_string(),
+                    jti: intent.jti.to_string(),
+                })
+                .into_response(),
+            )
+        }
         Ok(Consume::Mismatch) => refusal(
             StatusCode::FORBIDDEN,
             "mismatch",
@@ -183,6 +203,112 @@ pub async fn exchange_endpoint(
         ),
         Err(error) => {
             tracing::error!(error = %error, "launch code could not be consumed");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// What the page receives when it asks about a launch.
+#[derive(Debug, Serialize)]
+pub struct PlayStatusResponse {
+    /// One of `created`, `redeemed`, `launching`, `started`, `refused`, `needs-sign-in`, `expired`,
+    /// `unknown`.
+    pub status: &'static str,
+}
+
+/// The page's question: which launch.
+#[derive(Debug, Deserialize)]
+pub struct PlayStatusQuery {
+    /// The attempt id minted with the code.
+    pub attempt: String,
+}
+
+/// What a launcher reports: the code it holds, its chain, and how far it got.
+#[derive(Debug, Deserialize)]
+pub struct PlayReportRequest {
+    /// The 43-character code from the link.
+    pub code: String,
+    /// The launcher's device refresh token.
+    pub refresh_token: String,
+    /// `launching`, `started`, `refused` or `needs-sign-in`.
+    pub status: String,
+}
+
+/// Read what became of a launch. No session: the attempt id is the whole capability, it is unguessable, it
+/// expires, and it grants nothing but this sentence.
+pub async fn status_read_endpoint(
+    State(state): State<AppState>,
+    Query(query): Query<PlayStatusQuery>,
+) -> Response {
+    if query.attempt.len() < 16 || query.attempt.len() > 64 {
+        return AppError::BadRequest.into_response();
+    }
+    match state
+        .launch_attempts
+        .read(query.attempt.trim(), state.now())
+    {
+        Ok(status) => no_store(
+            Json(PlayStatusResponse {
+                status: status.as_str(),
+            })
+            .into_response(),
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "launch attempt could not be read");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// A launcher saying how far it got, authenticated by the same device chain the exchange uses. Only the
+/// transitions a launcher can actually observe are accepted: `created`, `redeemed` and `expired` belong to the
+/// origin, and a client that could report them could make a page claim a launch that never happened.
+pub async fn status_report_endpoint(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<PlayReportRequest>,
+) -> Response {
+    let Ok(code) = LaunchCode::parse(body.code.trim()) else {
+        return AppError::BadRequest.into_response();
+    };
+    let Some(status) = play::LaunchStatus::parse(body.status.trim()) else {
+        return AppError::BadRequest.into_response();
+    };
+    if !matches!(
+        status,
+        play::LaunchStatus::Launching
+            | play::LaunchStatus::Started
+            | play::LaunchStatus::Refused
+            | play::LaunchStatus::NeedsSignIn
+    ) {
+        return AppError::BadRequest.into_response();
+    }
+    let now = state.now();
+    // `needs-sign-in` is the one report a machine without a chain must still be able to make, because that is
+    // the machine it is about. The code is the capability for it: single-use, sixty seconds, bound to one origin
+    // and one account, and the state it sets says nothing about the account it belongs to.
+    if status != play::LaunchStatus::NeedsSignIn {
+        match state
+            .device_flow
+            .account_for_token(body.refresh_token.trim(), now)
+            .await
+        {
+            Ok(Some(_)) => {}
+            Ok(None) => return no_store(StatusCode::UNAUTHORIZED.into_response()),
+            Err(error) => {
+                tracing::error!(error = %error, "launcher chain could not be read for a launch report");
+                return AppError::Unavailable.into_response();
+            }
+        }
+    }
+    match state.launch_attempts.report_by_code(&code, status, now) {
+        Ok(current) => no_store(
+            Json(PlayStatusResponse {
+                status: current.as_str(),
+            })
+            .into_response(),
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "a launch report could not be recorded");
             AppError::Unavailable.into_response()
         }
     }
@@ -218,6 +344,7 @@ mod tests {
             code: "a".repeat(43),
             deep_link: format!("decay://join?code={}", "a".repeat(43)),
             expires_in: play::TICKET_TTL_SECS,
+            attempt: "b".repeat(43),
         };
         let json = serde_json::to_value(&response).expect("json");
         assert_eq!(json["expires_in"], 60);
@@ -228,6 +355,15 @@ mod tests {
                 .starts_with("decay://join?code=")
         );
         assert_eq!(json["code"].as_str().expect("code").len(), 43);
+        // The attempt rides beside the code and never inside the link: a URL that carried it would put a second
+        // identity in something people paste into chat.
+        assert_eq!(json["attempt"].as_str().expect("attempt").len(), 43);
+        assert!(
+            !json["deep_link"]
+                .as_str()
+                .expect("link")
+                .contains(json["attempt"].as_str().expect("attempt"))
+        );
     }
 
     #[test]

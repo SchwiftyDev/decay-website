@@ -343,6 +343,9 @@ pub struct HomeView {
     pub has_requests: bool,
     /// The newest published assets, which the Recent rail shows.
     pub assets: Vec<CatalogCard>,
+    /// The published experiences. This is the first thing the page shows, because a platform whose
+    /// product is games should not open with its support card and its catalog.
+    pub experiences: Vec<ExperienceCardView>,
 }
 
 // The rail's identity is these values; a struct would be a second name for the four that already have names.
@@ -586,10 +589,50 @@ fn support_section(locale: Locale, i18n: &I18n) -> Markup {
 /// written beside it, so the snapshot the edge falls back to and the page the origin serves cannot describe different
 /// products.
 #[must_use]
+fn experiences_section(locale: Locale, i18n: &I18n, cards: &[ExperienceCardView]) -> Markup {
+    let heading = i18n.t(locale, "home.experiences.heading");
+    html! {
+        section class="catalog home-experiences" aria-labelledby="experiences-heading" {
+            (section_heading("experiences-heading", "/experiences", &heading))
+            @if cards.is_empty() {
+                p class="catalog__empty" { (i18n.t(locale, "home.experiences.empty")) }
+            } @else {
+                ul class="catalog__grid" {
+                    @for card in cards {
+                        li class="catalog__card" {
+                            a class="catalog__link" href=(&card.href) { (&card.handle) }
+                            p class="catalog__meta" {
+                                @if let Some(owner) = &card.owner {
+                                    @if let Some(href) = &owner.href {
+                                        a href=(href) { (&owner.name) }
+                                    } @else {
+                                        (&owner.name)
+                                    }
+                                } @else {
+                                    (i18n.t(locale, "catalog.owner_unknown"))
+                                }
+                            }
+                            p class="catalog__meta" {
+                                (i18n.format(locale, "experiences.documents_value", &[
+                                    ("count", &card.documents.to_string()),
+                                    ("bytes", &card.bytes),
+                                ]))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The home page's content: games first, then the support card and the personal rails.
+#[must_use]
 pub fn home_body(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
     html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
+            (experiences_section(locale, i18n, &view.experiences))
             (support_section(locale, i18n))
             (asset_rail(
                 "favourites",
@@ -689,7 +732,7 @@ pub fn friends_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &Frie
                 placeholder=(&add_placeholder)
                 autocomplete="off"
                 required="";
-            button type="submit" { (&add_submit) }
+            button class="button" type="submit" { (&add_submit) }
         }
         section class="friends" aria-labelledby="friends-heading" {
             h2 class="section-heading" id="friends-heading" { (&list_heading) }
@@ -708,7 +751,7 @@ pub fn friends_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &Frie
                             form method="post" action="/friends/remove" {
                                 input type="hidden" name="csrf_token" value=(&view.csrf);
                                 input type="hidden" name="account" value=(&friend.account);
-                                button class="friend__action" type="submit" { (&remove_label) }
+                                button class="button friend__action" type="submit" { (&remove_label) }
                             }
                         }
                     }
@@ -732,12 +775,12 @@ pub fn friends_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &Frie
                             form method="post" action="/friends/accept" {
                                 input type="hidden" name="csrf_token" value=(&view.csrf);
                                 input type="hidden" name="account" value=(&request.account);
-                                button class="friend__action" type="submit" { (&accept_label) }
+                                button class="button friend__action" type="submit" { (&accept_label) }
                             }
                             form method="post" action="/friends/remove" {
                                 input type="hidden" name="csrf_token" value=(&view.csrf);
                                 input type="hidden" name="account" value=(&request.account);
-                                button class="friend__action" type="submit" { (&remove_label) }
+                                button class="button friend__action" type="submit" { (&remove_label) }
                             }
                         }
                     }
@@ -1659,6 +1702,8 @@ fn profile_bio(locale: Locale, i18n: &I18n) -> Markup {
                     data-bio-align="left"
                     data-placeholder=(i18n.t(locale, "profile.bio_empty"))
                     contenteditable="false"
+                    role="textbox"
+                    aria-multiline="true"
                     aria-label=(bio)
                     spellcheck="true" {}
             }
@@ -3567,6 +3612,89 @@ pub fn favourites_page(
     )
 }
 
+/// One result on the search page.
+#[derive(Clone, Debug)]
+pub struct SearchHit {
+    /// The i18n key for the word that says what kind of thing this is.
+    pub label: String,
+    /// The page that owns it.
+    pub href: String,
+    /// The name it is found under.
+    pub title: String,
+    /// A second line: a handle, a kind, an address.
+    pub meta: String,
+}
+
+/// Everything `/search` renders.
+#[derive(Clone, Debug, Default)]
+pub struct SearchView {
+    /// What was typed, when anything was.
+    pub query: Option<String>,
+    /// The results, in one ranked list.
+    pub hits: Vec<SearchHit>,
+}
+
+/// One search over everything the site holds, and its answer.
+#[must_use]
+pub fn search_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &SearchView) -> Markup {
+    let heading = i18n.t(locale, "search.heading");
+    let lede = i18n.t(locale, "search.lede");
+    let label = i18n.t(locale, "search.label");
+    let placeholder = i18n.t(locale, "search.placeholder");
+    let submit = i18n.t(locale, "search.submit");
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (&heading) }
+                p class="page-lede" { (&lede) }
+            }
+        }
+        form class="search" role="search" action="/search" method="get" data-search="" {
+            label class="visually-hidden" for="search-page-q" { (&label) }
+            input
+                id="search-page-q"
+                class="search__input"
+                type="search"
+                name="q"
+                value=(view.query.as_deref().unwrap_or(""))
+                placeholder=(&placeholder)
+                autocomplete="off";
+            button class="button search__submit" type="submit" { (&submit) }
+        }
+        @if let Some(query) = &view.query {
+            @if view.hits.is_empty() {
+                p class="catalog__empty" {
+                    (i18n.format(locale, "search.empty", &[("query", query)]))
+                }
+            } @else {
+                p class="catalog__meta" {
+                    (i18n.format(locale, "search.count", &[
+                        ("count", &view.hits.len().to_string()),
+                        ("query", query),
+                    ]))
+                }
+                ul class="catalog__grid" {
+                    @for hit in &view.hits {
+                        li class="catalog__card" {
+                            a class="catalog__link" href=(&hit.href) { (&hit.title) }
+                            p class="catalog__meta" { (i18n.t(locale, &hit.label)) }
+                            p class="catalog__meta" { (&hit.meta) }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "search.title",
+        Some("/search"),
+        content,
+    )
+}
+
 /// One visible experience as the list shows it.
 #[derive(Clone, Debug)]
 pub struct ExperienceCardView {
@@ -3638,6 +3766,22 @@ pub struct PlayHandoffView {
     pub deep_link: String,
     /// Seconds until the code expires.
     pub expires_in: i64,
+    /// The id the page can ask about, so a click that produced nothing can say so instead of leaving the
+    /// person looking at a browser tab that does not change.
+    pub attempt: String,
+}
+
+/// A launch the page already asked for, and what became of it.
+pub struct PlayStatusView {
+    /// The experience the launch was for.
+    pub handle: String,
+    /// The attempt being asked about.
+    pub attempt: String,
+    /// The one sentence for its state, as an i18n key.
+    pub sentence: &'static str,
+    /// The sign-in continuation, when the state has one. `needs-sign-in` is the only state where the page can do
+    /// something the player could not: carry this attempt through the sign-in instead of asking for a new click.
+    pub resume_href: Option<String>,
 }
 
 /// Every visible experience, one page at a time.
@@ -3842,6 +3986,55 @@ pub fn play_handoff_page(
         }
         p class="catalog__meta" { (i18n.t(locale, "experiences.play_hint")) }
         p class="catalog__meta" {
+            a href=(format!("/experiences/{}/play?attempt={}", view.handle, view.attempt)) {
+                (i18n.t(locale, "experiences.play_check_again"))
+            }
+        }
+        p class="catalog__meta" {
+            a href=(format!("/experiences/{}", view.handle)) { (&view.handle) }
+        }
+    };
+    layout(
+        locale,
+        i18n,
+        assets,
+        "experiences.play_title",
+        None,
+        content,
+    )
+}
+
+/// The page a click lands on to find out what became of it. A plain GET, so it can be pressed again: every
+/// read is a sentence, and the sentence is the whole point of the page.
+#[must_use]
+pub fn play_status_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    view: &PlayStatusView,
+) -> Markup {
+    let content = html! {
+        header class="page-head" {
+            div {
+                h1 class="page-title" { (i18n.t(locale, "experiences.play_title")) }
+                // The sentence is the page. There is no spinner here on purpose: a spinner that never stops
+                // is what "I clicked and nothing happened" looked like.
+                p class="page-lede" { (i18n.t(locale, view.sentence)) }
+            }
+        }
+        // The one state with an action. Signing in here keeps the attempt: the code is re-minted behind the same
+        // id, so the page the player returns to is still watching the launch they started.
+        @if let Some(resume) = view.resume_href.as_ref() {
+            p class="catalog__meta" {
+                a class="button" href=(resume) { (i18n.t(locale, "experiences.play_signin_action")) }
+            }
+        }
+        p class="catalog__meta" {
+            a href=(format!("/experiences/{}/play?attempt={}", view.handle, view.attempt)) {
+                (i18n.t(locale, "experiences.play_check_again"))
+            }
+        }
+        p class="catalog__meta" {
             a href=(format!("/experiences/{}", view.handle)) { (&view.handle) }
         }
     };
@@ -3995,6 +4188,53 @@ mod tests {
         assert!(!page.contains("[nav."));
         assert!(!page.contains("[rail."));
         assert!(!page.contains("[footer."));
+    }
+
+    #[test]
+    fn g5_the_status_page_says_what_became_of_the_click() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let view = PlayStatusView {
+            handle: "moon".to_owned(),
+            attempt: "attempt-id-0123456789".to_owned(),
+            sentence: "experiences.play_refused",
+            resume_href: None,
+        };
+        let page = play_status_page(Locale::En, &i18n, &assets, &view).into_string();
+        // The sentence is the page: no spinner, no placeholder, and nothing a person has to look up.
+        assert!(page.contains("Decay could not start the game"));
+        assert!(!page.contains("[experiences."), "every key resolved");
+        // Pressing again is the whole interaction, and it is a link: a GET cannot mint a second code.
+        assert!(page.contains("href=\"/experiences/moon/play?attempt=attempt-id-0123456789\""));
+        assert!(page.contains("Check what happened"));
+
+        // The state nobody can explain says so, instead of pretending the launch is still coming.
+        let unknown = PlayStatusView {
+            handle: "moon".to_owned(),
+            attempt: "attempt-id-0123456789".to_owned(),
+            sentence: "experiences.play_unknown",
+            resume_href: None,
+        };
+        let page = play_status_page(Locale::En, &i18n, &assets, &unknown).into_string();
+        assert!(page.contains("may not be installed"));
+        assert!(!page.contains("Opening Decay"), "unknown is not a spinner");
+        assert!(
+            !page.contains("Sign in and open Decay"),
+            "no state offers an action it cannot keep"
+        );
+
+        // The sign-in continuation: the one state where the page can do something the player could not, and the
+        // link must carry the attempt or the launch it is continuing is lost.
+        let signed_out = PlayStatusView {
+            handle: "moon".to_owned(),
+            attempt: "attempt-id-0123456789".to_owned(),
+            sentence: "experiences.play_signin",
+            resume_href: Some("/experiences/moon/play/resume?attempt=attempt-id-0123456789".to_owned()),
+        };
+        let page = play_status_page(Locale::En, &i18n, &assets, &signed_out).into_string();
+        assert!(page.contains("Sign in and open Decay"));
+        assert!(page.contains("href=\"/experiences/moon/play/resume?attempt=attempt-id-0123456789\""));
     }
 
     #[test]
@@ -4252,6 +4492,10 @@ mod tests {
         assert!(own.contains("data-profile-edit"));
         assert!(own.contains("data-confirm-label=\"Confirm\""));
         assert!(own.contains("aria-controls=\"profile-bio-editor\""));
+        // The bio editor is a contenteditable textbox. Without the role, axe reports
+        // `aria-prohibited-attr` on the `aria-label` that names it (F15 row 11, browser lane).
+        assert!(own.contains("role=\"textbox\""));
+        assert!(own.contains("aria-multiline=\"true\""));
         assert!(!other.contains("data-profile-edit"));
         assert!(!other.contains("data-confirm-label"));
         assert!(!own.contains("popovertarget=\"profile-actions\""));

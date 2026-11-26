@@ -30,6 +30,7 @@ pub mod play;
 pub mod presence;
 pub mod profile;
 pub mod publish;
+pub mod search;
 pub mod settings;
 pub mod surfaces;
 pub mod welcome;
@@ -52,17 +53,65 @@ use crate::routes::surfaces::{AdminSurface, PublicSurface};
 pub fn router(state: AppState) -> Router {
     let max_body = state.settings.security.max_body_bytes;
     let timeout = Duration::from_secs(state.settings.security.request_timeout_secs);
+    page_routes()
+        .fallback(not_found::not_found)
+        .layer(axum::middleware::from_fn(http::trim_trailing_slash))
+        .layer(DefaultBodyLimit::max(max_body))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            timeout,
+        ))
+        .layer(CompressionLayer::new())
+        .layer(CatchPanicLayer::new())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::metrics::record,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::admission,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::edge::require,
+        ))
+        // Development only, and refused outright by a production configuration.
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::fault::inject,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::guard,
+        ))
+        .layer(axum::middleware::from_fn(http::request_id::attach))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::security,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            http::viewer::attach,
+        ))
+        .with_state(state)
+}
+
+/// The pages and reads a visitor can reach without an account, plus the surface groups the router
+/// composes on top of them. Split from [`router`] so neither function outgrows the line budget the
+/// lint enforces; every path still comes from [`PublicSurface`].
+fn page_routes() -> Router<AppState> {
     let router = Router::new()
         .route(PublicSurface::Root.path(), get(home::root))
         .route(PublicSurface::Home.path(), get(home::home))
         // The legacy listings and discovery walls painted an empty game surface. Their URLs are permanent
         // redirects to the catalog, which is the one real list of work.
         .route(PublicSurface::Listings.path(), get(discover::wall))
-        // The topbar search form has posted here since the shell was drawn; the catalog's query reader is the
-        // honest answer, so a search is the same read as `/catalog?q=`.
+        // The topbar search form posts here. It used to be answered by the catalog's page read, which made
+        // `/search` a synonym for `/catalog?q=` and left games and accounts unfindable; the search route
+        // answers one list over every kind of thing instead.
         .route(
             PublicSurface::Search.path(),
-            get(catalog_pages::catalog_page_endpoint),
+            get(search::search_page_endpoint),
         )
         .route(PublicSurface::Recent.path(), get(discover::recent))
         .route(PublicSurface::Favourites.path(), get(discover::favourites))
@@ -119,45 +168,8 @@ pub fn router(state: AppState) -> Router {
         .route("/profile", get(discover::profile))
         .route(PublicSurface::Robots.path(), get(home::robots));
     look_routes(experience_routes(friends_routes(account_routes(router))))
-        .fallback(not_found::not_found)
-        .layer(axum::middleware::from_fn(http::trim_trailing_slash))
-        .layer(DefaultBodyLimit::max(max_body))
-        .layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            timeout,
-        ))
-        .layer(CompressionLayer::new())
-        .layer(CatchPanicLayer::new())
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            http::metrics::record,
-        ))
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            http::admission,
-        ))
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            http::edge::require,
-        ))
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            http::guard,
-        ))
-        .layer(axum::middleware::from_fn(http::request_id::attach))
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            http::security,
-        ))
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            http::viewer::attach,
-        ))
-        .with_state(state)
 }
 
-/// Account, device and settings routes. Split out only so the public router stays readable; every path still comes
-/// from [`PublicSurface`].
 /// The look forms: name the active look, wear one, delete one, restore an earlier one (D7).
 fn look_routes(router: Router<AppState>) -> Router<AppState> {
     router
@@ -179,6 +191,8 @@ fn look_routes(router: Router<AppState>) -> Router<AppState> {
         )
 }
 
+/// Account, device and settings routes. Split out only so the public router stays readable; every path still comes
+/// from [`PublicSurface`].
 fn account_routes(router: Router<AppState>) -> Router<AppState> {
     router
         // Discord is the only way in, so these pages answer GET only: a posted handle and password is
@@ -195,6 +209,12 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         .route(
             PublicSurface::PlayExchange.path(),
             post(play::exchange_endpoint),
+        )
+        // One path, two audiences: the page reads, the launcher reports. Both are `no-store`, and neither
+        // carries anything a code could be spent with.
+        .route(
+            PublicSurface::PlayStatus.path(),
+            get(play::status_read_endpoint).post(play::status_report_endpoint),
         )
         .route(
             PublicSurface::Presence.path(),
@@ -325,7 +345,15 @@ fn experience_routes(router: Router<AppState>) -> Router<AppState> {
         )
         .route(
             PublicSurface::ExperiencePlay.path(),
-            post(experiences::play_endpoint),
+            // One path, two verbs: a POST mints a launch and shows the code, a GET says what became of one
+            // that was already minted. A refresh of the GET must not mint a second code.
+            post(experiences::play_endpoint).get(experiences::play_status_endpoint),
+        )
+        // The sign-in continuation. A page rather than an API, because the callers are browsers and the launcher
+        // already holds the code: a `POST /v1/play/resume` would answer a browser with JSON it cannot render.
+        .route(
+            PublicSurface::ExperiencePlayResume.path(),
+            get(experiences::play_resume_endpoint),
         )
 }
 

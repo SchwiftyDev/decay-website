@@ -58,7 +58,8 @@ async fn act(state: AppState, headers: HeaderMap, form: FollowForm, follow: bool
         .csrf
         .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
     {
-        return Redirect::to("/home").into_response();
+        // Forbidden, not a hop: the refusal has to be visible as one.
+        return AppError::Forbidden.into_response();
     }
     let Some(db) = state.db.as_ref() else {
         return AppError::Unavailable.into_response();

@@ -1,0 +1,4 @@
+variant	class	mechanism	reason
+Presence	session	HMAC-signed shard request: `signed(shard, "PUT", &headers, &body, now)` over the method, headers and body	the caller is the world server, not a browser; there is no ambient cookie for a foreign page to ride
+PublishTicket	session	JSON request body from the signed-in editor; the ticket is minted bound to the account and experience	`application/json` cannot be sent cross-site without a preflight the origin refuses, and a forged ticket would belong to the account that forged it
+UploadReserve	session	the MAC'd upload ticket itself, 600 s TTL, bound to account and experience	publishing authorises with the ticket (F-SETTLED section 13), so the reserve is gated by a value the browser cannot mint

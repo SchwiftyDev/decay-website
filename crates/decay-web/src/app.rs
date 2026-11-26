@@ -88,6 +88,9 @@ pub struct AppState {
     pub kills: KillSwitches,
     /// Single-use game launch codes.
     pub launch_codes: Arc<dyn LaunchCodeStore>,
+    /// How far each launch got, so the page that asked can say what happened (G5). In memory on purpose: it
+    /// describes a sixty-second interaction, and a restart inside that window honestly reports `unknown`.
+    pub launch_attempts: Arc<crate::play::AttemptRegistry>,
     /// Editor device authorizations and refresh chains.
     pub device_flow: Arc<DeviceFlow>,
     /// Private presence, written by signed shard batches.
@@ -214,6 +217,7 @@ impl AppState {
             clock,
             kills,
             launch_codes: launch_store,
+            launch_attempts: Arc::new(crate::play::AttemptRegistry::new()),
             device_flow,
             presence: presence_store,
             shard,

@@ -101,6 +101,10 @@ pub struct Settings {
     /// Sign-in providers other than a password.
     #[serde(default)]
     pub auth: Option<AuthConfig>,
+    /// Development-only fault injection: exact request paths that answer 503. Empty in every
+    /// deployment, and production refuses to load a configuration that sets it.
+    #[serde(default)]
+    pub fault_paths: Vec<String>,
 }
 
 /// External sign-in providers.
@@ -357,6 +361,7 @@ impl Settings {
             "DECAY_EDGE_HMAC_KEY",
             "DECAY_PRESENCE_KEY",
             "DECAY_PUBLISH_KEY",
+            "DECAY_FAULT_PATHS",
         ];
 
         for key in env.keys().filter(|key| key.starts_with("DECAY_")) {
@@ -421,6 +426,13 @@ impl Settings {
         }
         if let Some(value) = non_empty(env, "DECAY_PUBLISH_KEY") {
             self.security.publish_hmac_key = Some(value.to_owned().into());
+        }
+        if let Some(value) = non_empty(env, "DECAY_FAULT_PATHS") {
+            self.fault_paths = value
+                .split(',')
+                .map(|path| path.trim().to_owned())
+                .filter(|path| !path.is_empty())
+                .collect();
         }
         Ok(())
     }
@@ -648,6 +660,13 @@ impl Settings {
             return Err(Error::Config(
                 "production requires security.edge_hmac_key (or DECAY_EDGE_HMAC_KEY): the origin must refuse \
                  requests that did not come through the router Worker"
+                    .to_owned(),
+            ));
+        }
+        if !self.fault_paths.is_empty() {
+            return Err(Error::Config(
+                "production refuses fault_paths (or DECAY_FAULT_PATHS): fault injection is the development \
+                 lane's switch and must never be armed in a deployment"
                     .to_owned(),
             ));
         }
