@@ -328,9 +328,10 @@ pub async fn play_resume_endpoint(
     .await
     {
         Ok(ticket) => {
-            if let Err(error) = state
-                .launch_attempts
-                .reissue(&attempt, ticket.code.hash(), state.now())
+            if let Err(error) =
+                state
+                    .launch_attempts
+                    .reissue(&attempt, ticket.code.hash(), state.now())
             {
                 tracing::error!(error = %error, "a resumed launch could not be reissued");
                 return AppError::Unavailable.into_response();

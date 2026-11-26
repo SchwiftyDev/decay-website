@@ -413,9 +413,17 @@ svg{
 
 /* Workspace and rail */
 
+.workspace > *{
+  /* Grid items default to `min-inline-size: auto`, which refuses to shrink below their min-content
+     width; the track can shrink and the item then overflows it. */
+  min-inline-size: 0;
+}
+
 .workspace{
   display: grid;
-  grid-template-columns: var(--size-rail) minmax(0, 1fr);
+  /* The rail is 496px at 200% text, which leaves the content track too little and pushes it past the
+     viewport. It may shrink, and so may the items inside it. */
+  grid-template-columns: minmax(0, var(--size-rail)) minmax(0, 1fr);
   align-items: start;
 }
 
@@ -1060,6 +1068,7 @@ svg{
 /* The editor form: one labelled control per row, and two grouped fieldsets. The native controls are the fallback
  * every browser applies when nothing is declared, which left the labels colliding with their inputs. */.character__form{
   display: grid;
+  min-inline-size: 0;
   gap: var(--space-4);
   max-inline-size: 44rem;
   margin-block-start: var(--space-5);
@@ -1087,7 +1096,7 @@ svg{
 
 .character__fit,.character__tint,.character__wardrobe{
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
   gap: var(--space-3) var(--space-4);
   margin: 0;
   padding: var(--space-4);
@@ -3461,4 +3470,28 @@ html[data-viewer="pending"] .topbar__account{
   color: var(--color-muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+
+/* WCAG 2.5.5 at phone width wants 44x44. The token was 2.5rem so the desktop header stayed 40px
+   tall; below 30rem the header is a different layout, so the token can carry the larger value.
+   The search buttons stretch inside a bordered box, so they need the block size themselves. */
+@media (max-width: 30rem) {
+  :root {
+    --size-tap: 2.75rem;
+  }
+
+  .search__submit,
+  .search__clear {
+    min-block-size: var(--size-tap);
+  }
+
+  /* Form controls were 42px: a 40px box plus a border, from a padding rule that predates the
+     token. At phone width the token is the authority for every control, not just links. */
+  input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .button,
+  button {
+    min-block-size: var(--size-tap);
+  }
 }

@@ -4230,11 +4230,15 @@ mod tests {
             handle: "moon".to_owned(),
             attempt: "attempt-id-0123456789".to_owned(),
             sentence: "experiences.play_signin",
-            resume_href: Some("/experiences/moon/play/resume?attempt=attempt-id-0123456789".to_owned()),
+            resume_href: Some(
+                "/experiences/moon/play/resume?attempt=attempt-id-0123456789".to_owned(),
+            ),
         };
         let page = play_status_page(Locale::En, &i18n, &assets, &signed_out).into_string();
         assert!(page.contains("Sign in and open Decay"));
-        assert!(page.contains("href=\"/experiences/moon/play/resume?attempt=attempt-id-0123456789\""));
+        assert!(
+            page.contains("href=\"/experiences/moon/play/resume?attempt=attempt-id-0123456789\"")
+        );
     }
 
     #[test]

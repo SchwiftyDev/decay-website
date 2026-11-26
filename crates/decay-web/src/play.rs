@@ -193,8 +193,9 @@ impl LaunchStatus {
             Self::Redeemed => 1,
             Self::Launching => 2,
             Self::Started => 3,
-            Self::Refused | Self::NeedsSignIn | Self::Expired => 100,
-            Self::Unknown => 100,
+            // Every terminal state shares the top rank on purpose: `rank` is what makes a transition forward-only,
+            // and an attempt that ended - however it ended - must not be moved by a later report.
+            Self::Refused | Self::NeedsSignIn | Self::Expired | Self::Unknown => 100,
         }
     }
 
@@ -502,16 +503,18 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
         let hash = code.hash();
         // One snapshot, copied out, so the borrow from `get` is over before anything mutates the map.
-        let Some((consumed, expires_at, experience, owner, jti, stored_origin)) = codes.get(&hash).map(|p| {
-            (
-                p.consumed,
-                p.expires_at,
-                p.experience,
-                p.account.clone(),
-                p.jti,
-                p.origin.clone(),
-            )
-        }) else {
+        let Some((consumed, expires_at, experience, owner, jti, stored_origin)) =
+            codes.get(&hash).map(|p| {
+                (
+                    p.consumed,
+                    p.expires_at,
+                    p.experience,
+                    p.account.clone(),
+                    p.jti,
+                    p.origin.clone(),
+                )
+            })
+        else {
             return Ok(Consume::Unknown);
         };
         if now >= expires_at {
@@ -528,10 +531,8 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             account: owner,
             jti,
         };
-        if !consumed {
-            if let Some(entry) = codes.get_mut(&hash) {
-                entry.consumed = true;
-            }
+        if !consumed && let Some(entry) = codes.get_mut(&hash) {
+            entry.consumed = true;
         }
         Ok(Consume::Consumed(intent))
     }
@@ -795,9 +796,7 @@ mod tests {
         )
         .await
         .expect("mint");
-        registry
-            .issue(&ticket, 1_000)
-            .expect("issue");
+        registry.issue(&ticket, 1_000).expect("issue");
         assert_eq!(
             registry.read(&ticket.attempt, 1_000).expect("read"),
             LaunchStatus::Created
@@ -844,9 +843,7 @@ mod tests {
         )
         .await
         .expect("mint");
-        registry
-            .issue(&ticket, 1_000)
-            .expect("issue");
+        registry.issue(&ticket, 1_000).expect("issue");
         assert_eq!(
             registry
                 .read(&ticket.attempt, 1_000 + ATTEMPT_TTL_SECS - 1)
