@@ -59,6 +59,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The gate's Python scripts import PyYAML: `ci_contract.py` reads this file to prove the two pins agree, and a
+      # reader that did not parse the YAML would agree with any file that looked like the one it expected. Declared in
+      # `requirements.txt` rather than here, so the version a local run uses and the version the runner installs are one
+      # sentence in one place.
+      - name: Python dependencies
+        shell: bash
+        run: python -m pip install --disable-pip-version-check --quiet -r requirements.txt
+
       # A green run names the tools that produced it. A silent upgrade on the image is the one
       # way a pinned gate becomes unpinned without anybody editing a file.
       - name: Toolchain fingerprint

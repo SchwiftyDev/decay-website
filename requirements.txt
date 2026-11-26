@@ -1,0 +1,8 @@
+# What the gate's Python scripts import.
+#
+# `scripts/ci_contract.py` reads the workflow file to prove the pin in `rust-toolchain.toml` and the pin in
+# `.github/workflows/gate.yml` are the same compiler, and a YAML reader is the only honest way to ask that question -
+# a hand-rolled scan would agree with any file shaped like the one it expects, which is the state a drifted workflow
+# would also be in. The runner installs this file before running `check.bat`; a machine that already has PyYAML needs
+# nothing.
+pyyaml>=6.0
