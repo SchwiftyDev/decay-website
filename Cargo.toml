@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/decay-web", "crates/xtask", "crates/decay-origin-service"]
+members = [
+  "crates/decay-web",
+  "crates/decay-provision",
+  "crates/xtask",
+  "crates/decay-origin-service",
+]
 resolver = "2"
 
 [workspace.package]

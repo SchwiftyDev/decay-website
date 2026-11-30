@@ -1,0 +1,182 @@
+# The Cloudflare resources Decay owns, as a document.
+#
+# `decay-provision plan` compares this with the account and prints the difference;
+# `decay-provision apply` makes the account agree, and `--prune` removes only the leftovers this file
+# says it owns. Nothing here is a secret: the API token, the R2 keys and the tunnel token live in
+# `data/config/providers.toml`, and `ORIGIN_SECRET` is written from `data/env/decay.env`.
+#
+# The mail rail is deliberately absent. MX, SPF, DKIM and DMARC belong to Cloudflare Email Routing
+# (D46); a static file that recreated them would fight the product that owns them. `prune.dns_names`
+# is the only set a delete may touch, and it names the three web records below.
+
+version = 1
+zone = "d8.ie"
+
+# --- the web rail -----------------------------------------------------------------------------
+# The apex and www still point at the Pages project until plan I's I6 moves them to the Worker.
+# `origin` is the tunnel connector the Worker proxies `/v1`, `/login` and the other dynamic paths to.
+
+[[dns]]
+type = "CNAME"
+name = "d8.ie"
+content = "decay-website.pages.dev"
+proxied = true
+
+[[dns]]
+type = "CNAME"
+name = "www.d8.ie"
+content = "decay-website.pages.dev"
+proxied = true
+
+[[dns]]
+type = "CNAME"
+name = "origin.d8.ie"
+content = "2bfeb5c4-94e6-4faa-bb04-689453a6ec8c.cfargotunnel.com"
+proxied = true
+
+# --- the router -------------------------------------------------------------------------------
+# Every prefix `decay_web::http::edge::DYNAMIC_PREFIXES` names, as the pattern that sends it to the
+# Worker. `crates/decay-web/tests/topology_routes.rs` recomputes the set from that constant and fails
+# when the two disagree, so this list cannot drift from the code that decides what is dynamic.
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/login*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/signup*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/signout*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/welcome*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/settings*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/market*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/catalog*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/games*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/experiences*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/listings*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/recent*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/discover*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/search*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/character*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/friends*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/auth*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/v1*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/admin*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/static*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/home*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/users*"
+
+[[route]]
+script = "decay-router"
+pattern = "d8.ie/profile*"
+
+[[route]]
+script = "decay-router"
+pattern = "www.d8.ie/*"
+
+# The outside monitor (D37): a status object and a forced check, on its own script.
+[[route]]
+script = "decay-watch"
+pattern = "d8.ie/status*"
+
+[[route]]
+script = "decay-watch"
+pattern = "d8.ie/run"
+
+# --- storage -----------------------------------------------------------------------------------
+# `decay-public` serves pages and document objects; `static.d8.ie` is its R2 custom domain (D3), which
+# is the mirror a published manifest names. `decay-private` stays empty by policy (D39).
+# `decay-backups` holds the sealed Postgres dump and forgets it after thirty days.
+
+[[bucket]]
+name = "decay-public"
+custom_domain = ["static.d8.ie"]
+
+[[bucket]]
+name = "decay-private"
+
+[[bucket]]
+name = "decay-backups"
+
+[[bucket.lifecycle]]
+prefix = "postgres/"
+expire_days = 30
+
+# --- the edge's shared secret ------------------------------------------------------------------
+# Write-only: Cloudflare never returns a secret's value, so the plan always says "write" and the
+# proof that it matches is a live dynamic request through https://d8.ie.
+
+[[secret]]
+script = "decay-router"
+name = "ORIGIN_SECRET"
+from_env = "DECAY_EDGE_HMAC_KEY"
+
+# --- the bounds on deletion --------------------------------------------------------------------
+# A record or route outside these sets is never deleted, whatever the topology says.
+
+[prune]
+dns_names = ["d8.ie", "www.d8.ie", "origin.d8.ie"]
+# Only the kinds the web rail writes. Email Routing owns the apex MX and TXT records.
+dns_kinds = ["CNAME", "A"]
+worker_scripts = ["decay-router", "decay-watch"]

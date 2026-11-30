@@ -12,6 +12,9 @@ path = "src/main.rs"
 
 [dependencies]
 decay-web = { path = "../decay-web" }
+# The provider document, its derivation and the Cloudflare reconcile. The panel is a surface over
+# this library, so a terminal and the page cannot disagree about what is configured.
+decay-provision = { path = "../decay-provision" }
 async-trait.workspace = true
 axum.workspace = true
 # The panel's page token. A constant token would let any page the operator visits drive the panel.

@@ -26,6 +26,7 @@
 mod tests;
 
 pub mod actions;
+mod providers;
 pub mod snapshot;
 
 use std::ffi::OsString;
@@ -128,6 +129,8 @@ struct PanelState {
     console: Arc<dyn Console>,
     token: Arc<str>,
     address: Arc<str>,
+    // The provider desk: absent when the panel is driven by a test or has no data folder.
+    desk: Option<Arc<providers::Desk>>,
 }
 
 /// A bound panel.
@@ -135,6 +138,7 @@ pub struct Panel {
     console: Arc<dyn Console>,
     token: Arc<str>,
     address: Arc<str>,
+    desk: Option<Arc<providers::Desk>>,
 }
 
 impl Panel {
@@ -161,7 +165,18 @@ impl Panel {
             console,
             token: Arc::from(token),
             address: Arc::from(address.into()),
+            desk: None,
         }
+    }
+
+    /// Attach the provider desk.
+    ///
+    /// Without it the provider routes answer 500 with a sentence rather than pretending the machine
+    /// has no providers, which is the honest answer for a panel started without a data folder.
+    #[must_use]
+    pub fn with_providers(mut self, desk: Arc<providers::Desk>) -> Self {
+        self.desk = Some(desk);
+        self
     }
 
     /// The router the server mounts.
@@ -170,12 +185,19 @@ impl Panel {
             console: self.console,
             token: self.token,
             address: self.address,
+            desk: self.desk,
         };
         Router::new()
             .route("/", get(index))
             .route("/panel.css", get(styles))
             .route("/api/state", get(state_json))
             .route("/action/{action}", post(run_action))
+            // The provider surface. `test/{kind}` is declared before `{kind}` so the router never
+            // has to choose between them; both are POSTs with different path shapes.
+            .route("/providers", get(providers::page))
+            .route("/providers/test/{kind}", post(providers::test))
+            .route("/providers/apply", post(providers::apply))
+            .route("/providers/{kind}", post(providers::save))
             .layer(middleware::from_fn_with_state(state.clone(), guard))
             .with_state(state)
     }
@@ -306,7 +328,11 @@ pub async fn serve(options: Options) -> Result<(), String> {
     let address = listener
         .local_addr()
         .map_err(|error| format!("the listener has no address: {error}"))?;
-    let panel = Panel::new(Arc::new(console), address.to_string())?;
+    let desk = providers::Desk::new(
+        decay_provision::derive::Layout::discover(&data_root)
+            .map_err(|fault| format!("providers: {fault}"))?,
+    );
+    let panel = Panel::new(Arc::new(console), address.to_string())?.with_providers(Arc::new(desk));
     let url = format!("http://{address}/");
     println!("decay panel on {url}");
     println!("  config  {}", friendly(&config));
@@ -505,6 +531,7 @@ fn page(snapshot: &Snapshot, panel: &PanelState, refresh: bool) -> Markup {
                             } @else {
                                 "paused · " a href="/" { "resume" }
                             }
+                            " · " a href="/providers" { "providers" }
                             " · " a href="https://d8.ie/status" { "outside view" }
                         }
                     }
