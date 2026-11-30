@@ -118,7 +118,7 @@ pub fn product_pages(
     pages
 }
 
-fn write_capture(
+pub(crate) fn write_capture(
     out: &Path,
     capture: &str,
     page_list: Vec<(String, u16, String)>,

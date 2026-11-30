@@ -724,7 +724,7 @@ async fn launch_form_token(state: &AppState, headers: &HeaderMap) -> Option<Stri
     }
 }
 
-fn detail_view(
+pub(crate) fn detail_view(
     detail: &GameDetail,
     csrf: Option<String>,
     owner: bool,

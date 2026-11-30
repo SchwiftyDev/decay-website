@@ -114,6 +114,10 @@ pub enum PublicSurface {
     MePresence,
     /// The owner's dashboard: live presence and daily analytics (A5, A6).
     CreatorAnalytics,
+    /// Put a game's head back to the record it replaced (I7). Owner only, compare-and-swap on the expected head.
+    CreatorRollback,
+    /// Move a game to another handle (I7). Owner only; the game number never moves.
+    CreatorRename,
     /// Start a publish with a signed ticket (A7).
     PublishTicket,
     /// Reserve storage for a batch of objects (A7).
@@ -165,7 +169,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 74] = [
+    pub const ALL: [Self; 76] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -218,6 +222,8 @@ impl PublicSurface {
         Self::Presence,
         Self::MePresence,
         Self::CreatorAnalytics,
+        Self::CreatorRollback,
+        Self::CreatorRename,
         Self::PublishTicket,
         Self::UploadReserve,
         Self::PublishManifest,
@@ -298,6 +304,8 @@ impl PublicSurface {
             Self::Presence => "/v1/presence",
             Self::MePresence => "/v1/me/presence",
             Self::CreatorAnalytics => "/creators/{handle}/analytics",
+            Self::CreatorRollback => "/creators/{handle}/rollback",
+            Self::CreatorRename => "/creators/{handle}/rename",
             Self::PublishTicket => "/v1/publish/ticket",
             Self::UploadReserve => "/v1/upload/reserve",
             Self::PublishManifest => "/v1/publish/manifest",
@@ -359,7 +367,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 74);
+        assert_eq!(PublicSurface::ALL.len(), 76);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

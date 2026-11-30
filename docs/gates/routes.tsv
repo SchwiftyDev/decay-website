@@ -50,21 +50,23 @@ origin	SettingsSecurity	/settings/security	settings	website/settings	docs/gates/
 origin	Presence	/v1/presence	platform	website/platform	docs/gates/captures/v1_presence/error.html	check_pages	session
 origin	MePresence	/v1/me/presence	platform	website/platform	docs/gates/captures/v1_me_presence/full.html	check_pages	session
 origin	CreatorAnalytics	/creators/{handle}/analytics	platform	website/platform	docs/gates/captures/creators_handle_analytics/full.html	check_pages	session
+origin	CreatorRollback	/creators/{handle}/rollback	platform	website/platform	docs/gates/surface-states.tsv	check_pages	session
+origin	CreatorRename	/creators/{handle}/rename	platform	website/platform	docs/gates/surface-states.tsv	check_pages	session
 origin	PublishTicket	/v1/publish/ticket	platform	website/platform	docs/gates/captures/v1_publish_ticket/unauthorised.html	check_pages	session
 origin	UploadReserve	/v1/upload/reserve	platform	website/platform	docs/gates/captures/v1_upload_reserve/unauthorised.html	check_pages	session
 origin	PublishManifest	/v1/publish/manifest	platform	website/platform	docs/gates/surface-states.tsv	check_pages	capability
-origin	ExperienceManifest	/v1/experiences/{handle}/manifest	platform	website/platform	docs/gates/surface-states.tsv	check_pages	public
-origin	Catalog	/v1/catalog	platform	website/platform	docs/gates/captures/v1_catalog/full.html	check_pages	public
-origin	Catalogue	/catalog	catalog	website/catalog	docs/gates/captures/catalog/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
-origin	AssetPage	/catalog/{id}	catalog	website/catalog	docs/gates/captures/catalog_id/full.html	check_pages	public
-origin	WearAsset	/catalog/{id}/wear	catalog	website/catalog	docs/gates/captures/catalog_id_wear/refused.html	check_pages	session
-origin	Favourite	/catalog/favourite	catalog	website/catalog	docs/gates/captures/catalog_favourite/refused.html	check_pages	session
-origin	Experiences	/experiences	catalog	website/catalog	docs/gates/captures/experiences/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
-origin	ClaimExperience	/claim	catalog	website/catalog	docs/gates/captures/claim/refused.html	check_pages	session
-origin	CreateExperience	/v1/experiences	catalog	website/catalog	docs/gates/captures/v1_experiences/refused.html	check_pages	session
-origin	ExperiencePage	/experiences/{handle}	catalog	website/catalog	docs/gates/captures/experiences_handle/full.html	check_pages	public
-origin	ExperiencePlay	/experiences/{handle}/play	catalog	website/catalog	docs/gates/captures/experiences_handle_play/refused.html	check_pages	public
-origin	ExperiencePlayResume	/experiences/{handle}/play/resume	catalog	website/catalog	docs/gates/surface-states.tsv	check_pages	session
+origin	GameManifest	/v1/games/{handle}/manifest	platform	website/platform	docs/gates/surface-states.tsv	check_pages	public
+origin	Market	/v1/market	platform	website/platform	docs/gates/captures/v1_market/full.html	check_pages	public
+origin	MarketPage	/market	catalog	website/catalog	docs/gates/captures/market/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	AssetPage	/market/{id}	catalog	website/catalog	docs/gates/captures/market_id/full.html	check_pages	public
+origin	WearAsset	/market/{id}/wear	catalog	website/catalog	docs/gates/captures/market_id_wear/refused.html	check_pages	session
+origin	Favourite	/market/favourite	catalog	website/catalog	docs/gates/captures/market_favourite/refused.html	check_pages	session
+origin	Games	/games	catalog	website/catalog	docs/gates/captures/games/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	public
+origin	ClaimGame	/claim	catalog	website/catalog	docs/gates/captures/claim/refused.html	check_pages	session
+origin	CreateGame	/v1/games	catalog	website/catalog	docs/gates/captures/v1_games/refused.html	check_pages	session
+origin	GamePage	/games/{number}/{handle}	catalog	website/catalog	docs/gates/captures/games_number_handle/full.html	check_pages	public
+origin	GamePlay	/games/{number}/{handle}/play	catalog	website/catalog	docs/gates/captures/games_number_handle_play/refused.html	check_pages	public
+origin	GamePlayResume	/games/{number}/{handle}/play/resume	catalog	website/catalog	docs/gates/surface-states.tsv	check_pages	session
 origin	Friends	/friends	social	website/social	docs/gates/captures/friends/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
 origin	FriendRequests	/friends/requests	social	website/social	docs/gates/captures/friends_requests/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
 origin	FriendRequest	/friends/request	social	website/social	docs/gates/captures/friends_request/refused.html	check_pages	session
@@ -78,6 +80,7 @@ admin	Ready	/readyz	admin	website/admin	docs/gates/captures/readyz__admin/full.h
 admin	Metrics	/metrics	admin	website/admin	docs/gates/captures/metrics/full.html	check_pages	admin
 pages	Index	/home/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
 pages	about/index.html	/about/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
+pages	docs/agent/index.html	/docs/agent/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
 pages	news/index.html	/news/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
 pages	help/index.html	/help/	public	website/public	docs/gates/surface-states.tsv	check_pages	public
 pages	privacy/index.html	/privacy/	public	website/public	docs/gates/surface-states.tsv	check_pages	public

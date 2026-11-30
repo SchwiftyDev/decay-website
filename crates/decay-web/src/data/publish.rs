@@ -124,6 +124,12 @@ pub struct ManifestHead {
     pub signature: String,
     /// Unix seconds of the publish that produced this head.
     pub published_at: i64,
+    /// The `bundleVersion` the cooked manifest declares. Zero on a head published before the site read manifests.
+    pub bundle_version: u32,
+    /// How many objects the manifest's entry table names.
+    pub objects: u32,
+    /// When the head was withdrawn, if it was. A revoked head stays readable so a rollback can name it.
+    pub revoked_at: Option<i64>,
 }
 
 /// The document's three page facts, read by the creator's gate and stored with the head (`R-HOST-AXES`,
@@ -151,6 +157,24 @@ pub enum HeadOutcome {
     Conflict(Option<ManifestHead>),
 }
 
+/// What a rollback did.
+///
+/// The names are the SQL function's own statuses, so the route can say what happened without inventing a second
+/// vocabulary between the database and the browser.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RollbackOutcome {
+    /// The head now names the record that was in front of it.
+    RolledBack(ManifestHead),
+    /// The caller believed a head that is no longer current; the answer carries what is there now.
+    Conflict(Option<ManifestHead>),
+    /// The game has never published.
+    NoHead,
+    /// The current head replaced nothing.
+    NoPrevious,
+    /// The previous head's record was published before the archive existed.
+    NoFacts,
+}
+
 /// The published head per game, and the compare-and-swap that writes it.
 ///
 /// One table for the head and one append-only table for every hash the game has ever published. The second exists
@@ -162,6 +186,51 @@ pub struct Manifests {
     pool: PgPool,
 }
 
+/// One `game_manifest` row, in the column order both readers select.
+///
+/// The head read and the compare-and-swap select the same ten columns; sharing the tuple is what stops the two from
+/// drifting, which is the failure mode where a rollback writes a row the readers cannot read back.
+type HeadRow = (
+    String,
+    String,
+    Option<String>,
+    Vec<String>,
+    String,
+    String,
+    i64,
+    i32,
+    i32,
+    Option<i64>,
+);
+
+/// The row as a head, with the two integers narrowed once.
+fn head_from_row(row: HeadRow) -> ManifestHead {
+    let (
+        manifest,
+        document,
+        previous,
+        mirrors,
+        signer,
+        signature,
+        published_at,
+        build,
+        objects,
+        revoked,
+    ) = row;
+    ManifestHead {
+        manifest,
+        document,
+        previous,
+        mirrors,
+        signer,
+        signature,
+        published_at,
+        bundle_version: u32::try_from(build).unwrap_or(0),
+        objects: u32::try_from(objects).unwrap_or(0),
+        revoked_at: revoked,
+    }
+}
+
 impl Manifests {
     /// Bind the store to a pool.
     #[must_use]
@@ -171,35 +240,42 @@ impl Manifests {
 
     /// The current head, or `None` when the game has never been published.
     pub async fn head(&self, game: Uuid) -> Result<Option<ManifestHead>> {
-        type Row = (
-            String,
-            String,
-            Option<String>,
-            Vec<String>,
-            String,
-            String,
-            i64,
-        );
-        let row: Option<Row> = sqlx::query_as(
-            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
+        let row: Option<HeadRow> = sqlx::query_as(
+            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at, \
+                    bundle_version, object_count, revoked_at \
              FROM game_manifest WHERE game_id = $1",
         )
         .bind(game)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(
-            |(manifest, document, previous, mirrors, signer, signature, published_at)| {
-                ManifestHead {
-                    manifest,
-                    document,
-                    previous,
-                    mirrors,
-                    signer,
-                    signature,
-                    published_at,
-                }
+        Ok(row.map(head_from_row))
+    }
+
+    /// Move the head back to the record it replaced, if the caller's `expected` is still the head.
+    ///
+    /// The move is `game_manifest_rollback` in `migrations/0029_manifest_rollback.sql`: one locked read, one pointer
+    /// write, and the status the route renders. It is deliberately not implemented here as a publish - a rollback must
+    /// republish the record the creator signed, not a record this store assembled from what it remembers.
+    pub async fn rollback(&self, game: Uuid, expected: &str, now: i64) -> Result<RollbackOutcome> {
+        let (status, _manifest): (String, Option<String>) =
+            sqlx::query_as("SELECT status, manifest FROM game_manifest_rollback($1, $2, $3)")
+                .bind(game)
+                .bind(expected)
+                .bind(now)
+                .fetch_one(&self.pool)
+                .await?;
+        Ok(match status.as_str() {
+            "rolled-back" => match self.head(game).await? {
+                Some(head) => RollbackOutcome::RolledBack(head),
+                None => RollbackOutcome::NoHead,
             },
-        ))
+            "conflict" => RollbackOutcome::Conflict(self.head(game).await?),
+            "no-previous" => RollbackOutcome::NoPrevious,
+            "no-facts" => RollbackOutcome::NoFacts,
+            // `no-head` today, and anything a later migration adds: a status this build does not know is a refusal,
+            // never a success.
+            _ => RollbackOutcome::NoHead,
+        })
     }
 
     /// Write `head` if and only if its `previous` is still the stored head.
@@ -214,37 +290,17 @@ impl Manifests {
         head: &ManifestHead,
         hosting: &HostingFacts,
     ) -> Result<HeadOutcome> {
-        type Row = (
-            String,
-            String,
-            Option<String>,
-            Vec<String>,
-            String,
-            String,
-            i64,
-        );
         let mut transaction = self.pool.begin().await?;
-        let current: Option<Row> = sqlx::query_as(
-            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
+        let current: Option<HeadRow> = sqlx::query_as(
+            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at, \
+                    bundle_version, object_count, revoked_at \
              FROM game_manifest WHERE game_id = $1 FOR UPDATE",
         )
         .bind(game)
         .fetch_optional(&mut *transaction)
         .await?;
 
-        let current_head = current.map(
-            |(manifest, document, previous, mirrors, signer, signature, published_at)| {
-                ManifestHead {
-                    manifest,
-                    document,
-                    previous,
-                    mirrors,
-                    signer,
-                    signature,
-                    published_at,
-                }
-            },
-        );
+        let current_head = current.map(head_from_row);
         let stored = current_head.as_ref().map(|value| value.manifest.clone());
         if stored != head.previous {
             transaction.rollback().await?;
@@ -254,9 +310,11 @@ impl Manifests {
         sqlx::query(
             "INSERT INTO game_manifest \
                  (game_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at, \
-                  host, listing, directory) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+                  host, listing, directory, bundle_version, object_count) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
              ON CONFLICT (game_id) DO UPDATE SET \
+                 bundle_version = EXCLUDED.bundle_version, \
+                 object_count  = EXCLUDED.object_count, \
                  manifest_hash = EXCLUDED.manifest_hash, \
                  document_hash = EXCLUDED.document_hash, \
                  previous_hash = EXCLUDED.previous_hash, \
@@ -280,6 +338,8 @@ impl Manifests {
         .bind(&hosting.host)
         .bind(&hosting.listing)
         .bind(&hosting.directory)
+        .bind(i32::try_from(head.bundle_version).unwrap_or(0))
+        .bind(i32::try_from(head.objects).unwrap_or(0))
         .execute(&mut *transaction)
         .await?;
 
@@ -297,15 +357,27 @@ impl Manifests {
         }
         // **The answer is the row, not the request.** A republish keeps the moment its hash first became the head, so
         // echoing what the caller wrote would report a `published_at` the table does not hold.
-        let stored: Row = sqlx::query_as(
-            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
+        let stored: HeadRow = sqlx::query_as(
+            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at, \
+                    bundle_version, object_count, revoked_at \
              FROM game_manifest WHERE game_id = $1",
         )
         .bind(game)
         .fetch_one(&mut *transaction)
         .await?;
         transaction.commit().await?;
-        let (manifest, document, previous, mirrors, signer, signature, published_at) = stored;
+        let (
+            manifest,
+            document,
+            previous,
+            mirrors,
+            signer,
+            signature,
+            published_at,
+            build,
+            objects,
+            revoked,
+        ) = stored;
         Ok(HeadOutcome::Published(ManifestHead {
             manifest,
             document,
@@ -314,6 +386,9 @@ impl Manifests {
             signer,
             signature,
             published_at,
+            bundle_version: u32::try_from(build).unwrap_or(0),
+            objects: u32::try_from(objects).unwrap_or(0),
+            revoked_at: revoked,
         }))
     }
 }

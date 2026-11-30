@@ -1,0 +1,27 @@
+<div class="subpage"><header class="page-head"><div><h1 class="page-title">Drive the editor from an agent</h1></div></header>
+<div class="about-grid">
+<article class="legal-copy">
+<p>The agent surface is three commands and one grant. The host is <code>decaydocd</code>: it opens a document, applies changes and saves it through the editor's own codec — there is no second way a document changes. The adapter speaks MCP over stdio and holds no key of its own.</p>
+<h2>The three commands</h2>
+<ol>
+<li><code>doc_open</code> — open a <code>.cbnodes</code> document. The answer is its node count and hash, which is what you compare later.</li>
+<li><code>doc_apply</code> — apply document ops in order: <code>set</code> a field, <code>add</code> a node. This is the mutation, and it is the one that needs the grant.</li>
+<li><code>doc_save</code> — save the open document, or save it as another path. Also a mutation, also gated.</li>
+</ol>
+<p><code>doc_read</code> and <code>doc_hash</code> answer without any grant: reading a document you can open is not a change.</p>
+<h2>The grant it must hold</h2>
+<p>The grant is a file of scope lines, read on every mutating call. A scope names the project and the operations it allows, for example <code>project:salvage:write</code>. Revoking it is deleting the file; the next call answers <code>grant-required project:salvage:write</code> and the document is unchanged, because the check runs before the mutation.</p>
+<h2>What the adapter is not</h2>
+<p>It does not run a service, listen on a port or keep a token. It starts the host, translates tool calls into the host's lines, and reports the host's refusal as the tool's refusal. A refusal is never returned as success, so an agent cannot believe a revoked grant saved a document.</p>
+</article>
+<aside class="about-note">
+<h2>Where it runs</h2>
+<dl>
+<dt>Host</dt><dd>decaydocd</dd>
+<dt>Adapter</dt><dd>decay-mcp</dd>
+<dt>Transport</dt><dd>stdio</dd>
+<dt>Mutations</dt><dd>grant-gated</dd>
+</dl>
+<a class="button" href="/help">Help</a>
+</aside>
+</div>

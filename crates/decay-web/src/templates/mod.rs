@@ -33,8 +33,53 @@ pub fn layout(
     current_path: Option<&str>,
     content: Markup,
 ) -> Markup {
+    titled(
+        locale,
+        i18n,
+        assets,
+        &i18n.t(locale, title_key),
+        current_path,
+        content,
+    )
+}
+
+/// A prose page: a checked-in fragment wrapped in the same chrome every other page uses.
+///
+/// The edge serves the copy pages from objects, so their markup has to be the origin's own shell rather than the
+/// Pages project's: a page that named `/tokens.css` would ask the Worker for a path the capture does not hold.
+#[must_use]
+pub fn prose_page(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    title: &str,
+    current_path: Option<&str>,
+    body: &str,
+) -> Markup {
+    titled(
+        locale,
+        i18n,
+        assets,
+        title,
+        current_path,
+        PreEscaped(body.to_owned()),
+    )
+}
+
+/// [`layout`] with the title already resolved.
+///
+/// `content` is owned because `maud`'s interpolation consumes it; clippy reads the expansion as an unused value, which
+/// is the same reason [`layout`] carries the allow.
+#[allow(clippy::needless_pass_by_value)]
+fn titled(
+    locale: Locale,
+    i18n: &I18n,
+    assets: &AssetUrls,
+    page_title: &str,
+    current_path: Option<&str>,
+    content: Markup,
+) -> Markup {
     let site_name = i18n.t(locale, "site.name");
-    let page_title = i18n.t(locale, title_key);
     let skip_label = i18n.t(locale, "skip.link");
     let direction = locale.direction();
     html! {
@@ -2106,6 +2151,12 @@ pub struct AnalyticsView {
     pub editors_now: i64,
     /// Completed days, newest first.
     pub days: Vec<AnalyticsDay>,
+    /// The published head's manifest hash, when the game has one.
+    pub head: Option<String>,
+    /// What that head replaced, when it replaced anything: the record a rollback would restore.
+    pub previous: Option<String>,
+    /// The form token, minted with this session.
+    pub csrf: String,
 }
 
 /// The owner's dashboard: live presence and daily rollups.
@@ -2125,6 +2176,9 @@ pub fn analytics_page(
         ],
     );
     let lede = i18n.format(locale, "analytics.lede", &[("handle", &view.handle)]);
+    // Twelve hex characters: enough to tell two builds apart on a page, short enough to compare at a glance. The form
+    // carries the full hash.
+    let short = |hash: &str| hash.chars().take(12).collect::<String>();
     let content = html! {
         header class="page-head" {
             div { h1 class="page-title" { (i18n.t(locale, "analytics.heading")) } }
@@ -2167,6 +2221,35 @@ pub fn analytics_page(
                         }
                     }
                 }
+            }
+        }
+        // The game's public address. The number never moves, so this changes the name and nothing else.
+        section class="settings-section" aria-labelledby="analytics-rename" {
+            h2 id="analytics-rename" { (i18n.t(locale, "analytics.rename")) }
+            p { (i18n.t(locale, "analytics.rename_lede")) }
+            form method="post" action=(format!("/creators/{}/rename", view.handle)) {
+                input type="hidden" name="csrf_token" value=(view.csrf);
+                label for="rename-handle" { (i18n.t(locale, "analytics.rename_label")) }
+                input id="rename-handle" name="handle" value=(view.handle) required
+                      pattern="[a-z0-9][a-z0-9_-]{2,31}" autocomplete="off";
+                button type="submit" class="button" { (i18n.t(locale, "analytics.rename_button")) }
+            }
+        }
+        // The creator's undo. A rollback is a pointer write, so the page only has to show which two builds are involved
+        // and carry the head the tab believed was current: a stale tab is refused rather than silently moving the name.
+        section class="settings-section" aria-labelledby="analytics-rollback" {
+            h2 id="analytics-rollback" { (i18n.t(locale, "analytics.rollback")) }
+            @if let (Some(head), Some(previous)) = (view.head.as_deref(), view.previous.as_deref()) {
+                p {
+                    (i18n.format(locale, "analytics.rollback_lede", &[("current", &short(head)), ("previous", &short(previous))]))
+                }
+                form method="post" action=(format!("/creators/{}/rollback", view.handle)) {
+                    input type="hidden" name="csrf_token" value=(view.csrf);
+                    input type="hidden" name="expected" value=(head);
+                    button type="submit" class="button" { (i18n.t(locale, "analytics.rollback_button")) }
+                }
+            } @else {
+                p { (i18n.t(locale, "analytics.rollback_none")) }
             }
         }
     };
@@ -4150,6 +4233,45 @@ mod tests {
         // Signed out, the topbar offers the way in.
         assert!(page.contains("class=\"topbar__link\" href=\"/login\""));
         assert!(page.contains("href=\"/signup\""));
+    }
+
+    #[test]
+    fn the_dashboard_offers_a_rollback_only_when_the_head_replaced_something() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let view = |head: Option<String>, previous: Option<String>| AnalyticsView {
+            handle: "falling-cube".to_owned(),
+            players_now: 0,
+            editors_now: 0,
+            days: Vec::new(),
+            head,
+            previous,
+            csrf: "token".to_owned(),
+        };
+        let head = "a".repeat(64);
+        let previous = "b".repeat(64);
+        let page = analytics_page(
+            Locale::En,
+            &i18n,
+            &assets,
+            &view(Some(head.clone()), Some(previous.clone())),
+        )
+        .into_string();
+        assert!(page.contains("action=\"/creators/falling-cube/rollback\""));
+        assert!(page.contains("name=\"csrf_token\" value=\"token\""));
+        assert!(
+            page.contains(&format!("name=\"expected\" value=\"{head}\"")),
+            "the form carries the full head, not the short one the page shows"
+        );
+
+        let nothing_to_undo =
+            analytics_page(Locale::En, &i18n, &assets, &view(Some(head), None)).into_string();
+        assert!(
+            !nothing_to_undo.contains("action=\"/creators/falling-cube/rollback\""),
+            "a first head has nothing to roll back to, so the page offers no form"
+        );
+        assert!(nothing_to_undo.contains("replaced nothing"));
     }
 
     fn detail(servers: Section) -> GameDetailView {

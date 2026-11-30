@@ -10,18 +10,21 @@
 //!
 //! @requirements F-09, F-23
 
-use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::body::{Bytes, to_bytes};
+use axum::extract::{Form, Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::data::accounts::Accounts;
-use crate::data::publish::{HeadOutcome, MAX_SLOTS, Manifests, PLATFORM_STORAGE_CAP};
-use crate::data::storage::{Claim, Limits, Reservation, Storage};
+use crate::data::analytics::AnalyticsStore;
+use crate::data::publish::{
+    HeadOutcome, MAX_SLOTS, Manifests, PLATFORM_STORAGE_CAP, RollbackOutcome,
+};
+use crate::data::storage::{Claim, CommitOutcome, Limits, Reservation, Storage};
 use crate::error::AppError;
 use crate::routes::device::current_session_checked;
 
@@ -269,6 +272,263 @@ pub async fn reserve_endpoint(
     )
 }
 
+/// One reservation row: account, game, hash, bytes, and the two endings.
+type ReservationRow = (Uuid, Uuid, String, i64, Option<i64>, Option<i64>);
+
+/// The header that carries the ticket an upload spends.
+pub const TICKET_HEADER: &str = "x-decay-ticket";
+/// The header that names the reservation an upload fills.
+pub const RESERVATION_HEADER: &str = "x-decay-reservation";
+
+fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name)?.to_str().ok()
+}
+
+fn refusal(status: StatusCode, error: &str, sentence: impl Into<String>) -> Response {
+    let sentence = sentence.into();
+    let mut response = (
+        status,
+        axum::Json(json!({ "error": error, "sentence": sentence })),
+    )
+        .into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// One reserved object, streamed through the origin to the worker that holds the token.
+///
+/// Four proofs in order, and each one refuses before the next is attempted:
+///
+/// 1. the ticket names an account and a game (`signer.open`);
+/// 2. the reservation is live, belongs to that account and game, and names this hash and size;
+/// 3. the declared length is the reserved length, checked before a byte of the body is read;
+/// 4. the worker stores the bytes under the name they hash to.
+///
+/// Only then is the reservation committed, which is what charges the ledger. A refused upload releases its claim, so a
+/// corrupt body costs zero bytes rather than holding the ceiling until the window resets.
+// A handler whose whole job is a sequence of refusals reads better as the sequence than as an extraction per step.
+#[allow(clippy::too_many_lines)]
+pub async fn upload_endpoint(
+    State(state): State<AppState>,
+    Path(hash): Path<String>,
+    headers: HeaderMap,
+    request: axum::extract::Request,
+) -> Response {
+    let Some(signer) = state.tickets.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let Some(db) = state.db.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let Some(worker) = state.publish_worker.as_ref() else {
+        return refusal(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no-worker",
+            "this deployment moves no bytes: the publish worker is not configured".to_owned(),
+        );
+    };
+    if !is_hash(&hash) {
+        return refusal(
+            StatusCode::BAD_REQUEST,
+            "bad-hash",
+            format!("{hash} is not a lowercase SHA-256"),
+        );
+    }
+    let Some(ticket) =
+        header_text(&headers, TICKET_HEADER).and_then(|value| signer.open(value, state.now()))
+    else {
+        return AppError::Unauthorized.into_response();
+    };
+    let Some(reservation_id) = header_text(&headers, RESERVATION_HEADER)
+        .and_then(|value| Uuid::parse_str(value.trim()).ok())
+    else {
+        return refusal(
+            StatusCode::BAD_REQUEST,
+            "no-reservation",
+            format!("a {RESERVATION_HEADER} header naming a reservation is required"),
+        );
+    };
+    let row: Option<ReservationRow> = match sqlx::query_as(
+        "SELECT account_id, game_id, hash, bytes, committed_at, released_at \
+         FROM storage_reservation WHERE id = $1",
+    )
+    .bind(reservation_id)
+    .fetch_optional(db.pool())
+    .await
+    {
+        Ok(row) => row,
+        Err(error) => {
+            tracing::error!(error = %error, "reservation could not be read for an upload");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let Some((account, game, claim_hash, claim_bytes, committed_at, released_at)) = row else {
+        return refusal(
+            StatusCode::NOT_FOUND,
+            "no-reservation",
+            format!("no reservation {reservation_id}"),
+        );
+    };
+    // The ticket and the reservation are two witnesses to the same ownership; a reservation that belongs to another
+    // account or another game is a key that does not fit this lock rather than a body to refuse on its merits.
+    if account != ticket.account || game != ticket.game {
+        return AppError::Forbidden.into_response();
+    }
+    if claim_hash != hash {
+        return refusal(
+            StatusCode::CONFLICT,
+            "reservation-hash",
+            format!("the reservation is for {claim_hash}, not {hash}"),
+        );
+    }
+    if committed_at.is_some() {
+        return refusal(
+            StatusCode::CONFLICT,
+            "already-committed",
+            format!("reservation {reservation_id} was already committed"),
+        );
+    }
+    if released_at.is_some() {
+        return refusal(
+            StatusCode::CONFLICT,
+            "released",
+            format!("reservation {reservation_id} was released"),
+        );
+    }
+    let Ok(reserved) = u64::try_from(claim_bytes) else {
+        return refusal(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "reservation-bytes",
+            format!("reservation {reservation_id} claims {claim_bytes} bytes"),
+        );
+    };
+    // Before a byte is read: an honest client says how much it is sending, and a body that says more than the claim is
+    // refused without being buffered at all.
+    if let Some(declared) = header_text(&headers, header::CONTENT_LENGTH.as_str())
+        .and_then(|value| value.parse::<u64>().ok())
+    {
+        if declared > reserved {
+            // Nothing will fill this claim, so it goes back to the ceiling now rather than at the window's end.
+            release(&state, reservation_id).await;
+            return refusal(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "too-large",
+                format!("max-bytes={reserved} for {hash}, got {declared}"),
+            );
+        }
+        if declared != reserved {
+            release(&state, reservation_id).await;
+            return refusal(
+                StatusCode::BAD_REQUEST,
+                "size-mismatch",
+                format!(
+                    "the reservation is for {reserved} bytes and the request declares {declared}"
+                ),
+            );
+        }
+    }
+    let limit = usize::try_from(reserved)
+        .unwrap_or(usize::MAX)
+        .saturating_add(1);
+    let body = match to_bytes(request.into_body(), limit).await {
+        Ok(body) => body,
+        Err(error) => {
+            release(&state, reservation_id).await;
+            return refusal(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "too-large",
+                format!("max-bytes={reserved} for {hash}: {error}"),
+            );
+        }
+    };
+    let arrived = u64::try_from(body.len()).unwrap_or(u64::MAX);
+    if arrived != reserved {
+        release(&state, reservation_id).await;
+        return refusal(
+            StatusCode::BAD_REQUEST,
+            "size-mismatch",
+            format!("the reservation is for {reserved} bytes and {arrived} arrived"),
+        );
+    }
+    match worker.put(&hash, &body, "application/octet-stream").await {
+        Ok(stored) => {
+            let storage = Storage::new(db.pool().clone());
+            match storage.commit(reservation_id, state.now()).await {
+                Ok(CommitOutcome::Committed | CommitOutcome::AlreadyCommitted) => no_store(
+                    (
+                        StatusCode::OK,
+                        axum::Json(json!({
+                            "hash": hash,
+                            "bytes": arrived,
+                            "stored": stores(stored),
+                            "reservation": reservation_id,
+                        })),
+                    )
+                        .into_response(),
+                ),
+                Ok(outcome) => {
+                    let sentence =
+                        format!("the object is stored and the ledger answered {outcome:?}");
+                    tracing::error!(%sentence, %reservation_id, "an uploaded object could not be charged");
+                    refusal(StatusCode::CONFLICT, "ledger", sentence)
+                }
+                Err(error) => {
+                    tracing::error!(error = %error, "reservation could not be committed");
+                    AppError::Unavailable.into_response()
+                }
+            }
+        }
+        Err(error) => {
+            release(&state, reservation_id).await;
+            worker_refusal(&error)
+        }
+    }
+}
+
+fn stores(stored: crate::data::publish_worker::Stored) -> bool {
+    stored == crate::data::publish_worker::Stored::New
+}
+
+/// Give a claim back after a refused upload, and never let that failure replace the refusal a person needs to read.
+async fn release(state: &AppState, reservation: Uuid) {
+    let Some(db) = state.db.as_ref() else {
+        return;
+    };
+    if let Err(error) = Storage::new(db.pool().clone())
+        .release(reservation, state.now())
+        .await
+    {
+        tracing::error!(error = %error, %reservation, "a refused upload could not release its reservation");
+    }
+}
+
+/// The status a worker refusal becomes, with the worker's own sentence kept rather than replaced.
+fn worker_refusal(error: &crate::data::publish_worker::WorkerError) -> Response {
+    use crate::data::publish_worker::WorkerError;
+    match error {
+        WorkerError::HashMismatch(sentence) => refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "hash-mismatch",
+            sentence.clone(),
+        ),
+        WorkerError::TooLarge(sentence) => {
+            refusal(StatusCode::PAYLOAD_TOO_LARGE, "too-large", sentence.clone())
+        }
+        WorkerError::Refused { status, sentence } => refusal(
+            StatusCode::BAD_GATEWAY,
+            "store",
+            format!("the worker answered {status}: {sentence}"),
+        ),
+        WorkerError::Unreachable(detail) => refusal(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no-worker",
+            format!("the publish worker is unreachable: {detail}"),
+        ),
+    }
+}
+
 /// Most mirrors one manifest may name.
 pub const MAX_MIRRORS: usize = 8;
 /// Longest a single mirror URL may be.
@@ -421,6 +681,9 @@ fn directory_url_ok(value: &str) -> bool {
 /// editor is a device, not a browser, and a credential minted for one game for ten minutes is the smallest thing
 /// that answers "may this caller move this head". The bytes are never here - the site records hashes and mirrors, and a
 /// manifest that names none is refused, because a publish nobody can fetch is a game nobody can install.
+// One route's ownership, shape, presence and compare-and-swap read as one story; the split would move the presence
+// evidence away from the write it authorises.
+#[allow(clippy::too_many_lines)]
 pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Response {
     let Some(signer) = state.tickets.as_ref() else {
         return AppError::Unavailable.into_response();
@@ -475,6 +738,14 @@ pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Re
         return AppError::NotFound.into_response();
     };
 
+    // A head may not name objects that are not there. The manifest object itself is read back through the worker, its
+    // entry table is walked, and every entry must be both stored for this game and present under its hash. This is the
+    // difference between "the client said so" and "the bytes can be installed".
+    let facts = match check_head_objects(&state, db, ticket.game, &parsed.manifest).await {
+        Ok(facts) => facts,
+        Err(response) => return response,
+    };
+
     let head = crate::data::publish::ManifestHead {
         manifest: parsed.manifest.manifest,
         document: parsed.manifest.document,
@@ -483,29 +754,41 @@ pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Re
         signer: parsed.manifest.signer,
         signature: parsed.manifest.signature,
         published_at: now,
+        bundle_version: facts.bundle_version,
+        objects: facts.objects,
+        revoked_at: None,
     };
     match Manifests::new(db.pool().clone())
         .publish(ticket.game, &head, &hosting)
         .await
     {
-        Ok(HeadOutcome::Published(head)) => no_store(
-            (
-                StatusCode::OK,
-                axum::Json(json!({
-                    "game": handle,
-                    "manifest": head.manifest,
-                    "document": head.document,
-                    "previous": head.previous,
-                    "mirrors": head.mirrors,
-                    "signer": head.signer,
-                    "host": hosting.host,
-                    "listing": hosting.listing,
-                    "directory": hosting.directory,
-                    "published_at": head.published_at,
-                })),
+        Ok(HeadOutcome::Published(head)) => {
+            // The game page names this head, so the rendered page is stale the moment the row moved. The site publisher
+            // re-renders on this wake instead of waiting for its minute, which is what makes a publish visible inside
+            // D25's sixty seconds rather than two of them.
+            state.site_refresh.notify_waiters();
+            no_store(
+                (
+                    StatusCode::OK,
+                    axum::Json(json!({
+                        "game": handle,
+                        "manifest": head.manifest,
+                        "document": head.document,
+                        "previous": head.previous,
+                        "mirrors": head.mirrors,
+                        "signer": head.signer,
+                        "build": head.bundle_version,
+                        "objects": head.objects,
+                        "revoked": false,
+                        "host": hosting.host,
+                        "listing": hosting.listing,
+                        "directory": hosting.directory,
+                        "published_at": head.published_at,
+                    })),
+                )
+                    .into_response(),
             )
-                .into_response(),
-        ),
+        }
         Ok(HeadOutcome::Conflict(current)) => no_store(
             (
                 StatusCode::CONFLICT,
@@ -523,21 +806,144 @@ pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Re
     }
 }
 
+/// Check that every object a manifest names can actually be installed, returning how many there are.
+///
+/// The site holds no manifest bytes of its own; it holds the hash the publisher uploaded. Reading that object back is
+/// what makes the check possible: the entry table is inside the signed bytes, so an entry the publisher names is an
+/// entry they signed. Each entry then has to pass two tests - a committed `storage_object` row for this game (the
+/// ledger says the bytes were paid for) and a `HEAD` at the worker (R2 says they are there).
+///
+/// A deployment with no worker configured answers zero, which is the old behaviour: the site recorded hashes and the
+/// launcher was the only proof. That is a deployment that moves no bytes, and pretending to verify there would be a
+/// lie in the answer rather than a check.
+async fn check_head_objects(
+    state: &AppState,
+    db: &crate::data::Db,
+    game: Uuid,
+    manifest: &ManifestFields,
+) -> std::result::Result<HeadCheck, Response> {
+    let Some(worker) = state.publish_worker.as_ref() else {
+        return Ok(HeadCheck::default());
+    };
+    let bytes = match worker.get(&manifest.manifest).await {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => {
+            return Err(refusal(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "missing-object",
+                format!("missing-object {}", manifest.manifest),
+            ));
+        }
+        Err(error) => return Err(worker_refusal(&error)),
+    };
+    let parsed = match crate::data::manifest::read(&bytes) {
+        Ok(parsed) => parsed,
+        Err(detail) => {
+            return Err(refusal(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "malformed-manifest",
+                detail,
+            ));
+        }
+    };
+    // With an anchor configured, the site can only accept what a launcher could: an unsigned bundle is refused here
+    // rather than becoming a head that every release client would refuse at install time.
+    if state.settings.security.release_anchor.is_some() && parsed.signature_offset == 0 {
+        return Err(refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unsigned-bundle",
+            "the manifest is unsigned and this deployment accepts only signed bundles".to_owned(),
+        ));
+    }
+    // **The signature before the table.** An entry list is only worth checking against R2 once the key that signed it has
+    // been believed: otherwise a manifest whose bytes were edited in flight is answered with "missing object", which
+    // names the edit as a storage problem and teaches a publisher to re-upload rather than to look at their signature.
+    // The check runs when this site is the thing that can check it: the anchor is the release key, and a bundle whose
+    // signer is a creator key is one only a launcher holding that key can judge.
+    if let Some(anchor) = state.settings.security.release_anchor.as_deref() {
+        let anchor = anchor.trim();
+        if manifest.signer.eq_ignore_ascii_case(anchor)
+            && let Err(detail) = crate::data::manifest::verify(&bytes, &parsed, anchor)
+        {
+            return Err(refusal(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "signature-refused",
+                detail,
+            ));
+        }
+    }
+    for entry in &parsed.entries {
+        let stored: Option<i64> = match sqlx::query_scalar(
+            "SELECT bytes FROM storage_object WHERE game_id = $1 AND hash = $2",
+        )
+        .bind(game)
+        .bind(&entry.hash)
+        .fetch_optional(db.pool())
+        .await
+        {
+            Ok(stored) => stored,
+            Err(error) => {
+                tracing::error!(error = %error, "a manifest entry could not be read from the ledger");
+                return Err(AppError::Unavailable.into_response());
+            }
+        };
+        if stored.is_none() {
+            return Err(refusal(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "missing-object",
+                format!("missing-object {} ({})", entry.hash, entry.path),
+            ));
+        }
+        match worker.head(&entry.hash).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return Err(refusal(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "missing-object",
+                    format!("missing-object {} ({})", entry.hash, entry.path),
+                ));
+            }
+            Err(error) => return Err(worker_refusal(&error)),
+        }
+    }
+    Ok(HeadCheck {
+        bundle_version: parsed.bundle_version,
+        objects: u32::try_from(parsed.entries.len()).unwrap_or(0),
+    })
+}
+
+/// What the site learned from the manifest object it read back before moving the head.
+#[derive(Clone, Copy, Debug, Default)]
+struct HeadCheck {
+    /// The cooked manifest's `bundleVersion`.
+    bundle_version: u32,
+    /// How many objects its entry table names.
+    objects: u32,
+}
+
 /// The current head for a game: the name -> manifest hash a launcher reads.
 ///
 /// Public because it is a listing, not a secret: a mirror list is where bytes are, and a signature is what proves where
 /// they came from. Nothing here can write, and the removed-moderation test is what keeps a taken-down game's head
 /// from answering.
+///
+/// **A number is an id.** A launcher that stored a game's number before it was renamed asks for that number, and it has
+/// to keep resolving - that is what a rename promises (I7). The number is the product's own stable id (`game_number`),
+/// handles never consist of digits alone, so the two keyspaces cannot collide.
 pub async fn head_endpoint(State(state): State<AppState>, Path(handle): Path<String>) -> Response {
     let Some(db) = state.db.as_ref() else {
         return AppError::Unavailable.into_response();
     };
-    let game: Option<Uuid> = match sqlx::query_scalar(
-        "SELECT id FROM game WHERE handle = $1 AND moderation <> 'removed'",
-    )
-    .bind(&handle)
-    .fetch_optional(db.pool())
-    .await
+    let by_number = !handle.is_empty() && handle.bytes().all(|byte| byte.is_ascii_digit());
+    let sql = if by_number {
+        "SELECT id, game_number, handle FROM game WHERE game_number = $1::bigint AND moderation <> 'removed'"
+    } else {
+        "SELECT id, game_number, handle FROM game WHERE handle = $1 AND moderation <> 'removed'"
+    };
+    let game: Option<(Uuid, i64, String)> = match sqlx::query_as(sql)
+        .bind(&handle)
+        .fetch_optional(db.pool())
+        .await
     {
         Ok(found) => found,
         Err(error) => {
@@ -545,26 +951,39 @@ pub async fn head_endpoint(State(state): State<AppState>, Path(handle): Path<Str
             return AppError::Unavailable.into_response();
         }
     };
-    let Some(game) = game else {
+    let Some((game, number, name)) = game else {
         return AppError::NotFound.into_response();
     };
+    let handle = name;
     match Manifests::new(db.pool().clone()).head(game).await {
-        Ok(Some(head)) => no_store(
-            (
+        Ok(Some(head)) => {
+            // Public and short-lived: installing is not an account action, and sixty seconds is the window D25 promises
+            // between a publish and a page that names it. A revoked head still answers - a rollback needs to name it -
+            // and the flag is what an installer refuses on.
+            let mut response = (
                 StatusCode::OK,
                 axum::Json(json!({
                     "game": handle,
+                    "number": number,
                     "manifest": head.manifest,
                     "document": head.document,
                     "previous": head.previous,
                     "mirrors": head.mirrors,
                     "signer": head.signer,
                     "signature": head.signature,
+                    "build": head.bundle_version,
+                    "objects": head.objects,
+                    "revoked": head.revoked_at.is_some(),
                     "published_at": head.published_at,
                 })),
             )
-                .into_response(),
-        ),
+                .into_response();
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=60"),
+            );
+            response
+        }
         Ok(None) => no_store(
             (
                 StatusCode::NOT_FOUND,
@@ -576,6 +995,159 @@ pub async fn head_endpoint(State(state): State<AppState>, Path(handle): Path<Str
             tracing::error!(error = %error, "publish head could not be read");
             AppError::Unavailable.into_response()
         }
+    }
+}
+
+/// The body a rollback carries: the CSRF token the dashboard rendered, and the head the tab believed was current.
+#[derive(Debug, Deserialize)]
+pub struct RollbackBody {
+    /// The form's token, minted with the session.
+    pub csrf_token: String,
+    /// The manifest hash the page showed. A tab that has been open across somebody else's publish names a stale head and
+    /// is refused with a `conflict`, which is the same answer the publish path gives.
+    pub expected: String,
+}
+
+/// Put the owner's game back on the record its current head replaced (I7).
+///
+/// A creator's undo is a pointer write: every object of the old head is still in the store, so nothing is uploaded and
+/// nothing is re-signed. The store's compare-and-swap is what keeps a stale tab from overwriting a newer publish, and the
+/// session plus the ownership test are what keep a stranger from moving somebody else's name.
+pub async fn rollback_endpoint(
+    State(state): State<AppState>,
+    Path(handle): Path<String>,
+    headers: HeaderMap,
+    Form(body): Form<RollbackBody>,
+) -> Response {
+    let (token, session) = match current_session_checked(&state, &headers).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return Redirect::to("/login").into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "session could not be read for a rollback");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let now = state.now();
+    if !state
+        .csrf
+        .verify(&body.csrf_token, token.hash().as_bytes(), now)
+    {
+        return AppError::Forbidden.into_response();
+    }
+    let Some(db) = state.db.as_ref() else {
+        return AppError::Unavailable.into_response();
+    };
+    let accounts = Accounts::new(db.pool().clone());
+    let account = match accounts.find_by_pseudonym(session.subject.as_str()).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "account could not be read for a rollback");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    // Resolved through the same reader the dashboard uses, and a stranger gets the 404 a missing handle gets, so this
+    // path is not an existence oracle for other creators' games.
+    let analytics = crate::data::analytics::PgAnalytics::new(db.pool().clone());
+    let game = match analytics.game_for_handle(&handle).await {
+        Ok(Some(game)) => game,
+        Ok(None) => return AppError::NotFound.into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "game could not be read for a rollback");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    if game.account_id != account.id {
+        return AppError::NotFound.into_response();
+    }
+    match Manifests::new(db.pool().clone())
+        .rollback(game.id.into_inner(), &body.expected, now)
+        .await
+    {
+        Ok(RollbackOutcome::RolledBack(head)) => {
+            record_rollback(
+                &state,
+                session.subject.as_str(),
+                game.id,
+                &body.expected,
+                &head.manifest,
+                now,
+            )
+            .await;
+            // The game page names the head, so the rendered page is stale: re-render now, not at the next tick.
+            state.site_refresh.notify_waiters();
+            let mut response =
+                Redirect::to(&format!("/creators/{handle}/analytics")).into_response();
+            response.headers_mut().insert(
+                header::HeaderName::from_static("x-decay-rollback"),
+                HeaderValue::from_str(&head.manifest)
+                    .unwrap_or(HeaderValue::from_static("rolled-back")),
+            );
+            response
+        }
+        Ok(RollbackOutcome::Conflict(current)) => (
+            StatusCode::CONFLICT,
+            axum::Json(json!({
+                "status": "conflict",
+                "cause": "the head moved since this page was rendered; reload before rolling back",
+                "head": current.map(|head| head.manifest),
+            })),
+        )
+            .into_response(),
+        Ok(RollbackOutcome::NoPrevious) => (
+            StatusCode::CONFLICT,
+            axum::Json(json!({
+                "status": "no-previous",
+                "cause": "this build replaced nothing, so there is nothing to go back to",
+            })),
+        )
+            .into_response(),
+        Ok(RollbackOutcome::NoFacts) => (
+            StatusCode::CONFLICT,
+            axum::Json(json!({
+                "status": "no-facts",
+                "cause": "the previous build's record is not archived, so it cannot be republished",
+            })),
+        )
+            .into_response(),
+        Ok(RollbackOutcome::NoHead) => (
+            StatusCode::NOT_FOUND,
+            axum::Json(json!({"cause": "this game has no published head"})),
+        )
+            .into_response(),
+        Err(error) => {
+            tracing::error!(error = %error, "publish head could not be rolled back");
+            AppError::Unavailable.into_response()
+        }
+    }
+}
+
+/// Append the one audit entry a rollback owes.
+///
+/// A rollback changes what players install, so it is audited like every other destructive action. The move has already
+/// happened by the time this runs, so a store that cannot write the entry is logged rather than turned into a 503 that
+/// would say the head had not moved.
+async fn record_rollback(
+    state: &AppState,
+    actor: &str,
+    game: crate::ids::GameId,
+    from: &str,
+    to: &str,
+    now: i64,
+) {
+    let entry = crate::telemetry::audit::AuditInput::new(
+        actor,
+        "game.rollback",
+        game.into_inner().to_string(),
+        json!({"from": from, "to": to}),
+    );
+    match entry {
+        Ok(input) => {
+            if let Err(error) = state.audit.append(input, now).await {
+                tracing::error!(error = %error, "a creator rollback was not audited");
+            }
+        }
+        Err(error) => tracing::error!(error = %error, "the rollback audit entry was refused"),
     }
 }
 
@@ -605,7 +1177,9 @@ fn objects_valid(objects: &[SlotBody], max_bytes: i64) -> bool {
     let object_limit = Limits::for_account(false).object;
     let mut total = 0_i64;
     for object in objects {
-        if !is_hash(&object.hash) || object.bytes <= 0 || object.bytes > object_limit {
+        // Zero is a length: an empty file has a hash, and a cooked bundle names several empty blob tables. A negative
+        // length is the only impossible one.
+        if !is_hash(&object.hash) || object.bytes < 0 || object.bytes > object_limit {
             return false;
         }
         total = total.saturating_add(object.bytes);

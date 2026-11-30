@@ -798,6 +798,15 @@ purpose = "The creator's signature over the manifest bytes; the launcher checks 
 [[table.column]]
 name = "published_at"
 purpose = "When the head last moved, or when its hash first became the head when a republish corrected a mirror list."
+[[table.column]]
+name = "bundle_version"
+purpose = "The build number the manifest's own header carries, denormalised onto the head so an install can ask `what generation is this` without fetching the manifest first."
+[[table.column]]
+name = "object_count"
+purpose = "How many objects the head's manifest names, which is what a page shows and what a commit checks its own verification against."
+[[table.column]]
+name = "revoked_at"
+purpose = "When the creator withdrew this build, if they did; a revoked head still answers, so a launcher can say `revoked` rather than resolving nothing."
 
 [[table]]
 name = "game_manifest_history"
@@ -818,3 +827,50 @@ purpose = "The document that belonged to that manifest, retained for the same re
 [[table.column]]
 name = "published_at"
 purpose = "When that hash became the head, so the record reads as a history rather than a set."
+
+[[table]]
+name = "game_manifest_archive"
+retention = "For the life of the game: a record here is a complete head, and a rollback republishes it, so it has to outlive the head that pointed at it."
+deletion = "Cascades from the game row only. Written by a trigger on the head, never by a request, and nothing in the product deletes a row."
+[[table.column]]
+name = "game_id"
+purpose = "Which game published this record."
+[[table.column]]
+name = "manifest_hash"
+purpose = "The record's own hash, which is the key a rollback asks for."
+[[table.column]]
+name = "document_hash"
+purpose = "The document that head named, archived with it so a rollback needs nothing from the client."
+[[table.column]]
+name = "previous_hash"
+purpose = "What that head had replaced, so a second rollback walks the same chain the publishes walked."
+[[table.column]]
+name = "mirrors"
+purpose = "Where the bundle was served from, which a rollback has to republish unchanged."
+[[table.column]]
+name = "signer"
+purpose = "The creator key's fingerprint that signed this head."
+[[table.column]]
+name = "signature"
+purpose = "The signature over the manifest, archived because a rollback cannot mint a new one."
+[[table.column]]
+name = "published_at"
+purpose = "When this hash first became a head; the rollback's own move stamps a new one on the head row."
+[[table.column]]
+name = "host"
+purpose = "The hosting facts the publish recorded, which travel with the head."
+[[table.column]]
+name = "listing"
+purpose = "Whether the build was listed, archived so a rollback does not silently unlist it."
+[[table.column]]
+name = "directory"
+purpose = "The in-game directory the build was published under."
+[[table.column]]
+name = "bundle_version"
+purpose = "The build's version, which a rollback has to be able to put back exactly."
+[[table.column]]
+name = "object_count"
+purpose = "How many objects the archived head names, the same fact the head carries."
+[[table.column]]
+name = "archived_at"
+purpose = "Reserved for a sweep that walks old games; zero until one runs, so nothing depends on the clock here."

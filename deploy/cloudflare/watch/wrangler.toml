@@ -1,4 +1,4 @@
-# The monitor (item 0b). It shares `decay-public` with the router so one bucket holds the page
+# The monitor (item 0b, I8), and the only status writer. It shares `decay-public` with the router so one bucket holds the page
 # store and the health record; `health/` is not under `site/`, so `publish_site.py` never prunes it.
 name = "decay-watch"
 main = "src/index.js"
@@ -17,4 +17,4 @@ bucket_name = "decay-backups"
 ORIGIN = "https://origin.d8.ie"
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/5 * * * *"]

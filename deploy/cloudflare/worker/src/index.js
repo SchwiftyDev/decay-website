@@ -51,6 +51,29 @@ const DYNAMIC_PREFIXES = [
   "/profile",
 ];
 
+// Product reads that are rendered pages (I6). These prefixes are still dynamic on the origin - a query string asks it
+// for a live answer, and a path the map does not name yet belongs to it - but when the map names the exact path the
+// object *is* the page, and the edge serves it with the origin stopped. That is what makes `/market`, `/games` and one
+// page per game part of the nine-path offline contract instead of a 503.
+const PRODUCT_PREFIXES = [
+  "/market",
+  "/catalog",
+  "/games",
+  "/experiences",
+  "/listings",
+  "/recent",
+  "/discover",
+  "/search",
+];
+
+// A path a rendered page can answer. `/games/1/natural-disaster-survival` is under `/games`, so a prefix owns its
+// children here; the map lookup is what stops that from meaning "every unknown path under /games is a page".
+function productRead(path) {
+  return PRODUCT_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(prefix + "/") || path === prefix + "/",
+  );
+}
+
 // Must agree with `http::edge::is_dynamic`. A trailing-slash prefix owns everything under it; a page prefix owns
 // itself and its children, never a word that merely starts the same. The root is one page: `/` as a plain prefix would
 // be the empty prefix and every request would be proxied.
@@ -137,11 +160,12 @@ export function createRouter(options) {
     return cached;
   }
 
-  async function serveObject(key, status, cache) {
+  // The object, or `null` when the bucket does not hold it. The split exists so a caller can tell "the map named
+  // something the bucket lacks" from "the path is not in the map": the first is a broken publish and gets the fallback
+  // shell *with the page's status* plus `x-decay-missing`, the second is an ordinary 404.
+  async function objectResponse(key, status, cache) {
     const object = await bucket.get(key);
-    if (!object) {
-      return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
-    }
+    if (!object) return null;
     return new Response(object.body, {
       status,
       headers: {
@@ -151,6 +175,13 @@ export function createRouter(options) {
         "referrer-policy": "no-referrer",
       },
     });
+  }
+
+  async function serveObject(key, status, cache) {
+    return (
+      (await objectResponse(key, status, cache)) ??
+      new Response("not found", { status: 404, headers: { "content-type": "text/plain" } })
+    );
   }
 
   // R-DEGRADE: the origin is one machine, so its absence is a state this edge renders. Only `/` and
@@ -192,6 +223,24 @@ export function createRouter(options) {
         return response;
       }
     }
+    // `/v1` is a JSON API, so its outage is JSON: a client that parses every answer as JSON must not meet a paragraph.
+    if (path === "/v1" || path.startsWith("/v1/")) {
+      return new Response(
+        JSON.stringify({
+          error: "unavailable",
+          sentence: "The account service is offline. Try again shortly.",
+        }),
+        {
+          status: 503,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "retry-after": "30",
+            "x-decay-degraded": "1",
+          },
+        },
+      );
+    }
     return new Response(
       "The account service is offline. The rest of the site is still here; try again shortly.\n",
       {
@@ -206,11 +255,11 @@ export function createRouter(options) {
     );
   }
 
-  async function fallback(map) {
+  async function fallback(map, status = 404) {
     if (!map || !map.fallback || !map.fallback.object) {
       return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
     }
-    return serveObject(map.fallback.object, 404, "no-store");
+    return serveObject(map.fallback.object, status, "no-store");
   }
 
   async function fetch(request) {
@@ -226,7 +275,13 @@ export function createRouter(options) {
       return Response.redirect(target.toString(), 308);
     }
 
-    if (isDynamic(path)) {
+    // The map is read before the proxy decision so a rendered product page can win over the origin. A query string is a
+    // live read and stays the origin's; so does a path the map does not name, which is a game published since the last
+    // render. The map is cached for a minute, so this costs one R2 read a minute, not one per request.
+    const map = await loadMap();
+    const rendered = !url.search && productRead(path) ? pageFor(map, path) : null;
+
+    if (isDynamic(path) && !rendered) {
       if (!origin) {
         return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
       }
@@ -260,7 +315,6 @@ export function createRouter(options) {
       return response;
     }
 
-    const map = await loadMap();
     if (!map || map.version !== 1) {
       return fallback(map);
     }
@@ -270,7 +324,16 @@ export function createRouter(options) {
     if (!page) {
       return fallback(map);
     }
-    return serveObject(page.object, page.status, page.cache);
+    const served = await objectResponse(page.object, page.status, page.cache);
+    if (served) return served;
+    // **The map named an object the bucket does not hold.** A publish whose map was written last can still lose an
+    // object to a bucket policy, a sweep or a half-uploaded capture, and the reader's answer must be a page rather than
+    // a blank body or Cloudflare's error. The fallback shell carries the page's own status, the header says which object
+    // was missing so the deploy check and the logs can name it, and the response is never cached.
+    const shell = await fallback(map, page.status);
+    shell.headers.set("x-decay-missing", page.object);
+    console.warn(`[decay-router] map names a missing object: ${page.object} for ${page.path}`);
+    return shell;
   }
 
   return { fetch };
@@ -288,4 +351,5 @@ export default {
       fetchOrigin: (request) => fetch(request, { redirect: "manual" }),
     }).fetch(request);
   },
+
 };

@@ -72,6 +72,20 @@ test("an unknown path serves the fallback shell, never a 500", async () => {
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
 
+test("a map entry naming an absent object serves the fallback with the page's status", async () => {
+  // I6's falsifier: the map is written last, so it can name an object that is gone. The reader gets the fallback shell,
+  // the page's status, and a header that names what was missing - never a blank body or Cloudflare's error page.
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify(manifest),
+    "site/404/hash.html": "<html>missing</html>",
+  });
+  const response = await router(bucket).fetch(new Request("https://d8.ie/about/"));
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "<html>missing</html>");
+  assert.equal(response.headers.get("x-decay-missing"), "site/about/hash.html");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
 test("a missing map is the fallback, not a crash", async () => {
   const response = await router(bucketOf({})).fetch(new Request("https://d8.ie/about/"));
   assert.equal(response.status, 404);
@@ -353,4 +367,102 @@ test("the home page and the root belong to the origin, not to the map", async ()
   await worker.fetch(new Request("https://d8.ie/home/"));
   await worker.fetch(new Request("https://d8.ie/"));
   assert.deepEqual(seen, ["/home", "/home/", "/"]);
+});
+
+// I6: the rendered product pages are the edge's, and a query or an unrendered path is still the origin's.
+const productManifest = {
+  version: 1,
+  capture: "product",
+  fallback: { path: "/*", object: "site/404/hash.html", status: 404, cache: "no-store" },
+  pages: [
+    { path: "/market/", object: "site/market/hash.html", status: 200, cache: "public, max-age=60" },
+    { path: "/games/", object: "site/games/hash.html", status: 200, cache: "public, max-age=60" },
+    {
+      path: "/games/1/natural-disaster-survival/",
+      object: "site/games-1-natural-disaster-survival/hash.html",
+      status: 200,
+      cache: "public, max-age=60",
+    },
+  ],
+};
+
+function productBucket() {
+  return bucketOf({
+    "site/manifest.json": JSON.stringify(productManifest),
+    "site/market/hash.html": "<html>market</html>",
+    "site/games/hash.html": "<html>games</html>",
+    "site/games-1-natural-disaster-survival/hash.html": "<html>salvage</html>",
+    "site/404/hash.html": "<html>missing</html>",
+  });
+}
+
+function countingRouter(bucket) {
+  const calls = [];
+  const worker = router(bucket, {
+    origin: "https://origin.example",
+    fetchOrigin: async (request) => {
+      calls.push(new URL(request.url).pathname + new URL(request.url).search);
+      return new Response("origin");
+    },
+  });
+  return { worker, calls };
+}
+
+test("a rendered product page is served from the map, not proxied", async () => {
+  for (const [path, body] of [
+    ["/market", "<html>market</html>"],
+    ["/market/", "<html>market</html>"],
+    ["/games", "<html>games</html>"],
+    ["/games/1/natural-disaster-survival", "<html>salvage</html>"],
+    ["/games/1/natural-disaster-survival/", "<html>salvage</html>"],
+  ]) {
+    const { worker, calls } = countingRouter(productBucket());
+    const response = await worker.fetch(new Request(`https://d8.ie${path}`));
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), body, path);
+    assert.deepEqual(calls, [], `${path} reached the origin`);
+  }
+});
+
+test("a query string on a product page is a live read and goes to the origin", async () => {
+  for (const path of ["/market?q=moon", "/games?cursor=abc", "/search?q=salvage", "/market?sort=recent"]) {
+    const { worker, calls } = countingRouter(productBucket());
+    const response = await worker.fetch(new Request(`https://d8.ie${path}`));
+    assert.equal(await response.text(), "origin", path);
+    assert.equal(calls.length, 1, path);
+  }
+});
+
+test("a product path the map does not name is the origin's, so a publish is live before the render", async () => {
+  const { worker, calls } = countingRouter(productBucket());
+  const response = await worker.fetch(new Request("https://d8.ie/games/2/brand-new"));
+  assert.equal(await response.text(), "origin");
+  assert.deepEqual(calls, ["/games/2/brand-new"]);
+});
+
+test("the offline contract survives an origin that throws once the map names the page", async () => {
+  const worker = router(productBucket(), {
+    origin: "https://origin.example",
+    fetchOrigin: async () => {
+      throw new Error("tunnel down");
+    },
+  });
+  for (const path of ["/market", "/games", "/games/1/natural-disaster-survival"]) {
+    const response = await worker.fetch(new Request(`https://d8.ie${path}`));
+    assert.equal(response.status, 200, path);
+  }
+});
+
+test("a stopped origin answers /v1 with a JSON 503 and Retry-After", async () => {
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    fetchOrigin: async () => {
+      throw new Error("tunnel down");
+    },
+  });
+  const response = await worker.fetch(new Request("https://d8.ie/v1/me"));
+  assert.equal(response.status, 503);
+  assert.match(response.headers.get("content-type"), /application\/json/);
+  assert.equal(response.headers.get("retry-after"), "30");
+  assert.equal((await response.json()).error, "unavailable");
 });

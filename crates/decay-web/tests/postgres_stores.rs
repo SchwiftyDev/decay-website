@@ -41,7 +41,7 @@ use decay_web::data::games::{GameCursor, PgGames, playable, visible_to};
 use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
 use decay_web::data::storage::Storage;
 use decay_web::ids::{GameId, Pseudonym};
-use decay_web::play::{self, Consume, LaunchCodeStore, LaunchTicket, Origin};
+use decay_web::play::{self, Consume, LaunchCodeStore, LaunchIntent, LaunchTicket, Origin};
 use decay_web::play_pg::PgLaunchCodeStore;
 
 async fn database() -> Option<PgPool> {
@@ -58,6 +58,46 @@ async fn database() -> Option<PgPool> {
         .await
         .expect("apply migrations");
     Some(pool)
+}
+
+/// A database in a schema of this test's own, created here and dropped at the end.
+///
+/// The DSN a machine usually has points at the database the origin itself serves from, so a fixture that inserts
+/// into `public` is a fixture that changes production rows and collides with a parallel run. The migrations are
+/// schema-relative, so pointing `search_path` at a fresh schema yields an empty database with the real shape;
+/// dropping the schema then leaves nothing behind. The admin pool exists only to create and drop it.
+async fn private_database() -> Option<(PgPool, PgPool, String)> {
+    let dsn = std::env::var("TEST_POSTGRES_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())?;
+    let admin = PgPool::connect(&dsn)
+        .await
+        .expect("connect to TEST_POSTGRES_URL");
+    let schema = format!("t_{}", Uuid::new_v4().simple());
+    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+        .execute(&admin)
+        .await
+        .expect("create the test schema");
+    let search_path = schema.clone();
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .after_connect(move |connection, _| {
+            let search_path = search_path.clone();
+            Box::pin(async move {
+                sqlx::query(&format!("SET search_path TO {search_path}"))
+                    .execute(connection)
+                    .await
+                    .map(|_| ())
+            })
+        })
+        .connect(&dsn)
+        .await
+        .expect("connect to the test schema");
+    sqlx::migrate!("../../migrations")
+        .run(&pool)
+        .await
+        .expect("apply migrations to the test schema");
+    Some((admin, pool, schema))
 }
 
 /// Create a throwaway account and return its id and pseudonym. Every run uses fresh values, so tests can share a
@@ -920,7 +960,7 @@ async fn presence_requires_a_consumed_ticket_and_arbitrates_by_origin_join() {
 
 #[tokio::test]
 async fn launch_codes_are_account_bound_durable_and_single_use() {
-    let Some(pool) = database().await else {
+    let Some((admin, pool, schema)) = private_database().await else {
         eprintln!("skipped: TEST_POSTGRES_URL is not set");
         return;
     };
@@ -952,13 +992,21 @@ async fn launch_codes_are_account_bound_durable_and_single_use() {
     };
     assert_eq!(intent.account, alice);
     assert_eq!(intent.game, game);
+    // G5's rule, which the trait documents: a launcher that redeemed a code and lost the response retries with the
+    // same code and must be told the launch it already made. The code is still single-use in the only way that
+    // matters - a second account cannot redeem it (the mismatch above) and the intent is the *same* `jti`, not a
+    // second launch - so the assertion is on the identity of the intent rather than on the word `Unknown`.
     assert_eq!(
         store
             .consume(&ticket.code, &origin, &alice, now + 3)
             .await
             .expect("consume"),
-        Consume::Unknown,
-        "a replay is unknown, not a second launch"
+        Consume::Consumed(LaunchIntent {
+            game,
+            account: alice.clone(),
+            jti: ticket.jti,
+        }),
+        "a retry by its owner gets the same intent, not a second launch"
     );
 
     let stored: Option<Uuid> =
@@ -992,12 +1040,12 @@ async fn launch_codes_are_account_bound_durable_and_single_use() {
         "an expired code is cleared rather than left to answer expired forever"
     );
 
-    sqlx::query("DELETE FROM launch_code WHERE account_pseudonym IN ($1, $2)")
-        .bind(alice.as_str())
-        .bind(bob.as_str())
-        .execute(&pool)
+    pool.close().await;
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&admin)
         .await
-        .expect("cleanup");
+        .expect("drop the test schema");
+    admin.close().await;
 }
 
 #[tokio::test]

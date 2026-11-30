@@ -26,6 +26,7 @@ use crate::data::avatar::{AvatarStore, Avatars, PgAvatars};
 use crate::data::market::Market;
 use crate::data::presence::{MemoryPresence, PgPresence, PresenceStore};
 use crate::data::publish::TicketSigner;
+use crate::data::publish_worker::PublishWorker;
 use crate::data::{Db, MemoryOutbox, OutboxStore, PgOutbox};
 use crate::degradation::KillSwitches;
 use crate::error::{Error, Result};
@@ -104,8 +105,14 @@ pub struct AppState {
     pub shard: Option<Arc<ShardSigner>>,
     /// Publish ticket signer. Absent disables publish starts.
     pub tickets: Option<Arc<TicketSigner>>,
+    /// The loopback publish worker (D28), which is the only process holding an R2 token. Absent on a deployment
+    /// that moves no bytes, which is every test and a laptop with no bucket configured.
+    pub publish_worker: Option<Arc<PublishWorker>>,
     /// Discord sign-in. Absent means the button is not offered and the routes refuse by name.
     pub discord: Option<Arc<DiscordOAuth>>,
+    /// Wakes the site publisher after a write that changes a public page (I6). A publish is rendered immediately
+    /// rather than at the next minute's tick, which is what keeps the edge's visibility inside D25's sixty seconds.
+    pub site_refresh: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -201,6 +208,13 @@ impl AppState {
             .security
             .publish_key()?
             .map(|key| Arc::new(TicketSigner::new(key)));
+        let publish_worker = settings
+            .security
+            .publish_worker_url
+            .as_deref()
+            .map(PublishWorker::new)
+            .transpose()?
+            .map(Arc::new);
         let discord = settings
             .auth
             .as_ref()
@@ -244,7 +258,9 @@ impl AppState {
             presence: presence_store,
             shard,
             tickets,
+            publish_worker,
             discord,
+            site_refresh: Arc::new(tokio::sync::Notify::new()),
         })
     }
 
@@ -316,6 +332,33 @@ pub async fn serve_until(settings: Settings, shutdown: Shutdown) -> Result<()> {
             "server.bind and server.admin_bind must differ".to_owned(),
         ));
     }
+    // The worker that moves published bytes is the one process the origin can supervise, and it is supervised here
+    // rather than by the SCM: a second service would need its own recovery policy, its own environment file and its own
+    // reason to be up when the origin is down, and none of those is a thing this deployment wants.
+    let supervisor = match settings
+        .security
+        .publish_worker_command
+        .as_deref()
+        .filter(|line| !line.trim().is_empty())
+    {
+        Some(line) => {
+            let url = settings
+                .security
+                .publish_worker_url
+                .as_deref()
+                .ok_or_else(|| {
+                    Error::Config(
+                        "security.publish_worker_command needs security.publish_worker_url"
+                            .to_owned(),
+                    )
+                })?;
+            let supervisor =
+                crate::publish_supervisor::Supervisor::new(line, url).map_err(Error::Config)?;
+            tracing::info!(line = %crate::publish_supervisor::describe(&supervisor), "publish worker supervision");
+            Some(tokio::spawn(Arc::clone(&supervisor).run(shutdown.clone())))
+        }
+        None => None,
+    };
     let public = crate::routes::router(state.clone());
     let admin = crate::routes::admin_router(state.clone());
     let public_listener = tokio::net::TcpListener::bind(public_addr).await?;
@@ -330,6 +373,13 @@ pub async fn serve_until(settings: Settings, shutdown: Shutdown) -> Result<()> {
         let state = state.clone();
         let shutdown = shutdown.clone();
         tokio::spawn(async move { crate::maintenance::run(state, shutdown).await })
+    };
+    // The site's pages are objects, so a publish is only visible once they are written. This loop re-renders the tree and
+    // hands it to the publish worker; it is idle without a database or a worker, which is every test and a laptop.
+    let site = {
+        let state = state.clone();
+        let shutdown = shutdown.clone();
+        tokio::spawn(async move { crate::site_publish::run(state, shutdown).await })
     };
     // The edge posture is a boot fact, not a per-request log: an operator who cannot tell whether unsigned
     // requests are trusted has no way to know whether the Worker is in front of this origin, and `off` on a public
@@ -359,7 +409,12 @@ pub async fn serve_until(settings: Settings, shutdown: Shutdown) -> Result<()> {
     .with_graceful_shutdown(async move { admin_shutdown.wait().await });
     let result = tokio::try_join!(public_server, admin_server);
     sweeper.abort();
+    site.abort();
     ctrl_c.abort();
+    if let Some(supervisor) = supervisor {
+        shutdown.trigger();
+        supervisor.abort();
+    }
     if let Some(db) = &state.db {
         db.close().await;
     }

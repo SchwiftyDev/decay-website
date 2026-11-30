@@ -305,6 +305,18 @@ origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	full	captu
 origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/creators/fixture-own-100f57/analytics at HTTP 503 (registered /creators/{handle}/analytics)
 origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
 origin	/creators/{handle}/analytics	CreatorAnalytics	platform	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/creators/fixture-own/analytics at HTTP 303 (registered /creators/{handle}/analytics) -> /login
+origin	/creators/{handle}/rollback	CreatorRollback	platform	session	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rollback	CreatorRollback	platform	session	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rollback	CreatorRollback	platform	session	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rollback	CreatorRollback	platform	session	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rollback	CreatorRollback	platform	session	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rollback	CreatorRollback	platform	session	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rename	CreatorRename	platform	session	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rename	CreatorRename	platform	session	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rename	CreatorRename	platform	session	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rename	CreatorRename	platform	session	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rename	CreatorRename	platform	session	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/creators/{handle}/rename	CreatorRename	platform	session	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
 origin	/v1/publish/ticket	PublishTicket	platform	session	empty	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
 origin	/v1/publish/ticket	PublishTicket	platform	session	one	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
 origin	/v1/publish/ticket	PublishTicket	platform	session	full	static			needs object storage configured; without it every request answers 503, which is the error state (captured), so there is no 200 to record.
@@ -323,78 +335,78 @@ origin	/v1/publish/manifest	PublishManifest	platform	capability	full	pending			f
 origin	/v1/publish/manifest	PublishManifest	platform	capability	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
 origin	/v1/publish/manifest	PublishManifest	platform	capability	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
 origin	/v1/publish/manifest	PublishManifest	platform	capability	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/v1/experiences/{handle}/manifest	ExperienceManifest	platform	public	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/v1/experiences/{handle}/manifest	ExperienceManifest	platform	public	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/v1/experiences/{handle}/manifest	ExperienceManifest	platform	public	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/v1/experiences/{handle}/manifest	ExperienceManifest	platform	public	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/v1/experiences/{handle}/manifest	ExperienceManifest	platform	public	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/v1/experiences/{handle}/manifest	ExperienceManifest	platform	public	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/v1/catalog	Catalog	platform	public	empty	captured	200	aade0505f138bb8bee71fe5ac2d4486ef1135001202bf28b4999e3ff6405a4c4	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
-origin	/v1/catalog	Catalog	platform	public	one	captured	200	7a8bf0a08461cf28d5eb1569205997f5cda88b303785d3f7bb1f9df5b21e676d	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
-origin	/v1/catalog	Catalog	platform	public	full	captured	200	294ed3e0623a6fe6af5fbe017f9a76039cc23897205598a33faf3989c9a930c7	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
-origin	/v1/catalog	Catalog	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/catalog at HTTP 503
-origin	/v1/catalog	Catalog	platform	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
-origin	/v1/catalog	Catalog	platform	public	unauthorised	captured	200	294ed3e0623a6fe6af5fbe017f9a76039cc23897205598a33faf3989c9a930c7	captured from http://127.0.0.1:8099/v1/catalog at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
-origin	/catalog	Catalogue	catalog	public	empty	captured	200	6cbf3469a01921ebccb91ea543b9602cbc040f3e3d5889db631e76c3944c9428	captured from http://127.0.0.1:8120/catalog at HTTP 200
-origin	/catalog	Catalogue	catalog	public	one	captured	200	bb2cc10d510c55b38fe67232b31ded9b1bb6352589db99f67df8e30a7033a4d9	captured from http://127.0.0.1:8120/catalog at HTTP 200
-origin	/catalog	Catalogue	catalog	public	full	captured	200	4d1836e5c59c3c0cfa9d772796c7391b65979fe8df9e3ab2703a9ca63c21108c	captured from http://127.0.0.1:8120/catalog at HTTP 200
-origin	/catalog	Catalogue	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/catalog at HTTP 503
-origin	/catalog	Catalogue	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
-origin	/catalog	Catalogue	catalog	public	unauthorised	captured	200	eb6d455f4ccfd687bc851586d11b2b5b846b0f192cf154d7d66888e0643083ca	captured from http://127.0.0.1:8099/catalog at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
-origin	/catalog/{id}	AssetPage	catalog	public	empty	captured	200	73d2ed403a3d3f0e73e820f2ca4cd4d57a7caa59ce4e4dc0dd1e13f28bda3cd6	captured from http://127.0.0.1:8120/catalog/b4e0a7fd-90bd-5402-a1c7-484a1733ead8 at HTTP 200 (registered /catalog/{id})
-origin	/catalog/{id}	AssetPage	catalog	public	one	captured	200	3498e1a822e9364cad8d6da4a5fd6cbf422709e69fac33c5422e040e795146ff	captured from http://127.0.0.1:8120/catalog/aab3e99c-9526-5b8e-8976-7fc77963bb2f at HTTP 200 (registered /catalog/{id})
-origin	/catalog/{id}	AssetPage	catalog	public	full	captured	200	5a16fcea7e05ffc9e1f60166f9df1d437fe1cbf56bc69570c1ee7d49200919e4	captured from http://127.0.0.1:8120/catalog/d8865715-5688-55b5-87a5-40b7c7143874 at HTTP 200 (registered /catalog/{id})
-origin	/catalog/{id}	AssetPage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/catalog/f0a40f22-426d-4b53-828c-fa3b33c8a453 at HTTP 503 (registered /catalog/{id})
-origin	/catalog/{id}	AssetPage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
-origin	/catalog/{id}	AssetPage	catalog	public	unauthorised	captured	200	cf50e55431bc82d4b39171a9a5188e885cc05f66a9a2971adc768927a7347150	captured from http://127.0.0.1:8099/catalog/c45f7d2b-0d84-4915-b3ae-d9d72b52690b at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /catalog/{id})
-origin	/catalog/{id}/wear	WearAsset	catalog	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/{id}/wear	WearAsset	catalog	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/{id}/wear	WearAsset	catalog	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/{id}/wear	WearAsset	catalog	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/{id}/wear	WearAsset	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/catalog/e08cffb2-1814-437d-9d88-0b7d937e7bf2/wear at HTTP 403 (registered /catalog/{id}/wear)
-origin	/catalog/{id}/wear	WearAsset	catalog	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/favourite	Favourite	catalog	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/favourite	Favourite	catalog	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/favourite	Favourite	catalog	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/favourite	Favourite	catalog	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/catalog/favourite	Favourite	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/catalog/favourite at HTTP 403
-origin	/catalog/favourite	Favourite	catalog	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/experiences	Experiences	catalog	public	empty	captured	200	0e268178fe65c04636fb666cf5d11f7deccb914f524a28255fc71fbfe90292b0	captured from http://127.0.0.1:8099/experiences at HTTP 200
-origin	/experiences	Experiences	catalog	public	one	captured	200	a026be3d0fbca5c8f78df4414ce4408438f5ce583448358d0deb36bc6a269527	captured from http://127.0.0.1:8099/experiences at HTTP 200
-origin	/experiences	Experiences	catalog	public	full	captured	200	212acd83e616c3adfe0247215315d87f3e56138608827ea0cec1867ac0ffe3dd	captured from http://127.0.0.1:8099/experiences at HTTP 200
-origin	/experiences	Experiences	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/experiences at HTTP 503
-origin	/experiences	Experiences	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
-origin	/experiences	Experiences	catalog	public	unauthorised	captured	200	5743716f2754ddf990ab29c8477e29aea8573fd262b9381f123645df5ccc7298	captured from http://127.0.0.1:8099/experiences at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
-origin	/claim	ClaimExperience	catalog	session	empty	static			the claim is a form action: it has no rendering of its own, and its page is /experiences, which the Experiences surface captures
-origin	/claim	ClaimExperience	catalog	session	one	static			the claim is a form action: it has no rendering of its own, and its page is /experiences, which the Experiences surface captures
-origin	/claim	ClaimExperience	catalog	session	full	static			the claim is a form action: it has no rendering of its own, and its page is /experiences, which the Experiences surface captures
-origin	/claim	ClaimExperience	catalog	session	error	static			needs a 5xx from the claim write, which nothing in this lane can inject
-origin	/claim	ClaimExperience	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/claim at HTTP 403 via POST
-origin	/claim	ClaimExperience	catalog	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/claim at HTTP 303 via POST -> /login?next=/experiences
-origin	/v1/experiences	CreateExperience	catalog	session	empty	static			a JSON write has no rendered data states: its answer is a status and a body, captured at refused and unauthorised
-origin	/v1/experiences	CreateExperience	catalog	session	one	static			a JSON write has no rendered data states: its answer is a status and a body, captured at refused and unauthorised
-origin	/v1/experiences	CreateExperience	catalog	session	full	static			a JSON write has no rendered data states: its answer is a status and a body, captured at refused and unauthorised
-origin	/v1/experiences	CreateExperience	catalog	session	error	static			needs a 5xx from the claim write, which nothing in this lane can inject
-origin	/v1/experiences	CreateExperience	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/v1/experiences at HTTP 403 via POST
-origin	/v1/experiences	CreateExperience	catalog	session	unauthorised	captured	401	a5efb0c9a5df6369eaf2d76fb0f62201b58ec9e833621235c72c1ab5115bcfaa	captured from http://127.0.0.1:8099/v1/experiences at HTTP 401 via POST
-origin	/experiences/{handle}	ExperiencePage	catalog	public	empty	captured	200	3fdd2b4b85b8e6e64b0c7e078166ab2cf9a49bed3fdc3f775e648eef5990b56a	captured from http://127.0.0.1:8120/experiences/fixture-own-empty at HTTP 200 (registered /experiences/{handle})
-origin	/experiences/{handle}	ExperiencePage	catalog	public	one	captured	200	67ae09aa6cc6f9c2640fc60f3390d762a17a06f0d60f8c2ae0b6fd6dc9012bba	captured from http://127.0.0.1:8120/experiences/fixture-own-one at HTTP 200 (registered /experiences/{handle})
-origin	/experiences/{handle}	ExperiencePage	catalog	public	full	captured	200	cf879b1322bf518f24d349eddba39a390bc484dd0d0a4d52e384118273133db0	captured from http://127.0.0.1:8120/experiences/fixture-own-full at HTTP 200 (registered /experiences/{handle})
-origin	/experiences/{handle}	ExperiencePage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/experiences/fixture-own-100f57 at HTTP 503 (registered /experiences/{handle})
-origin	/experiences/{handle}	ExperiencePage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
-origin	/experiences/{handle}	ExperiencePage	catalog	public	unauthorised	captured	200	7d6c1c3bd6aefa6ee0f833523ed27f8f32b0313d91a8493ae0045a7ae8f1ae62	captured from http://127.0.0.1:8099/experiences/fixture-own-60a13c at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /experiences/{handle})
-origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/experiences/fixture-own-028901/play at HTTP 403 (registered /experiences/{handle}/play)
-origin	/experiences/{handle}/play	ExperiencePlay	catalog	public	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/experiences/{handle}/play/resume	ExperiencePlayResume	catalog	session	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/games/{handle}/manifest	GameManifest	platform	public	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/games/{handle}/manifest	GameManifest	platform	public	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/games/{handle}/manifest	GameManifest	platform	public	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/games/{handle}/manifest	GameManifest	platform	public	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/games/{handle}/manifest	GameManifest	platform	public	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/games/{handle}/manifest	GameManifest	platform	public	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/v1/market	Market	platform	public	empty	captured	200	aade0505f138bb8bee71fe5ac2d4486ef1135001202bf28b4999e3ff6405a4c4	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
+origin	/v1/market	Market	platform	public	one	captured	200	7a8bf0a08461cf28d5eb1569205997f5cda88b303785d3f7bb1f9df5b21e676d	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
+origin	/v1/market	Market	platform	public	full	captured	200	294ed3e0623a6fe6af5fbe017f9a76039cc23897205598a33faf3989c9a930c7	captured from http://127.0.0.1:8120/v1/catalog at HTTP 200
+origin	/v1/market	Market	platform	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/v1/catalog at HTTP 503
+origin	/v1/market	Market	platform	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/v1/market	Market	platform	public	unauthorised	captured	200	294ed3e0623a6fe6af5fbe017f9a76039cc23897205598a33faf3989c9a930c7	captured from http://127.0.0.1:8099/v1/catalog at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/market	MarketPage	catalog	public	empty	captured	200	6cbf3469a01921ebccb91ea543b9602cbc040f3e3d5889db631e76c3944c9428	captured from http://127.0.0.1:8120/catalog at HTTP 200
+origin	/market	MarketPage	catalog	public	one	captured	200	bb2cc10d510c55b38fe67232b31ded9b1bb6352589db99f67df8e30a7033a4d9	captured from http://127.0.0.1:8120/catalog at HTTP 200
+origin	/market	MarketPage	catalog	public	full	captured	200	4d1836e5c59c3c0cfa9d772796c7391b65979fe8df9e3ab2703a9ca63c21108c	captured from http://127.0.0.1:8120/catalog at HTTP 200
+origin	/market	MarketPage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/catalog at HTTP 503
+origin	/market	MarketPage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/market	MarketPage	catalog	public	unauthorised	captured	200	eb6d455f4ccfd687bc851586d11b2b5b846b0f192cf154d7d66888e0643083ca	captured from http://127.0.0.1:8099/catalog at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/market/{id}	AssetPage	catalog	public	empty	captured	200	73d2ed403a3d3f0e73e820f2ca4cd4d57a7caa59ce4e4dc0dd1e13f28bda3cd6	captured from http://127.0.0.1:8120/catalog/b4e0a7fd-90bd-5402-a1c7-484a1733ead8 at HTTP 200 (registered /catalog/{id})
+origin	/market/{id}	AssetPage	catalog	public	one	captured	200	3498e1a822e9364cad8d6da4a5fd6cbf422709e69fac33c5422e040e795146ff	captured from http://127.0.0.1:8120/catalog/aab3e99c-9526-5b8e-8976-7fc77963bb2f at HTTP 200 (registered /catalog/{id})
+origin	/market/{id}	AssetPage	catalog	public	full	captured	200	5a16fcea7e05ffc9e1f60166f9df1d437fe1cbf56bc69570c1ee7d49200919e4	captured from http://127.0.0.1:8120/catalog/d8865715-5688-55b5-87a5-40b7c7143874 at HTTP 200 (registered /catalog/{id})
+origin	/market/{id}	AssetPage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/catalog/f0a40f22-426d-4b53-828c-fa3b33c8a453 at HTTP 503 (registered /catalog/{id})
+origin	/market/{id}	AssetPage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/market/{id}	AssetPage	catalog	public	unauthorised	captured	200	cf50e55431bc82d4b39171a9a5188e885cc05f66a9a2971adc768927a7347150	captured from http://127.0.0.1:8099/catalog/c45f7d2b-0d84-4915-b3ae-d9d72b52690b at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /catalog/{id})
+origin	/market/{id}/wear	WearAsset	catalog	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/{id}/wear	WearAsset	catalog	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/{id}/wear	WearAsset	catalog	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/{id}/wear	WearAsset	catalog	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/{id}/wear	WearAsset	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/catalog/e08cffb2-1814-437d-9d88-0b7d937e7bf2/wear at HTTP 403 (registered /catalog/{id}/wear)
+origin	/market/{id}/wear	WearAsset	catalog	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/favourite	Favourite	catalog	session	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/favourite	Favourite	catalog	session	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/favourite	Favourite	catalog	session	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/favourite	Favourite	catalog	session	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/market/favourite	Favourite	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/catalog/favourite at HTTP 403
+origin	/market/favourite	Favourite	catalog	session	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/games	Games	catalog	public	empty	captured	200	7c337a849059c52e389686b477fe24202de88183c706e22e429b490f4f5911f6	captured from http://127.0.0.1:8099/experiences at HTTP 200
+origin	/games	Games	catalog	public	one	captured	200	2c0255b91d52c94d879cae3e42b726cd536060447c5421560b7890886f36d465	captured from http://127.0.0.1:8099/experiences at HTTP 200
+origin	/games	Games	catalog	public	full	captured	200	c619128415df5b05fb64cc31e5877d28eaf76ce1c658a45b23f540d2c2c65424	captured from http://127.0.0.1:8099/experiences at HTTP 200
+origin	/games	Games	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/experiences at HTTP 503
+origin	/games	Games	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/games	Games	catalog	public	unauthorised	captured	200	4e1b1242d4775cdb7e7179694e0082b99e766ef60e0f2e555dc44716088c70ec	captured from http://127.0.0.1:8099/experiences at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page)
+origin	/claim	ClaimGame	catalog	session	empty	static			the claim is a form action: it has no rendering of its own, and its page is /experiences, which the Experiences surface captures
+origin	/claim	ClaimGame	catalog	session	one	static			the claim is a form action: it has no rendering of its own, and its page is /experiences, which the Experiences surface captures
+origin	/claim	ClaimGame	catalog	session	full	static			the claim is a form action: it has no rendering of its own, and its page is /experiences, which the Experiences surface captures
+origin	/claim	ClaimGame	catalog	session	error	static			needs a 5xx from the claim write, which nothing in this lane can inject
+origin	/claim	ClaimGame	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/claim at HTTP 403 via POST
+origin	/claim	ClaimGame	catalog	session	unauthorised	captured	303	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	captured from http://127.0.0.1:8099/claim at HTTP 303 via POST -> /login?next=/experiences
+origin	/v1/games	CreateGame	catalog	session	empty	static			a JSON write has no rendered data states: its answer is a status and a body, captured at refused and unauthorised
+origin	/v1/games	CreateGame	catalog	session	one	static			a JSON write has no rendered data states: its answer is a status and a body, captured at refused and unauthorised
+origin	/v1/games	CreateGame	catalog	session	full	static			a JSON write has no rendered data states: its answer is a status and a body, captured at refused and unauthorised
+origin	/v1/games	CreateGame	catalog	session	error	static			needs a 5xx from the claim write, which nothing in this lane can inject
+origin	/v1/games	CreateGame	catalog	session	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/v1/experiences at HTTP 403 via POST
+origin	/v1/games	CreateGame	catalog	session	unauthorised	captured	401	a5efb0c9a5df6369eaf2d76fb0f62201b58ec9e833621235c72c1ab5115bcfaa	captured from http://127.0.0.1:8099/v1/experiences at HTTP 401 via POST
+origin	/games/{number}/{handle}	GamePage	catalog	public	empty	captured	200	3fdd2b4b85b8e6e64b0c7e078166ab2cf9a49bed3fdc3f775e648eef5990b56a	captured from http://127.0.0.1:8120/experiences/fixture-own-empty at HTTP 200 (registered /experiences/{handle})
+origin	/games/{number}/{handle}	GamePage	catalog	public	one	captured	200	67ae09aa6cc6f9c2640fc60f3390d762a17a06f0d60f8c2ae0b6fd6dc9012bba	captured from http://127.0.0.1:8120/experiences/fixture-own-one at HTTP 200 (registered /experiences/{handle})
+origin	/games/{number}/{handle}	GamePage	catalog	public	full	captured	200	cf879b1322bf518f24d349eddba39a390bc484dd0d0a4d52e384118273133db0	captured from http://127.0.0.1:8120/experiences/fixture-own-full at HTTP 200 (registered /experiences/{handle})
+origin	/games/{number}/{handle}	GamePage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/experiences/fixture-own-100f57 at HTTP 503 (registered /experiences/{handle})
+origin	/games/{number}/{handle}	GamePage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
+origin	/games/{number}/{handle}	GamePage	catalog	public	unauthorised	captured	200	7d6c1c3bd6aefa6ee0f833523ed27f8f32b0313d91a8493ae0045a7ae8f1ae62	captured from http://127.0.0.1:8099/experiences/fixture-own-60a13c at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /experiences/{handle})
+origin	/games/{number}/{handle}/play	GamePlay	catalog	public	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/games/{number}/{handle}/play	GamePlay	catalog	public	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/games/{number}/{handle}/play	GamePlay	catalog	public	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/games/{number}/{handle}/play	GamePlay	catalog	public	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/games/{number}/{handle}/play	GamePlay	catalog	public	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/experiences/fixture-own-028901/play at HTTP 403 (registered /experiences/{handle}/play)
+origin	/games/{number}/{handle}/play	GamePlay	catalog	public	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
+origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
 origin	/friends	Friends	social	session	empty	captured	200	036c8e2c331da0093b0e9148ecd860805a7bf6747eea4184b2d94ae46aef793d	captured from http://127.0.0.1:8120/friends at HTTP 200
 origin	/friends	Friends	social	session	one	captured	200	6ef13c58e488dacb5305f9dcc84c57fdcda7844c6f4464c17bb887c3795181b3	captured from http://127.0.0.1:8120/friends at HTTP 200
 origin	/friends	Friends	social	session	full	captured	200	13fc401bda9e1026f516c07a3300ae03d24c4c9b351965784e60ba4f7ec136f2	captured from http://127.0.0.1:8120/friends at HTTP 200
@@ -473,6 +485,12 @@ pages	/about/	about/index.html	public	public	full	static			the built edge docume
 pages	/about/	about/index.html	public	public	error	static			the built edge document is the fixture; a page with no data has no data states
 pages	/about/	about/index.html	public	public	refused	static			the built edge document is the fixture; a page with no data has no data states
 pages	/about/	about/index.html	public	public	unauthorised	static			the built edge document is the fixture; a page with no data has no data states
+pages	/docs/agent/	docs/agent/index.html	public	public	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+pages	/docs/agent/	docs/agent/index.html	public	public	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+pages	/docs/agent/	docs/agent/index.html	public	public	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+pages	/docs/agent/	docs/agent/index.html	public	public	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+pages	/docs/agent/	docs/agent/index.html	public	public	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
+pages	/docs/agent/	docs/agent/index.html	public	public	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
 pages	/news/	news/index.html	public	public	empty	static			the built edge document is the fixture; a page with no data has no data states
 pages	/news/	news/index.html	public	public	one	static			the built edge document is the fixture; a page with no data has no data states
 pages	/news/	news/index.html	public	public	full	static			the built edge document is the fixture; a page with no data has no data states

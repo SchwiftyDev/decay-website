@@ -45,10 +45,18 @@ def route_pattern(prefix: str) -> str:
 
 
 def covered(prefix: str, existing: set[str]) -> bool:
-    """Whether a route already sends this prefix to the Worker."""
+    """Whether a route already sends this prefix to the Worker.
+
+    Both shapes the zone holds are accepted: the canonical `d8.ie/admin/*` and the broader `d8.ie/admin*`, which
+    Cloudflare matches on `/admin` and `/admin/...` alike. The account carries the broader form for the directory
+    prefixes because that is what the earlier `--apply` created; refusing it would deploy-block on a difference that
+    does not change which requests reach the Worker.
+    """
     if prefix == "/":
         return f"{ZONE}/" in existing or f"{ZONE}/*" in existing
-    return any(route.startswith(f"{ZONE}{prefix}") for route in existing)
+    stem = f"{ZONE}{prefix}"
+    broader = f"{ZONE}{prefix.rstrip('/')}*"
+    return any(route == broader or route.startswith(stem) for route in existing)
 
 
 def call(method: str, path: str, payload: dict | None = None) -> object:

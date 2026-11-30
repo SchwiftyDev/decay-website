@@ -49,6 +49,9 @@ if defined NODE_MISSING (
     pushd "%SITE_ROOT%\deploy\cloudflare\watch"
     node --test test\index.test.js
     if errorlevel 1 goto fail
+    REM And the status half: the three-failures/two-successes fold, readiness, `/run`, and the page the object renders.
+    node --test test\status.test.js
+    if errorlevel 1 goto fail
     popd
 )
 

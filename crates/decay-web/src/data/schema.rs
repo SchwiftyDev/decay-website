@@ -183,6 +183,34 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0025_game_number.sql"
         )),
     ),
+    (
+        "0026_storage_functions_after_rename.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0026_storage_functions_after_rename.sql"
+        )),
+    ),
+    (
+        "0027_head_facts.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0027_head_facts.sql"
+        )),
+    ),
+    (
+        "0028_empty_objects.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0028_empty_objects.sql"
+        )),
+    ),
+    (
+        "0029_manifest_rollback.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0029_manifest_rollback.sql"
+        )),
+    ),
 ];
 
 /// Concatenated migration SQL for structural checks.

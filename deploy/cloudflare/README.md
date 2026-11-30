@@ -163,11 +163,18 @@ shells from `decay-public` marked degraded, and no response carries Cloudflare's
 
 ### The monitor (`watch/`)
 
-`decay-watch` runs on `*/15 * * * *`, routed on `d8.ie/status*` and `d8.ie/run`. It probes
-`https://origin.d8.ie/healthz`, reads the newest `postgres/` object in `decay-backups`, and writes
-`decay-public/health/latest.json`, which `/status` renders: HTTP code, latency, consecutive failures, and the
-backup's key and age against a 36 h limit (one missed 03:00 run, not two). `GET /run` with `x-decay-run: <RUN_KEY>`
-forces a check; the key is in `data/env/watch.env` and the endpoint is a 404 without it.
+`decay-watch` runs on `*/5 * * * *`, routed on `d8.ie/status*` and `d8.ie/run`. It is the **only** status writer: it
+probes `https://origin.d8.ie/healthz` (the process) and `/readyz` (and its database), reads the newest `postgres/`
+object in `decay-backups`, and writes `decay-public/health/latest.json`, which `/status` renders: HTTP code, latency,
+the origin's folded state (three consecutive failures down, two successes up), the database's state from readiness,
+and the backup's key and age against a 36 h limit (one missed 03:00 run, not two). `GET /status.json` is the object
+itself and `GET /run` with `x-decay-run: <RUN_KEY>` forces a check; the key is in `data/env/watch.env` and the
+endpoint is a 404 without it.
+
+The router used to fold a second five-minute probe into `status/edge.json`, but the zone routes `d8.ie/status*` to
+this script, so that object was written and never read. It was retired on 2026-11-30: one monitor, one object, one
+page, and the router carries no cron at all (`wrangler deploy` does not delete a trigger it no longer declares, so the
+schedule was removed through the API in the same turn).
 
 Measured 2026-11-30: `ok true` with the origin up, `origin.status 502` and `failures 1` within a second of
 `sc stop decayorigin`, the page reading `Decay status: attention` / `DOWN`, and `ok true` again after `sc start`.

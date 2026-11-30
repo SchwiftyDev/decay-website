@@ -99,6 +99,14 @@ pub const PAGES: &[Page] = &[
         title: "Funding cancelled",
         current: None,
     },
+    // I9's documentation: the three commands an agent needs and the grant it must hold. A static page because it
+    // describes a surface that runs on the reader's machine; the origin has nothing to add to it.
+    Page {
+        body: Body::Prose("agent"),
+        path: "docs/agent/index.html",
+        title: "Drive the editor from an agent",
+        current: None,
+    },
     Page {
         body: Body::Prose("not-found"),
         path: "404.html",

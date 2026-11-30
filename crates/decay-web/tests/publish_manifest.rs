@@ -82,6 +82,16 @@ async fn owned_game(pool: &PgPool) -> Uuid {
     game
 }
 
+/// What a publish records about where its bytes live. `HostingFacts::default()` leaves every field empty, and
+/// `game_manifest`'s check constraint (0023) refuses an empty host or listing, so the default is not a legal publish.
+fn hosting() -> HostingFacts {
+    HostingFacts {
+        host: "client".to_owned(),
+        listing: "public".to_owned(),
+        directory: String::new(),
+    }
+}
+
 fn head(manifest: &str, previous: Option<&str>, published_at: i64) -> ManifestHead {
     ManifestHead {
         manifest: manifest.repeat(64),
@@ -91,6 +101,9 @@ fn head(manifest: &str, previous: Option<&str>, published_at: i64) -> ManifestHe
         signer: "e".repeat(64),
         signature: "f".repeat(128),
         published_at,
+        bundle_version: 7,
+        objects: 3,
+        revoked_at: None,
     }
 }
 
@@ -110,7 +123,7 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
 
     let first = head("a", None, 2_000);
     let HeadOutcome::Published(written) = store
-        .publish(game, &first, &HostingFacts::default())
+        .publish(game, &first, &hosting())
         .await
         .expect("publish")
     else {
@@ -120,7 +133,7 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
 
     let second = head("b", Some("a"), 2_100);
     let HeadOutcome::Published(written) = store
-        .publish(game, &second, &HostingFacts::default())
+        .publish(game, &second, &hosting())
         .await
         .expect("publish")
     else {
@@ -133,7 +146,7 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
     // needs the hash it is rebasing onto.
     let stale = head("c", Some("a"), 2_200);
     match store
-        .publish(game, &stale, &HostingFacts::default())
+        .publish(game, &stale, &hosting())
         .await
         .expect("publish")
     {
@@ -149,7 +162,7 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
         ..second.clone()
     };
     let HeadOutcome::Published(written) = store
-        .publish(game, &same, &HostingFacts::default())
+        .publish(game, &same, &hosting())
         .await
         .expect("publish")
     else {
@@ -195,7 +208,7 @@ async fn a_published_hash_survives_the_sweep_and_an_unreferenced_one_does_not() 
     let store = Manifests::new(pool.clone());
     let published = head("a", None, 2_000);
     store
-        .publish(game, &published, &HostingFacts::default())
+        .publish(game, &published, &hosting())
         .await
         .expect("publish");
 
@@ -248,7 +261,7 @@ async fn a_history_row_cannot_be_rewritten_and_the_bounds_are_the_database_s() {
     let store = Manifests::new(pool.clone());
     let first = head("a", None, 2_000);
     store
-        .publish(game, &first, &HostingFacts::default())
+        .publish(game, &first, &hosting())
         .await
         .expect("publish");
 

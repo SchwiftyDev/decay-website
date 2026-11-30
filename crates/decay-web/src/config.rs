@@ -304,6 +304,27 @@ pub struct SecurityConfig {
     /// never an R2 token.
     #[serde(default)]
     pub publish_hmac_key: Option<SecretString>,
+    /// The loopback address of the publish worker, which is the only process holding an R2 token (D28).
+    ///
+    /// Absent means this deployment cannot move bytes: a ticket still mints and a reservation still claims, and the
+    /// upload route answers 503 rather than pretending it stored something. Present means the origin reaches the
+    /// worker over the loopback interface and nowhere else.
+    #[serde(default)]
+    pub publish_worker_url: Option<String>,
+    /// The worker's command line, when this origin is the thing that keeps it alive.
+    ///
+    /// Absent means an operator (or a drill) starts the worker; present means the origin starts it, polls its
+    /// `/healthz` and restarts it after a failure, so a publish route does not stay down until somebody notices. The words
+    /// are split by the supervisor's own parser, not by a shell: quotes group a path with spaces and nothing else is
+    /// interpreted.
+    #[serde(default)]
+    pub publish_worker_command: Option<String>,
+    /// The release public key (64 lowercase hex) a published manifest's signature is checked against.
+    ///
+    /// Public material, not a secret: it is the same key a release launcher compiles in. Absent means the site
+    /// records a signature without checking it, and the launcher's own anchor stays the only verifier.
+    #[serde(default)]
+    pub release_anchor: Option<String>,
     /// Whole-request timeout.
     pub request_timeout_secs: u64,
     /// Maximum request body accepted by default.
@@ -449,6 +470,10 @@ impl Settings {
     }
 
     /// Apply the explicit environment allowlist and reject everything else.
+    ///
+    // One row per allowed variable is the allowlist's point: a table read top to bottom is auditable in a way that a
+    // clever dispatch is not.
+    #[allow(clippy::too_many_lines)]
     pub fn apply_env(&mut self, env: &BTreeMap<String, String>) -> Result<()> {
         const ALLOWED: &[&str] = &[
             "DECAY_CONFIG",
@@ -464,6 +489,9 @@ impl Settings {
             "DECAY_EDGE_MODE",
             "DECAY_PRESENCE_KEY",
             "DECAY_PUBLISH_KEY",
+            "DECAY_PUBLISH_WORKER_URL",
+            "DECAY_PUBLISH_WORKER_COMMAND",
+            "DECAY_RELEASE_ANCHOR",
             "DECAY_FAULT_PATHS",
         ];
 
@@ -541,6 +569,15 @@ impl Settings {
         }
         if let Some(value) = non_empty(env, "DECAY_PUBLISH_KEY") {
             self.security.publish_hmac_key = Some(value.to_owned().into());
+        }
+        if let Some(value) = non_empty(env, "DECAY_PUBLISH_WORKER_URL") {
+            self.security.publish_worker_url = Some(value.to_owned());
+        }
+        if let Some(value) = non_empty(env, "DECAY_PUBLISH_WORKER_COMMAND") {
+            self.security.publish_worker_command = Some(value.to_owned());
+        }
+        if let Some(value) = non_empty(env, "DECAY_RELEASE_ANCHOR") {
+            self.security.release_anchor = Some(value.to_owned());
         }
         if let Some(value) = non_empty(env, "DECAY_FAULT_PATHS") {
             self.fault_paths = value
@@ -730,6 +767,37 @@ impl Settings {
         let _ = security.edge_policy()?;
         let _ = security.presence_key()?;
         let _ = security.publish_key()?;
+        // The anchor is public material, but it is still a fixed shape: a typo that stored 63 characters would sit
+        // in the tree looking configured while every manifest check refused for the wrong reason.
+        if let Some(anchor) = security.release_anchor.as_deref().map(str::trim)
+            && (anchor.len() != 64
+                || !anchor
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+        {
+            return Err(Error::Config(
+                "security.release_anchor must be 64 lowercase hex characters".to_owned(),
+            ));
+        }
+        // The worker's address is validated by the client that uses it, so there is one grammar rather than two.
+        if let Some(base) = security.publish_worker_url.as_deref() {
+            let _ = crate::data::publish_worker::PublishWorker::new(base)?;
+        }
+        // A command without an address is a worker nothing would talk to: it would be started, health-checked and
+        // restarted beside an origin whose uploads still answer "no worker configured". Refused at boot rather than
+        // discovered as a route that never works.
+        if security
+            .publish_worker_command
+            .as_deref()
+            .is_some_and(|line| !line.trim().is_empty())
+            && security.publish_worker_url.is_none()
+        {
+            return Err(Error::Config(
+                "security.publish_worker_command needs security.publish_worker_url: the origin supervises the worker \
+                 it talks to, not one beside it"
+                    .to_owned(),
+            ));
+        }
         Ok(())
     }
 

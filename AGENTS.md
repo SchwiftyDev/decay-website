@@ -1,7 +1,9 @@
 # Website working rules
 
 This directory is the Decay website project. It is separate from the Decay engine in
-`../decay/`, and it is the repository that will be published as `lar-lip/decay-website`.
+`../decay/`, and it is the repository that is published as `decay-website` under whatever account `origin` names. That
+account is per machine, not a fact in the tree: `tools/github_switch.py` at the workspace root writes both
+repositories' remotes and the local commit identity when it changes.
 
 The working rules at the workspace root still apply, especially: never rewrite a file from a
 read window, never commit generated files or backups, and use the owner's identity with no AI

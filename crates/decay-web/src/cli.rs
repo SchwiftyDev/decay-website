@@ -81,6 +81,12 @@ pub enum Command {
         /// Built static tree the shell links to. Defaults to `assets.static_dir`.
         #[arg(long)]
         static_dir: Option<PathBuf>,
+        /// Render the whole public site from the database: the copy pages, `/market`, `/games` and every game page.
+        #[arg(long)]
+        site: bool,
+        /// Where each copy page's own prose lives, one fragment per page.
+        #[arg(long, default_value = "pages")]
+        pages_dir: PathBuf,
     },
 }
 
@@ -138,7 +144,19 @@ pub async fn run() -> Result<()> {
             market,
             out,
             static_dir,
-        } => render(&settings, &market, &out, static_dir.as_deref()),
+            site,
+            pages_dir,
+        } => {
+            render(
+                &settings,
+                &market,
+                &out,
+                static_dir.as_deref(),
+                site,
+                &pages_dir,
+            )
+            .await
+        }
         // Dispatched above, before the configuration is read.
         Command::Pages { .. } => Ok(()),
     }
@@ -148,11 +166,23 @@ pub async fn run() -> Result<()> {
 ///
 /// `--market=empty` is the fallback shell. Any other value is a path to the contract's directory file, read by
 /// [`crate::data::market`]; a file that fails a rule refuses the render rather than dropping a game quietly.
-fn render(settings: &Settings, market: &str, out: &Path, static_dir: Option<&Path>) -> Result<()> {
+async fn render(
+    settings: &Settings,
+    market: &str,
+    out: &Path,
+    static_dir: Option<&Path>,
+    site: bool,
+    pages_dir: &Path,
+) -> Result<()> {
     let i18n = I18n::builtin(&settings.i18n.default_locale, settings.i18n.pseudo_locale)?;
     let static_dir = static_dir.unwrap_or_else(|| Path::new(&settings.assets.static_dir));
     let (_, assets) = crate::render::assets_from(static_dir)?;
-    let manifest = if market == "empty" {
+    let manifest = if site {
+        let state =
+            crate::app::AppState::build(settings.clone(), None, crate::shutdown::Shutdown::new())
+                .await?;
+        crate::site_capture::write(&state, out, pages_dir).await?
+    } else if market == "empty" {
         crate::render::write_fallback(out, Locale::En, &i18n, &assets)?
     } else {
         let text = std::fs::read_to_string(market)

@@ -813,3 +813,31 @@ the target state with a per-service budget, because `sc start` returns before th
 would be a lie for the next twenty seconds. The backup button runs `data.bat backup` instead of reimplementing it:
 the dump format, the key, the retention count and the R2 upload are that script's, and a second implementation would
 drift the first time either changed.
+
+## The live deployment's facts are in `../data`, not in this checkout
+
+Every credential this project uses is entered once in `../data/config/providers.toml` and derived from there:
+`.env.cloudflare` (the deploy scripts), `../data/env/r2-publish.env` (the publish worker),
+`../data/env/tunnel.token`, and the `[auth.discord]` block edited into `../data/config/production.toml`.
+`../data/README.md` is the full description of the three Windows services, their ports, the operator page, backups and
+restore. Derived files are not hand-edited: the next `providers derive` overwrites them. Cloudflare's own state is
+reconciled from `deploy/cloudflare/topology.toml` by `decay-provision plan|apply`.
+
+A session that cannot find a token or a service name is usually one `ls ../data` away from both.
+
+## The live cluster is `decay_test`, and it needs the migrations this build embeds
+
+The origin service reads `../data/config/production.toml`, which points at `postgres://decay@127.0.0.1:55434/decay_test`
+(service `decaypgtest`). A build whose schema has moved ahead of that cluster does not fail loudly: the route answers
+503 and the log names the missing column. Measured 2026-11-30: `/v1/games/1/manifest` answered `503` with
+`column "bundle_version" does not exist` until the embedded migrations were applied.
+
+`python tools/migrate_live.py` is the one command (it parses `../data/env/decay.env` name by name, because one value is a
+command line and sourcing the file splits it). `data.bat restart` also applies migrations before starting the origin,
+so a fresh deploy goes through that path.
+
+## A 404 from the head is a statement, not an outage
+
+`/v1/games/<n>/manifest` answers `404 {"cause":"this game has no published head"}` for a game that exists but has never
+had a manifest committed. The launcher distinguishes that from an unreachable site: `no-head` when the site answered
+404, `offline` only when nothing answered. Reporting it as `offline` sent a person to check a working connection.

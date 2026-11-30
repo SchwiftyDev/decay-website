@@ -52,6 +52,22 @@ impl GameCursor {
     }
 }
 
+/// What a rename did.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RenameOutcome {
+    /// The game answers to the new handle now.
+    Renamed {
+        /// The handle the row holds, as the `UPDATE` returned it.
+        handle: String,
+    },
+    /// The handle is not the shape the column's `CHECK` accepts, so the request is refused before any write.
+    Invalid,
+    /// Another live game already answers to it: the partial unique index refused the write.
+    Taken,
+    /// No game of this account has that id (or it was removed).
+    NotFound,
+}
+
 /// Whether a handle is the shape the schema enforces: three to thirty-two characters, starting with a letter or a
 /// digit and otherwise lower-case letters, digits, dashes and underscores.
 #[must_use]
@@ -243,6 +259,42 @@ impl PgGames {
             // 23505 is the partial unique index on live handles. Anything else is a database the route cannot answer for.
             Err(sqlx::Error::Database(failure)) if failure.code().as_deref() == Some("23505") => {
                 Ok(CreateOutcome::Taken)
+            }
+            Err(error) => Err(crate::error::Error::Database(error)),
+        }
+    }
+
+    /// Move a game of this account to another handle.
+    ///
+    /// Renames are the reason the public address and the game number are different things: the number never moves, so a
+    /// link a player saved keeps resolving after the creator renames. The rules are the same ones `create` uses - the
+    /// shape check mirrors the column's `CHECK` and the live-handle index turns a second claim into `Taken` - and the
+    /// `account_id` in the `WHERE` is what makes this an owner's action rather than anybody's.
+    pub async fn rename(
+        &self,
+        account_id: Uuid,
+        game: Uuid,
+        handle: &str,
+    ) -> Result<RenameOutcome> {
+        if !handle_ok(handle) {
+            return Ok(RenameOutcome::Invalid);
+        }
+        let updated: std::result::Result<Option<(String,)>, sqlx::Error> = sqlx::query_as(
+            "UPDATE game SET handle = $1 \
+              WHERE id = $2 AND account_id = $3 AND moderation <> 'removed' \
+             RETURNING handle",
+        )
+        .bind(handle)
+        .bind(game)
+        .bind(account_id)
+        .fetch_optional(&self.pool)
+        .await;
+        match updated {
+            Ok(Some((handle,))) => Ok(RenameOutcome::Renamed { handle }),
+            Ok(None) => Ok(RenameOutcome::NotFound),
+            // 23505 is the partial unique index on live handles, the same refusal `create` maps.
+            Err(sqlx::Error::Database(failure)) if failure.code().as_deref() == Some("23505") => {
+                Ok(RenameOutcome::Taken)
             }
             Err(error) => Err(crate::error::Error::Database(error)),
         }

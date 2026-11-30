@@ -170,9 +170,31 @@ fn page_routes() -> Router<AppState> {
         // The name people type for their own page; the canonical profile carries the number and the handle.
         .route("/profile", get(discover::profile))
         .route(PublicSurface::Robots.path(), get(home::robots));
-    look_routes(game_routes(friends_routes(account_routes(publish_routes(
-        router,
+    look_routes(creator_routes(game_routes(friends_routes(account_routes(
+        publish_routes(router),
     )))))
+}
+
+/// The creator's own pages and their forms (A5, A6, I7): the dashboard, and the two actions on it that change what a
+/// player installs or where they find it. Split from [`account_routes`] because these three are one family with one
+/// owner check each, and the account routes were already the longest function in this file.
+fn creator_routes(router: Router<AppState>) -> Router<AppState> {
+    router
+        .route(
+            PublicSurface::CreatorAnalytics.path(),
+            get(creator::analytics_endpoint),
+        )
+        // A form post from the dashboard, owner-checked, with the expected head in the body so a stale tab cannot move a
+        // head somebody else published over.
+        .route(
+            PublicSurface::CreatorRollback.path(),
+            post(publish::rollback_endpoint),
+        )
+        // The public address only: the game number never moves, so a saved link keeps resolving.
+        .route(
+            PublicSurface::CreatorRename.path(),
+            post(creator::rename_endpoint),
+        )
 }
 
 /// The look forms: name the active look, wear one, delete one, restore an earlier one (D7).
@@ -235,10 +257,6 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
             get(discord::callback_endpoint),
         )
         .route(PublicSurface::Me.path(), get(me::me_endpoint))
-        .route(
-            PublicSurface::CreatorAnalytics.path(),
-            get(creator::analytics_endpoint),
-        )
         .route(
             PublicSurface::DeviceStart.path(),
             post(device::start_endpoint),
@@ -321,6 +339,9 @@ fn publish_routes(router: Router<AppState>) -> Router<AppState> {
             PublicSurface::PublishManifest.path(),
             post(publish::manifest_endpoint),
         )
+        // The bytes. A ticket authorises the game, the reservation authorises the size, and the worker - which the
+        // origin never shares a process with - is the only thing that writes them (D28).
+        .route("/v1/publish/objects/{hash}", put(publish::upload_endpoint))
         .route(
             PublicSurface::GameManifest.path(),
             get(publish::head_endpoint),
