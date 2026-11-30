@@ -19,6 +19,9 @@ name: gate
 # anything else. Updating it is a deliberate edit with a green local run behind it.
 env:
   RUSTC_VERSION: "1.94.1"
+  # Incremental artefacts are the one thing a cache cannot reuse usefully, and they make the target
+  # directory several times larger on a runner that starts empty anyway.
+  CARGO_INCREMENTAL: "0"
 
 on:
   push:
@@ -37,7 +40,10 @@ jobs:
   gate:
     name: check.bat on windows-latest, pinned
     runs-on: windows-latest
-    timeout-minutes: 45
+    # Three full compilations of this workspace (check, clippy, test) on a 2-core runner with a cold
+    # target directory. 45 minutes cut a run that was still working; the cache below is what brings a
+    # warm run back down, this is the ceiling for the first one.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -54,6 +60,14 @@ jobs:
           toolchain: 1.94.1
           components: rustfmt, clippy
           targets: x86_64-pc-windows-gnu
+
+      # The gate compiles the workspace three times (check, clippy, test). Without a cache every run
+      # pays for all three from scratch, which is minutes of runner time and the reason a cold run
+      # approached the job timeout. The key follows rust-toolchain.toml, so a channel change is a
+      # cache miss rather than a stale hit.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "."
 
       - uses: actions/setup-python@v5
         with:
