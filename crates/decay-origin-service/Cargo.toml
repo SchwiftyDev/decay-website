@@ -1,0 +1,36 @@
+[package]
+name = "decay-origin-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Hosts the Decay origin as a Windows service, so a reboot is not an outage."
+
+[[bin]]
+name = "decay-origin"
+path = "src/main.rs"
+
+[dependencies]
+decay-web = { path = "../decay-web" }
+async-trait.workspace = true
+axum.workspace = true
+# The panel's page token. A constant token would let any page the operator visits drive the panel.
+getrandom.workspace = true
+hex.workspace = true
+maud.workspace = true
+# The panel reads the origin's own /healthz and the external monitor's JSON. The monitor is the
+# outside view: the panel must not be the only judge of whether d8.ie is up.
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tower = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8.1"

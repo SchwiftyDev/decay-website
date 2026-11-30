@@ -794,3 +794,22 @@ The cache policy is per request. A home page rendered for a session cookie is `n
 carries that account's friends and favourites, and a shared cache on the edge is shared with strangers. Presence of
 the cookie decides, not its validity, because validation needs the database and a stale cookie still means the
 reader expects their own page.
+
+## The machine panel is a verb, not a window
+`decay-origin panel` serves the operator page on `http://127.0.0.1:9002/`; `data\panel.bat` (or
+`data.bat panel`) elevates and starts it. It is a verb of the service host because the thing that starts the origin
+cannot be the origin: a stop requested from inside the process it stops is answered by a closing socket. That crate
+already owns the SCM conversation (`install`, `uninstall`, `status`, `run`), so the lifecycle verbs live there and
+`decay-web` keeps having no opinion about Windows services.
+
+Loopback is not the whole guard. A page on any site can POST a form to `127.0.0.1` without reading the answer, and a
+domain whose DNS was rebound to loopback can read one. The panel therefore checks the `Host` header on every request
+(a rebinding page fails with 421) and requires the per-run token on every action (a cross-site form cannot read it),
+and it rejects a POST whose `Origin` is present and is not the panel. The token is not a password and the port is not
+a secret: the page is for the person at this machine, and it is never exposed by the tunnel.
+
+Service actions follow `data.bat`'s order - database, tunnel, origin for start; the reverse for stop - and wait for
+the target state with a per-service budget, because `sc start` returns before the origin has bound and "started"
+would be a lie for the next twenty seconds. The backup button runs `data.bat backup` instead of reimplementing it:
+the dump format, the key, the retention count and the R2 upload are that script's, and a second implementation would
+drift the first time either changed.
