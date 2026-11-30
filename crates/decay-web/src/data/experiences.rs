@@ -146,6 +146,12 @@ pub struct ExperienceDetail {
     pub bytes: i64,
     /// The newest live documents, newest first, capped at [`DOCUMENT_LIMIT`].
     pub documents: Vec<ExperienceDocument>,
+    /// Who runs the simulation (`R-HOST-AXES`): `client` or `dedicated`, as the published document said it.
+    pub host: String,
+    /// The author's page visibility (`R-LISTING-SCOPE`): `public`, `unlisted` or `closed`.
+    pub listing: String,
+    /// The session-directory URL (`R-DIRECTORY-OWNER`), or empty when the experience publishes none.
+    pub directory: String,
 }
 
 /// One experience a profile lists: what it is called, when it was first published and how much is stored.
@@ -159,7 +165,30 @@ pub struct OwnerExperience {
     pub documents: i64,
 }
 
-/// The experiences store, read-only: the publish path owns the writes.
+/// What a claim answered.
+#[derive(Debug)]
+pub enum CreateOutcome {
+    /// The name is this account's from now on.
+    Created {
+        /// The row's id, which is what a publish ticket names.
+        id: Uuid,
+    },
+    /// Somebody else's live experience already holds it. Final: a name is not a draft, and taking it from whoever has
+    /// it is not something a retry would make true.
+    Taken,
+    /// The account already holds the ceiling's worth. The number is the ceiling, because "too many" without it is a
+    /// sentence a creator cannot act on.
+    OverLimit {
+        /// The ceiling that stopped the claim.
+        limit: i64,
+    },
+    /// The handle is not one the column would accept (length or characters). Refused before the row is attempted, so the
+    /// answer says which rule rather than echoing a database error.
+    Invalid,
+}
+
+/// The experiences store. The publish path owns writes to a *published* experience; claiming a name is the one write
+/// that comes before any publish, and it lives here because the handle's rules do.
 #[derive(Clone, Debug)]
 pub struct PgExperiences {
     pool: PgPool,
@@ -170,6 +199,45 @@ impl PgExperiences {
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Claim a handle for an account.
+    ///
+    /// The rules are the database's own: `handle_ok` mirrors the column's `CHECK`, the live-handle index is what makes
+    /// two claims of one name a conflict rather than a race, and the per-account ceiling is the storage ledger's
+    /// `max_experiences`, so a creator meets one limit rather than two that disagree. A refused claim writes nothing.
+    pub async fn create(&self, account_id: Uuid, handle: &str, now: i64) -> Result<CreateOutcome> {
+        if !handle_ok(handle) {
+            return Ok(CreateOutcome::Invalid);
+        }
+        let limit = crate::data::storage::Limits::for_account(false).max_experiences;
+        let held: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*)::BIGINT FROM experience WHERE account_id = $1 AND moderation <> 'removed'",
+        )
+        .bind(account_id)
+        .fetch_one(&self.pool)
+        .await?;
+        if held >= limit {
+            return Ok(CreateOutcome::OverLimit { limit });
+        }
+        let inserted: std::result::Result<Uuid, sqlx::Error> = sqlx::query_scalar(
+            "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4) \
+             RETURNING id",
+        )
+        .bind(Uuid::new_v4())
+        .bind(account_id)
+        .bind(handle)
+        .bind(now)
+        .fetch_one(&self.pool)
+        .await;
+        match inserted {
+            Ok(id) => Ok(CreateOutcome::Created { id }),
+            // 23505 is the partial unique index on live handles. Anything else is a database the route cannot answer for.
+            Err(sqlx::Error::Database(failure)) if failure.code().as_deref() == Some("23505") => {
+                Ok(CreateOutcome::Taken)
+            }
+            Err(error) => Err(crate::error::Error::Database(error)),
+        }
     }
 
     /// One page of visible experiences, in handle order, starting after a cursor.
@@ -245,10 +313,17 @@ impl PgExperiences {
     /// One live experience by handle, with its newest documents. `removed` is not found.
     pub async fn find(&self, handle: &str) -> Result<Option<ExperienceDetail>> {
         let row = sqlx::query(
+            // The three page facts come from the head, with the defaults reading exactly like a document that never
+            // wrote the field: `LEFT JOIN` because an experience that has never published has no head at all, and a
+            // page must still be a page.
             "SELECT e.id, e.account_id, e.handle, e.moderation, e.created_at, e.published_at, \
-                    a.user_number, a.handle AS owner_handle, a.display_name \
+                    a.user_number, a.handle AS owner_handle, a.display_name, \
+                    COALESCE(m.host, 'client') AS host, \
+                    COALESCE(m.listing, 'public') AS listing, \
+                    COALESCE(m.directory, '') AS directory \
                FROM experience e \
                JOIN account a ON a.id = e.account_id \
+               LEFT JOIN experience_manifest m ON m.experience_id = e.id \
               WHERE e.handle = $1 AND e.moderation <> 'removed'",
         )
         .bind(handle)
@@ -297,6 +372,9 @@ impl PgExperiences {
             owner_name: row.try_get("display_name")?,
             bytes,
             documents,
+            host: row.try_get("host")?,
+            listing: row.try_get("listing")?,
+            directory: row.try_get("directory")?,
         }))
     }
 }

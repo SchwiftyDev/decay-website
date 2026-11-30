@@ -148,6 +148,27 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0020_content_window_units.sql"
         )),
     ),
+    (
+        "0021_experience_manifest.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0021_experience_manifest.sql"
+        )),
+    ),
+    (
+        "0022_manifest_retention.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0022_manifest_retention.sql"
+        )),
+    ),
+    (
+        "0023_experience_hosting.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0023_experience_hosting.sql"
+        )),
+    ),
 ];
 
 /// Concatenated migration SQL for structural checks.

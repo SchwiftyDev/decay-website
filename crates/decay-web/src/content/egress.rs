@@ -7,11 +7,13 @@
 //!
 //! @requirements F-21
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
 use reqwest::redirect::Policy;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use url::{Host, Url};
 
 use crate::error::{Error, Result};
@@ -23,6 +25,8 @@ const CONNECT_TIMEOUT_SECS: u64 = 5;
 #[derive(Clone, Debug, Default)]
 pub struct EgressPolicy {
     allowed: Vec<String>,
+    /// Every public name is allowed, with no suffix list. See [`EgressPolicy::any_public_host`].
+    any_public: bool,
 }
 
 impl EgressPolicy {
@@ -30,6 +34,19 @@ impl EgressPolicy {
     #[must_use]
     pub fn deny_all() -> Self {
         Self::default()
+    }
+
+    /// **Every public name is allowed.** The experiment this exists for is the session directory (`R-DIRECTORY-OWNER`):
+    /// the URL belongs to one experience and is published by its creator, so a suffix list would have to name a host
+    /// nobody knows at build time. What still holds is everything that makes the fetcher safe: https only, port 443,
+    /// no credentials, no IP literal, no local or single-label name, one resolution whose every answer must be public
+    /// (`resolve_public`), the connection pinned to that answer, no redirects, and a byte and wall-clock budget.
+    #[must_use]
+    pub fn any_public_host() -> Self {
+        Self {
+            allowed: Vec::new(),
+            any_public: true,
+        }
     }
 
     /// Add an exact host or a suffix rule that starts with a dot.
@@ -96,13 +113,14 @@ impl EgressPolicy {
                 if is_local_name(&domain) {
                     return Err(Error::Egress("egress destination is local".to_owned()));
                 }
-                let matched = self.allowed.iter().any(|rule| {
-                    if let Some(suffix) = rule.strip_prefix('.') {
-                        domain.len() > suffix.len() && domain.ends_with(suffix)
-                    } else {
-                        domain == rule.as_str()
-                    }
-                });
+                let matched = self.any_public
+                    || self.allowed.iter().any(|rule| {
+                        if let Some(suffix) = rule.strip_prefix('.') {
+                            domain.len() > suffix.len() && domain.ends_with(suffix)
+                        } else {
+                            domain == rule.as_str()
+                        }
+                    });
                 if !matched {
                     return Err(Error::Egress(
                         "egress destination is not allowed".to_owned(),
@@ -150,39 +168,158 @@ fn is_public_ipv6(address: Ipv6Addr) -> bool {
         || (address.segments()[0] & 0xFFC0) == 0xFE80)
 }
 
+/// How many fetches one deployment has in flight at once. Past it a fetch is refused rather than queued: a page that
+/// waits on a slow directory is a page that has stopped, and `R-DIRECTORY-FETCH` asks for a budget, not a queue.
+pub const DEFAULT_MAX_IN_FLIGHT: usize = 8;
+
+/// Resolve a name once and refuse any answer that is not public, so a second answer cannot repoint the connection.
+///
+/// This is the other half of [`EgressPolicy`]: the policy refuses an IP literal and a private *name*, this refuses the
+/// *address a name resolves to*. It runs on every fetch and its answer is what the request connects to, which is what
+/// makes a rebinding resolver useless rather than merely late.
+pub async fn resolve_public(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
+    let answers: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
+        .await
+        .map_err(|error| Error::Egress(format!("egress destination did not resolve: {error}")))?
+        .collect();
+    checked_answer(&answers)
+}
+
+/// The pure half of [`resolve_public`], where the rule lives: non-empty, and every answer public.
+pub fn checked_answer(answers: &[SocketAddr]) -> Result<Vec<SocketAddr>> {
+    if answers.is_empty() {
+        return Err(Error::Egress(
+            "egress destination did not resolve".to_owned(),
+        ));
+    }
+    for answer in answers {
+        if !is_public_addr(answer.ip()) {
+            // One private answer poisons the set: a resolver that returns both is the rebinding this refuses.
+            return Err(Error::Egress(format!(
+                "egress destination resolved to {}, which is not public",
+                answer.ip()
+            )));
+        }
+    }
+    Ok(answers.to_vec())
+}
+
+fn is_public_addr(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(address) => is_public_ipv4(address),
+        IpAddr::V6(address) => address
+            .to_ipv4_mapped()
+            .map_or_else(|| is_public_ipv6(address), is_public_ipv4),
+    }
+}
+
+/// The host a URL names, as text, for a caller that has to pin it. An address is refused even when public: a rule that
+/// allows an address allows a rebinding writer to skip resolution entirely.
+pub fn fetch_host(url: &Url) -> Result<String> {
+    match url.host() {
+        Some(Host::Domain(domain)) => Ok(domain.to_owned()),
+        Some(Host::Ipv4(_) | Host::Ipv6(_)) => Err(Error::Egress(
+            "an egress URL is a name, not an address".to_owned(),
+        )),
+        None => Err(Error::Egress("egress URL has no host".to_owned())),
+    }
+}
+
 /// A restrictive HTTP client.
 #[derive(Clone, Debug)]
 pub struct EgressClient {
-    client: reqwest::Client,
     policy: EgressPolicy,
+    timeout: Duration,
+    max_in_flight: usize,
+    slots: Arc<Semaphore>,
 }
 
 impl EgressClient {
     /// Build a client with redirects disabled and a hard timeout.
     pub fn new(policy: EgressPolicy, timeout_secs: Option<u64>) -> Result<Self> {
-        let client = reqwest::Client::builder()
+        Self::with_limit(policy, timeout_secs, DEFAULT_MAX_IN_FLIGHT)
+    }
+
+    /// The same client with an explicit in-flight ceiling, so the budget is a number a test can hold.
+    pub fn with_limit(
+        policy: EgressPolicy,
+        timeout_secs: Option<u64>,
+        max_in_flight: usize,
+    ) -> Result<Self> {
+        if max_in_flight == 0 {
+            return Err(Error::Config(
+                "egress needs at least one in-flight slot".to_owned(),
+            ));
+        }
+        Ok(Self {
+            policy,
+            timeout: Duration::from_secs(timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS)),
+            max_in_flight,
+            slots: Arc::new(Semaphore::new(max_in_flight)),
+        })
+    }
+
+    /// One slot for one fetch, or a refusal. The permit is held for the whole request, body included.
+    fn slot(&self) -> Result<OwnedSemaphorePermit> {
+        self.slots.clone().try_acquire_owned().map_err(|_| {
+            Error::Egress(format!(
+                "egress is at its {} in-flight budget and the page did not wait",
+                self.max_in_flight
+            ))
+        })
+    }
+
+    fn builder(&self) -> reqwest::ClientBuilder {
+        reqwest::Client::builder()
             .redirect(Policy::none())
             .https_only(true)
             .no_proxy()
-            .timeout(Duration::from_secs(
-                timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS),
-            ))
+            .timeout(self.timeout)
             .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
             .pool_max_idle_per_host(4)
             .user_agent("DecayWebsite/0.1")
-            .build()
-            .map_err(|error| Error::Egress(error.to_string()))?;
-        Ok(Self { client, policy })
     }
 
-    /// Fetch a URL with a hard response cap.
+    /// Fetch a URL with a hard response cap and the client's own timeout.
     pub async fn fetch(&self, url: &Url, max_bytes: usize) -> Result<Vec<u8>> {
+        self.fetch_within(url, max_bytes, self.timeout).await
+    }
+
+    /// Fetch a URL with a byte cap and a caller's wall-clock budget, which is the page's, not the directory's.
+    ///
+    /// The budget is enforced twice on purpose: `timeout` stops the request, and the outer timeout stops everything
+    /// around it, so a caller cannot be left holding a slot by a server that trickles a body.
+    pub async fn fetch_within(
+        &self,
+        url: &Url,
+        max_bytes: usize,
+        budget: Duration,
+    ) -> Result<Vec<u8>> {
         if max_bytes == 0 {
             return Err(Error::Egress("egress byte cap must be positive".to_owned()));
         }
+        let _slot = self.slot()?;
+        tokio::time::timeout(budget, self.get(url, max_bytes))
+            .await
+            .map_err(|_| {
+                Error::Egress(format!(
+                    "egress did not answer within {} ms",
+                    budget.as_millis()
+                ))
+            })?
+    }
+
+    async fn get(&self, url: &Url, max_bytes: usize) -> Result<Vec<u8>> {
         self.policy.check(url)?;
-        let response = self
-            .client
+        let host = fetch_host(url)?;
+        // Resolved once, checked once, and the answer is what the request is pinned to: a second lookup never happens.
+        let answers = resolve_public(&host, 443).await?;
+        let client = self
+            .builder()
+            .resolve_to_addrs(&host, &answers)
+            .build()
+            .map_err(|error| Error::Egress(error.to_string()))?;
+        let response = client
             .get(url.clone())
             .send()
             .await
@@ -253,6 +390,47 @@ mod tests {
         assert!(policy.is_allowed(&url("https://example.com/")));
         assert!(!policy.is_allowed(&url("https://example.com:8443/")));
         assert!(!policy.is_allowed(&url("https://user:pass@example.com/")));
+    }
+
+    #[test]
+    fn f21_a_resolved_answer_must_be_public_and_one_private_answer_poisons_the_set() {
+        // A real public answer, not a documentation range: 203.0.113.0/24 is refused by the same rule, which the
+        // `servers.rs` fixture relies on when it needs an address that is not a destination.
+        let public = SocketAddr::from((Ipv4Addr::new(93, 184, 216, 34), 443));
+        let private = SocketAddr::from((Ipv4Addr::new(10, 0, 0, 7), 443));
+        let loopback = SocketAddr::from((Ipv6Addr::LOCALHOST, 443));
+        let mapped = SocketAddr::from((Ipv6Addr::new(0, 0, 0, 0, 0, 0xffff, 0x7f00, 1), 443));
+        let shared = SocketAddr::from((Ipv4Addr::new(100, 64, 1, 1), 443));
+        assert_eq!(checked_answer(&[public]).unwrap(), vec![public]);
+        assert!(checked_answer(&[public, private]).is_err());
+        assert!(checked_answer(&[loopback]).is_err());
+        assert!(checked_answer(&[mapped]).is_err());
+        assert!(checked_answer(&[shared]).is_err());
+        assert!(checked_answer(&[]).is_err());
+    }
+
+    #[test]
+    fn f21_a_url_is_a_name_not_an_address() {
+        assert_eq!(
+            fetch_host(&url("https://dir.example.com/v1/directory")).unwrap(),
+            "dir.example.com"
+        );
+        assert!(fetch_host(&url("https://203.0.113.9/v1/directory")).is_err());
+        assert!(fetch_host(&url("https://[2606:4700::1]/v1/directory")).is_err());
+    }
+
+    #[test]
+    fn f21_the_in_flight_budget_refuses_rather_than_queues() {
+        let client =
+            EgressClient::with_limit(EgressPolicy::deny_all(), Some(1), 1).expect("a client");
+        let held = client.slot().expect("the first slot is free");
+        assert!(client.slot().is_err(), "the second fetch must be refused");
+        drop(held);
+        assert!(
+            client.slot().is_ok(),
+            "the slot returns when the request ends"
+        );
+        assert!(EgressClient::with_limit(EgressPolicy::deny_all(), Some(1), 0).is_err());
     }
 
     #[test]

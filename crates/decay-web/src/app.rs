@@ -19,8 +19,8 @@ use crate::auth::{
     CsrfService, DeviceFlow, DeviceStore, MemoryDeviceStore, MemorySessionStore, PgDeviceStore,
     PgSessionStore, SessionCache, SessionManager, SessionStore,
 };
-use crate::config::Settings;
-use crate::content::{MemoryModeration, ModerationQueue};
+use crate::config::{EdgePolicy, Settings};
+use crate::content::{EgressClient, EgressPolicy, MemoryModeration, ModerationQueue};
 use crate::crypto::LocalKey;
 use crate::data::avatar::{AvatarStore, Avatars, PgAvatars};
 use crate::data::catalog::Catalog;
@@ -51,6 +51,9 @@ pub struct AppState {
     /// The asset spine's read model. Empty until the cooker or Insert populates it; the route reads it when no
     /// database is configured, so a development run and a deployment answer the same shape.
     pub catalog: Arc<Catalog>,
+    /// The page's only outbound fetcher (`R-DIRECTORY-FETCH`): a published directory URL, public names only, one
+    /// resolution pinned, no redirects, and a byte and wall-clock budget.
+    pub egress: Arc<EgressClient>,
     /// Saved looks: the account pointer, its five revisions and its presets. In-memory without a database, which is
     /// what the deletion drill and the store tests run against.
     pub avatars: Arc<dyn AvatarStore>,
@@ -72,6 +75,8 @@ pub struct AppState {
     pub metrics: Option<Metrics>,
     /// Source rate limiter.
     pub rate_limiter: Arc<RateLimiter>,
+    /// Account-keyed launch quotas (`R-RATE-KEYED`).
+    pub exchange_quota: Arc<crate::play::ExchangeQuota>,
     /// Concurrency admission.
     pub overload: Arc<Overload>,
     /// Host and origin policy.
@@ -111,6 +116,12 @@ impl AppState {
         metrics: Option<Metrics>,
         shutdown: Shutdown,
     ) -> Result<Self> {
+        // The issuer seed is read once, here, so a mistyped one is a refusal at boot rather than a 500 in front of the
+        // first player who presses Play. Absent is a supported state - a deployment that does not sign handshakes -
+        // and the minting route says so in one sentence rather than minting something no shard would accept.
+        if let Err(error) = crate::auth::placement_token::shared_issuer() {
+            return Err(Error::Config(error.to_owned()));
+        }
         let clock = system_clock();
         let assets = Arc::new(AssetStore::load(Path::new(&settings.assets.static_dir))?);
         let asset_urls = Arc::new(AssetUrls::for_origin(&assets)?);
@@ -162,6 +173,13 @@ impl AppState {
             settings.security.rate_limit_per_minute as usize * 64,
         )?);
         let overload = Arc::new(Overload::new(settings.security.concurrency_limit));
+        let exchange_quota = Arc::new(crate::play::ExchangeQuota::new()?);
+        // The page's one fetcher (`R-DIRECTORY-FETCH`). Any public name is allowed because the URL is published per
+        // experience by its creator, so a suffix list could not be written before the first directory existed; what
+        // still holds is every property that makes the fetcher safe - https on 443, no credentials, no address, no
+        // local name, one resolution whose every answer must be public, a connection pinned to that answer, no
+        // redirects, a byte cap and a three-second budget.
+        let egress = Arc::new(EgressClient::new(EgressPolicy::any_public_host(), Some(3))?);
         let hosts = HostPolicy::from_base_url(
             &settings.server.base_url,
             !settings.server.environment.is_production(),
@@ -172,10 +190,12 @@ impl AppState {
             Vec::new()
         };
         let kills = KillSwitches::from_config(&settings.features.kill_switches, clock.unix_secs())?;
-        let edge = settings
-            .security
-            .edge_key()?
-            .map(|key| Arc::new(EdgeSigner::new(key)));
+        // The posture, not the key: `off` means there is no edge in front of this origin even if a secret is
+        // configured, and `required` without one has already failed to parse rather than silently serving.
+        let edge = match settings.security.edge_policy()? {
+            EdgePolicy::Off => None,
+            EdgePolicy::Enforce(key) => Some(Arc::new(EdgeSigner::new(key))),
+        };
         let (presence_store, shard) = presence_state(db.as_ref(), &settings)?;
         let tickets = settings
             .security
@@ -199,6 +219,7 @@ impl AppState {
             assets,
             asset_urls,
             catalog,
+            egress,
             avatars,
             i18n,
             sessions,
@@ -209,6 +230,7 @@ impl AppState {
             outbox,
             metrics,
             rate_limiter,
+            exchange_quota,
             overload,
             hosts,
             edge,
@@ -263,7 +285,16 @@ fn audit_store(db: Option<&Db>) -> Arc<dyn AuditStore> {
 
 /// Run both listeners until shutdown.
 pub async fn serve(settings: Settings) -> Result<()> {
-    let shutdown = Shutdown::new();
+    serve_until(settings, Shutdown::new()).await
+}
+
+/// Serve until `shutdown` is triggered.
+///
+/// The console binary owns its own signal, and a Windows service cannot: the Service Control Manager's stop is not a
+/// `CTRL_C`, so the host that owns the SCM conversation creates the signal and triggers it on `Stop`/`Shutdown`. Everything
+/// else - the listeners, the sweeper, the close of the pool - is the same code, which is why this is the body of `serve`
+/// rather than a second implementation.
+pub async fn serve_until(settings: Settings, shutdown: Shutdown) -> Result<()> {
     let metrics = if settings.telemetry.metrics_enabled {
         Some(Metrics::install()?)
     } else {
@@ -300,6 +331,14 @@ pub async fn serve(settings: Settings) -> Result<()> {
         let shutdown = shutdown.clone();
         tokio::spawn(async move { crate::maintenance::run(state, shutdown).await })
     };
+    // The edge posture is a boot fact, not a per-request log: an operator who cannot tell whether unsigned
+    // requests are trusted has no way to know whether the Worker is in front of this origin, and `off` on a public
+    // name is the difference between a deployment and a door.
+    tracing::info!(
+        mode = settings.security.edge_mode.as_str(),
+        enforcing = state.edge.is_some(),
+        "edge signature posture"
+    );
     tracing::info!(
         address = %public_addr,
         admin = %admin_addr,

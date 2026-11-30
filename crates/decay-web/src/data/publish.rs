@@ -8,9 +8,11 @@
 //! @requirements F-09, F-23
 
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::crypto::{LocalKey, ct_eq, decode_base64url, decode_hex, encode_base64url, hex_lower};
+use crate::error::Result;
 
 /// How long one ticket authorises a start.
 pub const TICKET_TTL_SECS: i64 = 600;
@@ -105,6 +107,220 @@ impl TicketSigner {
 impl std::fmt::Debug for TicketSigner {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("TicketSigner(<redacted>)")
+    }
+}
+
+/// One published head: the manifest a launcher fetches, the document a shard loads, where those bytes live, and the
+/// creator key that signed the manifest. Hashes are 64 lowercase hex and the signature is 128 hex - Ed25519 over the
+/// manifest bytes - which is the shape `experience_manifest` enforces, so a value that reaches this struct was bounded by
+/// the database as well as by the route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ManifestHead {
+    /// The manifest hash the chunks hang off.
+    pub manifest: String,
+    /// The document hash a shard loads.
+    pub document: String,
+    /// The head this publish replaced, as the writer named it. `None` for a first publish.
+    pub previous: Option<String>,
+    /// Where the bytes can be fetched, in the order the launcher should try.
+    pub mirrors: Vec<String>,
+    /// The creator key's fingerprint.
+    pub signer: String,
+    /// The creator key's signature over the manifest bytes.
+    pub signature: String,
+    /// Unix seconds of the publish that produced this head.
+    pub published_at: i64,
+}
+
+/// The document's three page facts, read by the creator's gate and stored with the head (`R-HOST-AXES`,
+/// `R-LISTING-SCOPE`, `R-DIRECTORY-OWNER`). Bounded strings rather than an enum because they cross a wire whose
+/// authoritative reader is C++ (`engine/doc/publish.h`); this side checks the same three sets so a hand-written request
+/// cannot store a word the page has no state for.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct HostingFacts {
+    /// `client` or `dedicated`.
+    pub host: String,
+    /// `public`, `unlisted` or `closed`.
+    pub listing: String,
+    /// An `https://` URL, or empty.
+    pub directory: String,
+}
+
+/// What a publish did.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HeadOutcome {
+    /// The head now names this manifest.
+    Published(ManifestHead),
+    /// The caller's `previous` is not the head any more, so somebody else published first. The current head travels with
+    /// the answer because a rebase needs to know what it is rebasing onto - returning a bare 409 makes the client guess
+    /// or re-read, and the two are one read here.
+    Conflict(Option<ManifestHead>),
+}
+
+/// The published head per experience, and the compare-and-swap that writes it.
+///
+/// One table for the head and one append-only table for every hash the experience has ever published. The second exists
+/// for retention rather than for history: a head move does not release the previous bundle's objects, so a shard still
+/// running the old manifest keeps its bytes, and `docs/capacity.md`'s neighbouring row is not the only place that promise
+/// is kept.
+#[derive(Clone)]
+pub struct Manifests {
+    pool: PgPool,
+}
+
+impl Manifests {
+    /// Bind the store to a pool.
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    /// The current head, or `None` when the experience has never been published.
+    pub async fn head(&self, experience: Uuid) -> Result<Option<ManifestHead>> {
+        type Row = (
+            String,
+            String,
+            Option<String>,
+            Vec<String>,
+            String,
+            String,
+            i64,
+        );
+        let row: Option<Row> = sqlx::query_as(
+            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
+             FROM experience_manifest WHERE experience_id = $1",
+        )
+        .bind(experience)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(
+            |(manifest, document, previous, mirrors, signer, signature, published_at)| {
+                ManifestHead {
+                    manifest,
+                    document,
+                    previous,
+                    mirrors,
+                    signer,
+                    signature,
+                    published_at,
+                }
+            },
+        ))
+    }
+
+    /// Write `head` if and only if its `previous` is still the stored head.
+    ///
+    /// The read and the write are one transaction with the row locked, which is what makes two editors publishing at once
+    /// produce one winner and one conflict instead of two silent overwrites. Republishing the same manifest is not a
+    /// history entry: the head is updated (a mirror list may have changed) and `published_at` keeps the moment the hash
+    /// first became the head.
+    pub async fn publish(
+        &self,
+        experience: Uuid,
+        head: &ManifestHead,
+        hosting: &HostingFacts,
+    ) -> Result<HeadOutcome> {
+        type Row = (
+            String,
+            String,
+            Option<String>,
+            Vec<String>,
+            String,
+            String,
+            i64,
+        );
+        let mut transaction = self.pool.begin().await?;
+        let current: Option<Row> = sqlx::query_as(
+            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
+             FROM experience_manifest WHERE experience_id = $1 FOR UPDATE",
+        )
+        .bind(experience)
+        .fetch_optional(&mut *transaction)
+        .await?;
+
+        let current_head = current.map(
+            |(manifest, document, previous, mirrors, signer, signature, published_at)| {
+                ManifestHead {
+                    manifest,
+                    document,
+                    previous,
+                    mirrors,
+                    signer,
+                    signature,
+                    published_at,
+                }
+            },
+        );
+        let stored = current_head.as_ref().map(|value| value.manifest.clone());
+        if stored != head.previous {
+            transaction.rollback().await?;
+            return Ok(HeadOutcome::Conflict(current_head));
+        }
+
+        sqlx::query(
+            "INSERT INTO experience_manifest \
+                 (experience_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at, \
+                  host, listing, directory) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+             ON CONFLICT (experience_id) DO UPDATE SET \
+                 manifest_hash = EXCLUDED.manifest_hash, \
+                 document_hash = EXCLUDED.document_hash, \
+                 previous_hash = EXCLUDED.previous_hash, \
+                 mirrors       = EXCLUDED.mirrors, \
+                 signer        = EXCLUDED.signer, \
+                 signature     = EXCLUDED.signature, \
+                 host          = EXCLUDED.host, \
+                 listing       = EXCLUDED.listing, \
+                 directory     = EXCLUDED.directory, \
+                 published_at  = CASE WHEN experience_manifest.manifest_hash = EXCLUDED.manifest_hash \
+                                      THEN experience_manifest.published_at ELSE EXCLUDED.published_at END",
+        )
+        .bind(experience)
+        .bind(&head.manifest)
+        .bind(&head.document)
+        .bind(&head.previous)
+        .bind(&head.mirrors)
+        .bind(&head.signer)
+        .bind(&head.signature)
+        .bind(head.published_at)
+        .bind(&hosting.host)
+        .bind(&hosting.listing)
+        .bind(&hosting.directory)
+        .execute(&mut *transaction)
+        .await?;
+
+        if stored.as_deref() != Some(head.manifest.as_str()) {
+            sqlx::query(
+                "INSERT INTO experience_manifest_history \
+                     (experience_id, manifest_hash, document_hash, published_at) VALUES ($1, $2, $3, $4)",
+            )
+            .bind(experience)
+            .bind(&head.manifest)
+            .bind(&head.document)
+            .bind(head.published_at)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        // **The answer is the row, not the request.** A republish keeps the moment its hash first became the head, so
+        // echoing what the caller wrote would report a `published_at` the table does not hold.
+        let stored: Row = sqlx::query_as(
+            "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
+             FROM experience_manifest WHERE experience_id = $1",
+        )
+        .bind(experience)
+        .fetch_one(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        let (manifest, document, previous, mirrors, signer, signature, published_at) = stored;
+        Ok(HeadOutcome::Published(ManifestHead {
+            manifest,
+            document,
+            previous,
+            mirrors,
+            signer,
+            signature,
+            published_at,
+        }))
     }
 }
 
