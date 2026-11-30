@@ -247,18 +247,18 @@ name = "blocked_at"
 purpose = "When the window hit its cap; a block is sticky until the window resets."
 
 [[table]]
-name = "experience"
+name = "game"
 retention = "Life of the account; unpublishing keeps the row and retires its objects"
-deletion = "Deleted with the account; a removed experience loses its handle to the next claimant."
+deletion = "Deleted with the account; a removed game loses its handle to the next claimant."
 [[table.column]]
 name = "id"
-purpose = "Stable identity of one published experience."
+purpose = "Stable identity of one published game."
 [[table.column]]
 name = "account_id"
 purpose = "The account that owns it, which is also what the storage ceilings count per."
 [[table.column]]
 name = "handle"
-purpose = "The address a player types, unique among live experiences."
+purpose = "The address a player types, unique among live games."
 [[table.column]]
 name = "moderation"
 purpose = "Visible, hidden or removed; hidden still owns its bytes, removed releases the handle."
@@ -270,18 +270,21 @@ name = "published_at"
 purpose = "The last successful publish; a moderated publish lifts the account's ramp."
 [[table.column]]
 name = "asset_id"
-purpose = "The avatar or asset document this experience publishes, when it has one."
+purpose = "The avatar or asset document this game publishes, when it has one."
 [[table.column]]
 name = "look_hash"
-purpose = "A look the experience pins, so an NPC's appearance survives the account that authored it."
+purpose = "A look the game pins, so an NPC's appearance survives the account that authored it."
+[[table.column]]
+name = "game_number"
+purpose = "The small number its page is indexed by, like an account's; a rename leaves the address alone."
 
 [[table]]
 name = "storage_object"
 retention = "Until every document drops it, plus a seven day reclaimable window"
 deletion = "Zero references past reclaim_after are deleted by the sweep, which frees the budget line."
 [[table.column]]
-name = "experience_id"
-purpose = "Which experience's document names this object."
+name = "game_id"
+purpose = "Which game's document names this object."
 [[table.column]]
 name = "hash"
 purpose = "Content hash; the same bytes under any name are one object."
@@ -309,8 +312,8 @@ purpose = "The claim a publisher commits or releases; never derived from the has
 name = "account_id"
 purpose = "Whose ceiling the claim counts against."
 [[table.column]]
-name = "experience_id"
-purpose = "Which experience the bytes are for."
+name = "game_id"
+purpose = "Which game the bytes are for."
 [[table.column]]
 name = "hash"
 purpose = "The object the claim is for, so a commit can find an existing copy."
@@ -402,8 +405,8 @@ purpose = "A SHA-256 of the launch code; the code itself is never stored."
 name = "account_pseudonym"
 purpose = "The only account that may redeem it, compared with the launcher's chain."
 [[table.column]]
-name = "experience"
-purpose = "The one experience the code opens."
+name = "game"
+purpose = "The one game the code opens."
 [[table.column]]
 name = "origin"
 purpose = "The site origin it was minted for; a foreign origin does not burn it."
@@ -431,7 +434,7 @@ deletion = "Filtered at read time; expired rows are swept opportunistically."
 name = "account_pseudonym"
 purpose = "The player whose presence this is; never shown to another player."
 [[table.column]]
-name = "experience"
+name = "game"
 purpose = "The game the account is in."
 [[table.column]]
 name = "session"
@@ -452,9 +455,9 @@ purpose = "One TTL after the last heartbeat; reads filter on it."
 [[table]]
 name = "game_daily"
 retention = "Two years"
-deletion = "Cascades with the experience; raw bundles expire after ninety days."
+deletion = "Cascades with the game; raw bundles expire after ninety days."
 [[table.column]]
-name = "experience"
+name = "game"
 purpose = "The game the day belongs to."
 [[table.column]]
 name = "day"
@@ -464,7 +467,7 @@ name = "sessions"
 purpose = "Sessions started that day."
 [[table.column]]
 name = "players"
-purpose = "Unique per-experience player ids; the value k-anonymity suppresses."
+purpose = "Unique per-game player ids; the value k-anonymity suppresses."
 [[table.column]]
 name = "playtime_ms"
 purpose = "Shard tick time, never the client's clock."
@@ -766,3 +769,52 @@ purpose = "The saved asset; the read applies the catalog's visibility rule."
 [[table.column]]
 name = "created_at"
 purpose = "When it was saved, which is the list's order."
+
+[[table]]
+name = "game_manifest"
+retention = "While the game exists: one row per game, replaced by each publish"
+deletion = "Cascades from the game row, and from the account that owns it."
+[[table.column]]
+name = "game_id"
+purpose = "The game whose name this head answers for; one row per name is the whole table's shape."
+[[table.column]]
+name = "manifest_hash"
+purpose = "The manifest a launcher fetches, which is the root its chunks hang off."
+[[table.column]]
+name = "document_hash"
+purpose = "The document a shard loads, named so a shard never has to guess which one a manifest belongs to."
+[[table.column]]
+name = "previous_hash"
+purpose = "The head this publish replaced, which is what makes the write a compare-and-swap rather than an overwrite."
+[[table.column]]
+name = "mirrors"
+purpose = "Where the bytes can be fetched, in the order the launcher tries them."
+[[table.column]]
+name = "signer"
+purpose = "The creator key's fingerprint, so the page can say who signed a build without claiming the origin verified it."
+[[table.column]]
+name = "signature"
+purpose = "The creator's signature over the manifest bytes; the launcher checks it, the origin only records it."
+[[table.column]]
+name = "published_at"
+purpose = "When the head last moved, or when its hash first became the head when a republish corrected a mirror list."
+
+[[table]]
+name = "game_manifest_history"
+retention = "Append-only for the life of the game: a row is the reference that keeps a bundle's bytes retained"
+deletion = "Cascades from the game row only; the table refuses updates, so no head move can erase the record."
+[[table.column]]
+name = "id"
+purpose = "The row's identity, generated by the database rather than by a writer."
+[[table.column]]
+name = "game_id"
+purpose = "Which game published this hash."
+[[table.column]]
+name = "manifest_hash"
+purpose = "Every manifest hash the game has held, which is the set whose bytes may not be reclaimed."
+[[table.column]]
+name = "document_hash"
+purpose = "The document that belonged to that manifest, retained for the same reason."
+[[table.column]]
+name = "published_at"
+purpose = "When that hash became the head, so the record reads as a history rather than a set."

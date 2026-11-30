@@ -10,9 +10,9 @@ The Rust/Axum origin is a separate long-lived process with Postgres.
 - Pages project: `decay-website` (production branch `main`)
 - Live product shell: `https://decay-website.pages.dev/`
 - Static copy pages: `deploy/cloudflare/edge/`
-- The static tree holds no product catalogue. `/catalog`, `/search`, `/character`, `/friends`, `/listings`,
+- The static tree holds no product market. `/market`, `/search`, `/character`, `/friends`, `/listings`,
   `/recent` and `/discover` are proxied to the origin; the old fabricated game, discovery and store pages are
-  gone, and their URLs redirect to `/catalog`.
+  gone, and their URLs redirect to `/market`.
 - R2 endpoint: `https://1b350116b48c07287b027af86fb3802e.r2.cloudflarestorage.com`
 
 R2 is enabled. Three Standard buckets exist, all empty at setup time:
@@ -106,7 +106,7 @@ production branch. The edge tree is checked in; no page generator runs in the de
 
 The fallback is intentionally `noindex, nofollow`, has no JavaScript, no cookies and no
 third-party requests. It is the edge rung that stays available when the origin is down. Do not
-put fake catalogue data, account UI or unresolved download links on it.
+put fake market data, account UI or unresolved download links on it.
 
 ## Router Worker (P2)
 
@@ -142,7 +142,7 @@ npx wrangler secret put ORIGIN_SECRET
 
 The apex is Pages and the **dynamic prefixes are the Worker** (measured 2026-11-30). `sync_worker_routes.py --apply`
 created 21 routes on `decay-router` - `/`, `/home`, `/login`, `/signup`, `/signout`, `/welcome`, `/settings`,
-`/catalog`, `/experiences`, `/listings`, `/recent`, `/discover`, `/search`, `/character`, `/friends`, `/auth/*`,
+`/market`, `/games`, `/listings`, `/recent`, `/discover`, `/search`, `/character`, `/friends`, `/auth/*`,
 `/v1/*`, `/admin/*`, `/static/*`, `/users/*`, `/profile` - so a dynamic request reaches the origin and the static tree
 stays on Pages. The `[[routes]]` block stays commented on purpose: `d8.ie/*` would take the whole apex and every
 static page would 404.
@@ -157,7 +157,7 @@ Stopping `decayorigin` and probing the apex produced Cloudflare's **502** page, 
 only `52x` - so the browser got Cloudflare's error page instead of the site's answer. `originFailed()` now covers 502,
 504 and 520-530; 503 is deliberately absent, because the origin answers 503 itself (`Discord not configured`) and
 degrading that would hide a working page behind a fake outage. After the fix, with the origin stopped: `/login`,
-`/welcome` and `/catalog` answer 503 with `x-decay-degraded: 1` and `retry-after`, `/` and `/home` answer the copy
+`/welcome` and `/market` answer 503 with `x-decay-degraded: 1` and `retry-after`, `/` and `/home` answer the copy
 shells from `decay-public` marked degraded, and no response carries Cloudflare's page. `test/index.test.js` and
 `test/degrade.drill.test.js` pin the 502 case, and the drill rejects it explicitly.
 
@@ -211,7 +211,7 @@ joined by a named Cloudflare Tunnel and the `decay-router` Worker:
    immediate peer. `config/production.example.toml` is the template; secrets stay in the environment
    (`DECAY_DATABASE_URL`, `DECAY_CSRF_KEY`, `DECAY_EDGE_HMAC_KEY`).
 3. Worker routes: `/login`, `/login/*`, `/signup`, `/signup/*`, `/signout`, `/signout/*`, `/auth/*`,
-   `/v1/*`, `/admin/*`, `/static/*`, `/users/*`, `/settings/*`, `/welcome`, `/catalog/*`, `/search`,
+   `/v1/*`, `/admin/*`, `/static/*`, `/users/*`, `/settings/*`, `/welcome`, `/market/*`, `/search`,
    `/character/*`, `/friends/*`, `/listings`, `/recent`, `/discover/*`. Everything else, including
    `/assets/` and the copy pages, stays on Pages.
 4. `ORIGIN` and `ORIGIN_SECRET` on the Worker; `ORIGIN_SECRET` must be the same base64url value as

@@ -27,7 +27,7 @@ DEAD = {
     "character__slot-remove-icon",
     "character__preview",
     "character__stage",
-    "character__catalog",
+    "character__market",
     "character__tabs",
     "character__tab",
     "character__items",
@@ -187,7 +187,7 @@ APPEND = """
   margin-block-start: var(--space-1);
 }
 
-/* The catalogue's own stage: the same width the editor gives it, so a piece and a person are shown
+/* The market's own stage: the same width the editor gives it, so a piece and a person are shown
  * at the same scale on both pages. */
 .asset__preview {
   max-inline-size: 24rem;
@@ -224,7 +224,7 @@ def prune(name, append):
     if css.count("{") != css.count("}"):
         print("the pruned stylesheet has unbalanced braces; not writing")
         return 1
-    if append and (".catalog__card" not in css or ".game-card" not in css):
+    if append and (".market__card" not in css or ".game-card" not in css):
         print("the prune removed rules it does not own; not writing")
         return 1
     if not css.strip():

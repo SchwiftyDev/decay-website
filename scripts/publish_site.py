@@ -88,7 +88,7 @@ def main() -> int:
                     "decay-web",
                     "--",
                     "render",
-                    "--catalogue",
+                    "--market",
                     "empty",
                     "--out",
                     str(capture),

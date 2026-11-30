@@ -22,13 +22,13 @@ pub const MIB: i64 = 1_048_576;
 pub const ACCOUNT_LIMIT_LIFTED: i64 = 64 * MIB;
 /// The ceiling for a new account: two retained document versions and room to work.
 pub const ACCOUNT_LIMIT_RAMPED: i64 = 16 * MIB;
-/// One experience's ceiling: two retained documents, the manifest and a cover.
+/// One game's ceiling: two retained documents, the manifest and a cover.
 pub const EXPERIENCE_LIMIT: i64 = 8 * MIB;
 /// One object's ceiling. A document is text; anything larger is a bug or an asset that should be a reference.
 pub const OBJECT_LIMIT: i64 = 4 * MIB;
-/// Object count per experience, which bounds the catalogue's Class A operations as much as its bytes.
+/// Object count per game, which bounds the market's Class A operations as much as its bytes.
 pub const MAX_OBJECTS_PER_EXPERIENCE: i64 = 2_000;
-/// Experiences per account. Twenty is a working catalogue, not a warehouse.
+/// Games per account. Twenty is a working market, not a warehouse.
 pub const MAX_EXPERIENCES_PER_ACCOUNT: i64 = 20;
 /// How long a new account stays on the 16 MiB ramp with no publish.
 pub const RAMP_SECONDS: i64 = 7 * 86_400;
@@ -40,14 +40,14 @@ pub const RECLAIM_SECONDS: i64 = 7 * 86_400;
 pub struct Limits {
     /// Account total.
     pub account: i64,
-    /// One experience's total.
-    pub experience: i64,
+    /// One game's total.
+    pub game: i64,
     /// One object.
     pub object: i64,
-    /// Objects per experience.
+    /// Objects per game.
     pub max_objects: i64,
-    /// Experiences per account.
-    pub max_experiences: i64,
+    /// Games per account.
+    pub max_games: i64,
 }
 
 impl Limits {
@@ -60,10 +60,10 @@ impl Limits {
             } else {
                 ACCOUNT_LIMIT_LIFTED
             },
-            experience: EXPERIENCE_LIMIT,
+            game: EXPERIENCE_LIMIT,
             object: OBJECT_LIMIT,
             max_objects: MAX_OBJECTS_PER_EXPERIENCE,
-            max_experiences: MAX_EXPERIENCES_PER_ACCOUNT,
+            max_games: MAX_EXPERIENCES_PER_ACCOUNT,
         }
     }
 }
@@ -77,30 +77,30 @@ pub const fn on_ramp(created_at: i64, first_publish_at: Option<i64>, now: i64) -
     first_publish_at.is_none() && now < created_at.saturating_add(RAMP_SECONDS)
 }
 
-/// What the ledger already holds, for one account and one experience.
+/// What the ledger already holds, for one account and one game.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Usage {
-    /// Committed bytes across every experience of the account.
+    /// Committed bytes across every game of the account.
     pub account_committed: i64,
     /// Live reservations across the account.
     pub account_reserved: i64,
-    /// Committed bytes for this experience.
-    pub experience_committed: i64,
-    /// Live reservations for this experience.
-    pub experience_reserved: i64,
-    /// Objects this experience already stores.
-    pub experience_objects: i64,
-    /// Experiences this account already has.
-    pub account_experiences: i64,
-    /// Whether this experience already stores this hash, which makes the upload free.
+    /// Committed bytes for this game.
+    pub game_committed: i64,
+    /// Live reservations for this game.
+    pub game_reserved: i64,
+    /// Objects this game already stores.
+    pub game_objects: i64,
+    /// Games this account already has.
+    pub account_games: i64,
+    /// Whether this game already stores this hash, which makes the upload free.
     pub object_present: bool,
 }
 
 /// One object a publisher wants to store.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Claim<'a> {
-    /// The experience's handle, which is what a refusal names because it is what a creator recognises.
-    pub experience: &'a str,
+    /// The game's handle, which is what a refusal names because it is what a creator recognises.
+    pub game: &'a str,
     /// The object's content hash.
     pub hash: &'a str,
     /// Its size in bytes.
@@ -117,27 +117,27 @@ pub enum Refusal {
         /// The ceiling.
         limit: i64,
     },
-    /// The experience already stores the maximum number of objects.
+    /// The game already stores the maximum number of objects.
     TooManyObjects {
-        /// The experience's handle.
-        experience: String,
+        /// The game's handle.
+        game: String,
         /// The ceiling.
         limit: i64,
     },
-    /// The account already has the maximum number of experiences.
-    TooManyExperiences {
+    /// The account already has the maximum number of games.
+    TooManyGames {
         /// The ceiling.
         limit: i64,
     },
-    /// The experience has no room left.
-    ExperienceFull {
-        /// The experience's handle.
-        experience: String,
+    /// The game has no room left.
+    GameFull {
+        /// The game's handle.
+        game: String,
         /// Committed bytes.
         committed: i64,
         /// Live reservations.
         reserved: i64,
-        /// The experience's ceiling.
+        /// The game's ceiling.
         limit: i64,
         /// The size asked for.
         bytes: i64,
@@ -174,14 +174,14 @@ impl Refusal {
                 let ceiling = human(*limit);
                 format!("this object is {size}; the per-object limit is {ceiling}")
             }
-            Self::TooManyObjects { experience, limit } => {
-                format!("experience {experience} already holds its {limit} objects")
+            Self::TooManyObjects { game, limit } => {
+                format!("game {game} already holds its {limit} objects")
             }
-            Self::TooManyExperiences { limit } => {
-                format!("an account may hold {limit} experiences")
+            Self::TooManyGames { limit } => {
+                format!("an account may hold {limit} games")
             }
-            Self::ExperienceFull {
-                experience,
+            Self::GameFull {
+                game,
                 committed,
                 reserved,
                 limit,
@@ -190,9 +190,7 @@ impl Refusal {
                 let used = human(committed.saturating_add(*reserved));
                 let ceiling = human(*limit);
                 let size = human(*bytes);
-                format!(
-                    "experience {experience}: {used} of {ceiling} used; this upload needs {size}"
-                )
+                format!("game {game}: {used} of {ceiling} used; this upload needs {size}")
             }
             Self::AccountFull {
                 committed,
@@ -220,7 +218,7 @@ impl Refusal {
 /// The answer to a claim, before any bytes move.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Decision {
-    /// The store already holds this hash for that experience, so the upload costs zero bytes.
+    /// The store already holds this hash for that game, so the upload costs zero bytes.
     Present,
     /// The bytes are claimed; commit or release the reservation.
     Reserved,
@@ -248,30 +246,30 @@ pub fn plan(limits: &Limits, usage: &Usage, claim: &Claim<'_>) -> Decision {
         return Decision::Present;
     }
 
-    if usage.account_experiences >= limits.max_experiences {
-        return Decision::Refused(Refusal::TooManyExperiences {
-            limit: limits.max_experiences,
+    if usage.account_games >= limits.max_games {
+        return Decision::Refused(Refusal::TooManyGames {
+            limit: limits.max_games,
         });
     }
 
-    if usage.experience_objects >= limits.max_objects {
+    if usage.game_objects >= limits.max_objects {
         return Decision::Refused(Refusal::TooManyObjects {
-            experience: claim.experience.to_owned(),
+            game: claim.game.to_owned(),
             limit: limits.max_objects,
         });
     }
 
     if usage
-        .experience_committed
-        .saturating_add(usage.experience_reserved)
+        .game_committed
+        .saturating_add(usage.game_reserved)
         .saturating_add(claim.bytes)
-        > limits.experience
+        > limits.game
     {
-        return Decision::Refused(Refusal::ExperienceFull {
-            experience: claim.experience.to_owned(),
-            committed: usage.experience_committed,
-            reserved: usage.experience_reserved,
-            limit: limits.experience,
+        return Decision::Refused(Refusal::GameFull {
+            game: claim.game.to_owned(),
+            committed: usage.game_committed,
+            reserved: usage.game_reserved,
+            limit: limits.game,
             bytes: claim.bytes,
         });
     }
@@ -345,24 +343,24 @@ impl Storage {
     }
 
     /// The usage snapshot the planner needs. One round trip, so a refusal costs the same as an admission.
-    pub async fn usage(&self, account: Uuid, experience: Uuid, hash: &str) -> Result<Usage> {
+    pub async fn usage(&self, account: Uuid, game: Uuid, hash: &str) -> Result<Usage> {
         let row: (i64, i64, i64, i64, i64, i64, bool) = sqlx::query_as(
             "SELECT \
                COALESCE((SELECT SUM(o.bytes) FROM storage_object o \
-                           JOIN experience e ON e.id = o.experience_id \
+                           JOIN game e ON e.id = o.game_id \
                           WHERE e.account_id = $1), 0)::BIGINT, \
                COALESCE((SELECT SUM(r.bytes) FROM storage_reservation r \
                           WHERE r.account_id = $1 AND r.committed_at IS NULL AND r.released_at IS NULL), 0)::BIGINT, \
-               COALESCE((SELECT SUM(bytes) FROM storage_object WHERE experience_id = $2), 0)::BIGINT, \
+               COALESCE((SELECT SUM(bytes) FROM storage_object WHERE game_id = $2), 0)::BIGINT, \
                COALESCE((SELECT SUM(bytes) FROM storage_reservation \
-                          WHERE experience_id = $2 AND committed_at IS NULL AND released_at IS NULL), 0)::BIGINT, \
-               (SELECT COUNT(*) FROM storage_object WHERE experience_id = $2)::BIGINT, \
-               (SELECT COUNT(*) FROM experience WHERE account_id = $1)::BIGINT, \
+                          WHERE game_id = $2 AND committed_at IS NULL AND released_at IS NULL), 0)::BIGINT, \
+               (SELECT COUNT(*) FROM storage_object WHERE game_id = $2)::BIGINT, \
+               (SELECT COUNT(*) FROM game WHERE account_id = $1)::BIGINT, \
                EXISTS (SELECT 1 FROM storage_object \
-                        WHERE experience_id = $2 AND hash = $3 AND refcount > 0)",
+                        WHERE game_id = $2 AND hash = $3 AND refcount > 0)",
         )
         .bind(account)
-        .bind(experience)
+        .bind(game)
         .bind(hash)
         .fetch_one(&self.pool)
         .await?;
@@ -370,26 +368,26 @@ impl Storage {
         Ok(Usage {
             account_committed: row.0,
             account_reserved: row.1,
-            experience_committed: row.2,
-            experience_reserved: row.3,
-            experience_objects: row.4,
-            account_experiences: row.5,
+            game_committed: row.2,
+            game_reserved: row.3,
+            game_objects: row.4,
+            account_games: row.5,
             object_present: row.6,
         })
     }
 
-    /// What the account holds, without naming one experience: the snapshot the settings page shows.
+    /// What the account holds, without naming one game: the snapshot the settings page shows.
     pub async fn account_usage(&self, account: Uuid) -> Result<Usage> {
         let row: (i64, i64, i64, i64) = sqlx::query_as(
             "SELECT \
                COALESCE((SELECT SUM(o.bytes) FROM storage_object o \
-                           JOIN experience e ON e.id = o.experience_id \
+                           JOIN game e ON e.id = o.game_id \
                           WHERE e.account_id = $1), 0)::BIGINT, \
                COALESCE((SELECT SUM(r.bytes) FROM storage_reservation r \
                           WHERE r.account_id = $1 AND r.committed_at IS NULL AND r.released_at IS NULL), 0)::BIGINT, \
-               (SELECT COUNT(*) FROM experience WHERE account_id = $1)::BIGINT, \
+               (SELECT COUNT(*) FROM game WHERE account_id = $1)::BIGINT, \
                (SELECT COUNT(*) FROM storage_object o \
-                  JOIN experience e ON e.id = o.experience_id \
+                  JOIN game e ON e.id = o.game_id \
                  WHERE e.account_id = $1)::BIGINT",
         )
         .bind(account)
@@ -398,8 +396,8 @@ impl Storage {
         Ok(Usage {
             account_committed: row.0,
             account_reserved: row.1,
-            account_experiences: row.2,
-            experience_objects: row.3,
+            account_games: row.2,
+            game_objects: row.3,
             ..Usage::default()
         })
     }
@@ -410,7 +408,7 @@ impl Storage {
     pub async fn reserve(
         &self,
         account: Uuid,
-        experience: Uuid,
+        game: Uuid,
         claim: &Claim<'_>,
         limits: &Limits,
         cap: i64,
@@ -421,11 +419,11 @@ impl Storage {
             "SELECT status, reservation FROM storage_reserve($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(account)
-        .bind(experience)
+        .bind(game)
         .bind(claim.hash)
         .bind(claim.bytes)
         .bind(limits.object)
-        .bind(limits.experience)
+        .bind(limits.game)
         .bind(limits.max_objects)
         .bind(cap)
         .bind(window_start)
@@ -441,19 +439,19 @@ impl Storage {
                 limit: limits.object,
             }),
             "too-many-objects" => Reservation::Refused(Refusal::TooManyObjects {
-                experience: claim.experience.to_owned(),
+                game: claim.game.to_owned(),
                 limit: limits.max_objects,
             }),
             // The two byte refusals re-read the snapshot so the sentence carries the numbers the lock saw,
             // rather than the pre-lock numbers the caller could have raced.
-            "experience-full" | "account-full" => {
-                let seen = self.usage(account, experience, claim.hash).await?;
-                if row.0 == "experience-full" {
-                    Reservation::Refused(Refusal::ExperienceFull {
-                        experience: claim.experience.to_owned(),
-                        committed: seen.experience_committed,
-                        reserved: seen.experience_reserved,
-                        limit: limits.experience,
+            "game-full" | "account-full" => {
+                let seen = self.usage(account, game, claim.hash).await?;
+                if row.0 == "game-full" {
+                    Reservation::Refused(Refusal::GameFull {
+                        game: claim.game.to_owned(),
+                        committed: seen.game_committed,
+                        reserved: seen.game_reserved,
+                        limit: limits.game,
                         bytes: claim.bytes,
                     })
                 } else {
@@ -498,10 +496,10 @@ impl Storage {
         Ok(CommitOutcome::parse(&status))
     }
 
-    /// Unpublish an experience: one reference off each object, with a reclaimable window.
-    pub async fn retire(&self, experience: Uuid, now: i64) -> Result<i64> {
+    /// Unpublish a game: one reference off each object, with a reclaimable window.
+    pub async fn retire(&self, game: Uuid, now: i64) -> Result<i64> {
         let count: i64 = sqlx::query_scalar("SELECT storage_retire($1, $2)")
-            .bind(experience)
+            .bind(game)
             .bind(now)
             .fetch_one(&self.pool)
             .await?;
@@ -534,7 +532,7 @@ mod tests {
 
     fn claim(bytes: i64) -> Claim<'static> {
         Claim {
-            experience: "moon",
+            game: "moon",
             hash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             bytes,
         }
@@ -559,10 +557,10 @@ mod tests {
         let lifted = Limits::for_account(false);
         assert_eq!(ramped.account, 16 * MIB);
         assert_eq!(lifted.account, 64 * MIB);
-        assert_eq!(lifted.experience, 8 * MIB);
+        assert_eq!(lifted.game, 8 * MIB);
         assert_eq!(lifted.object, 4 * MIB);
         assert_eq!(lifted.max_objects, 2_000);
-        assert_eq!(lifted.max_experiences, 20);
+        assert_eq!(lifted.max_games, 20);
     }
 
     #[test]
@@ -579,9 +577,9 @@ mod tests {
         let limits = Limits::for_account(true);
         let full = Usage {
             account_committed: limits.account,
-            experience_committed: limits.experience,
-            experience_objects: 12,
-            account_experiences: 3,
+            game_committed: limits.game,
+            game_objects: 12,
+            account_games: 3,
             object_present: true,
             ..Usage::default()
         };
@@ -609,10 +607,10 @@ mod tests {
     }
 
     #[test]
-    fn f08_the_experience_sentence_names_the_experience_and_its_ceiling() {
+    fn f08_the_game_sentence_names_the_game_and_its_ceiling() {
         let limits = Limits::for_account(false);
         let used = Usage {
-            experience_committed: 7 * MIB,
+            game_committed: 7 * MIB,
             account_committed: 7 * MIB,
             ..Usage::default()
         };
@@ -640,7 +638,7 @@ mod tests {
     fn f08_counts_are_ceilings_too() {
         let limits = Limits::for_account(false);
         let objects = Usage {
-            experience_objects: 2_000,
+            game_objects: 2_000,
             ..Usage::default()
         };
         assert!(matches!(
@@ -648,13 +646,13 @@ mod tests {
             Decision::Refused(Refusal::TooManyObjects { .. })
         ));
 
-        let experiences = Usage {
-            account_experiences: 20,
+        let games = Usage {
+            account_games: 20,
             ..Usage::default()
         };
         assert!(matches!(
-            plan(&limits, &experiences, &claim(1_000)),
-            Decision::Refused(Refusal::TooManyExperiences { .. })
+            plan(&limits, &games, &claim(1_000)),
+            Decision::Refused(Refusal::TooManyGames { .. })
         ));
     }
 

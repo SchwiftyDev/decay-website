@@ -144,12 +144,12 @@ impl AccountId {
     }
 }
 
-/// A published experience identity.
+/// A published game identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub struct ExperienceId(Uuid);
+pub struct GameId(Uuid);
 
-impl ExperienceId {
-    /// Wrap an experience identity.
+impl GameId {
+    /// Wrap a game identity.
     #[must_use]
     pub const fn new(value: Uuid) -> Self {
         Self(value)

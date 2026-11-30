@@ -2,14 +2,14 @@
 //!
 //! A favourite is a pointer, not a purchase: it grants nothing, has no price and no pending state. The pair is the
 //! primary key, so saving twice is one row and unsaving is a delete. A saved asset may later be hidden or removed;
-//! the list applies the same visibility rule as the catalog, so a hidden asset appears only to its owner.
+//! the list applies the same visibility rule as the market, so a hidden asset appears only to its owner.
 //!
 //! @requirements F-25
 
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::data::catalog::{Asset, row_asset};
+use crate::data::market::{Asset, row_asset};
 use crate::error::Result;
 
 /// Favourite storage, backed by the web database.
@@ -74,7 +74,7 @@ impl Favourites {
         }
     }
 
-    /// The account's saved assets, newest save first, under the catalog's visibility rule.
+    /// The account's saved assets, newest save first, under the market's visibility rule.
     pub async fn list(&self, account: Uuid, limit: usize) -> Result<Vec<Asset>> {
         let rows = sqlx::query(
             "SELECT a.id, a.account_id, a.slug, a.title, a.kind, a.moderation, a.custody, \

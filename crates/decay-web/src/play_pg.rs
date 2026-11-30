@@ -11,7 +11,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
-use crate::ids::{ExperienceId, Pseudonym};
+use crate::ids::{GameId, Pseudonym};
 
 use super::play::{Consume, LaunchCode, LaunchCodeStore, LaunchIntent, LaunchTicket, Origin, Take};
 
@@ -31,15 +31,35 @@ impl PgLaunchCodeStore {
 
 #[async_trait]
 impl LaunchCodeStore for PgLaunchCodeStore {
+    async fn live_for(&self, account: &Pseudonym, now: i64) -> Result<usize> {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM launch_code \
+             WHERE account_pseudonym = $1 AND consumed_at IS NULL AND expires_at > $2",
+        )
+        .bind(account.as_str())
+        .bind(now)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(usize::try_from(count).unwrap_or(usize::MAX))
+    }
+
+    async fn revoke(&self, code_hash: &[u8; 32]) -> Result<()> {
+        sqlx::query("DELETE FROM launch_code WHERE code_hash = $1")
+            .bind(code_hash.as_slice())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     async fn issue(&self, ticket: &LaunchTicket, origin: &Origin) -> Result<()> {
         sqlx::query(
             "INSERT INTO launch_code \
-             (code_hash, account_pseudonym, experience, origin, jti, created_at, expires_at) \
+             (code_hash, account_pseudonym, game, origin, jti, created_at, expires_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(ticket.code.hash().as_slice())
         .bind(ticket.account.as_str())
-        .bind(ticket.experience.into_inner())
+        .bind(ticket.game.into_inner())
         .bind(origin.as_str())
         .bind(ticket.jti)
         .bind(
@@ -62,7 +82,7 @@ impl LaunchCodeStore for PgLaunchCodeStore {
     ) -> Result<Consume> {
         let mut transaction = self.pool.begin().await?;
         let row = sqlx::query(
-            "SELECT account_pseudonym, experience, jti, origin, expires_at, consumed_at \
+            "SELECT account_pseudonym, game, jti, origin, expires_at, consumed_at \
              FROM launch_code WHERE code_hash = $1 FOR UPDATE",
         )
         .bind(code.hash().as_slice())
@@ -82,27 +102,30 @@ impl LaunchCodeStore for PgLaunchCodeStore {
             return Ok(Consume::Mismatch);
         }
         let jti: Uuid = row.try_get("jti")?;
-        let experience: Uuid = row.try_get("experience")?;
+        let game: Uuid = row.try_get("game")?;
         let intent = LaunchIntent {
-            experience: ExperienceId::new(experience),
+            game: GameId::new(game),
             account: Pseudonym::parse(&stored_account)
                 .map_err(|error| Error::Parse(format!("stored pseudonym invalid: {error}")))?,
             jti,
         };
+        // The clock comes before the spent flag, as it does in the memory store: past its minute a code is
+        // expired even if it was already redeemed. A spent row stays because presence checks the `jti` it
+        // recorded; an unspent one is swept.
+        if now >= expires_at {
+            if consumed_at.is_none() {
+                sqlx::query("DELETE FROM launch_code WHERE code_hash = $1")
+                    .bind(code.hash().as_slice())
+                    .execute(&mut *transaction)
+                    .await?;
+            }
+            transaction.commit().await?;
+            return Ok(Consume::Expired);
+        }
         if consumed_at.is_some() {
             // The retry path. Nothing is written: the row already holds the `jti` presence is checked against.
             transaction.commit().await?;
             return Ok(Consume::Consumed(intent));
-        }
-        if now >= expires_at {
-            // Match the memory store: an expired code is gone, not a row that answers `expired` forever. A consumed row
-            // stays because presence checks the `jti` it recorded, but an unconsumed one has nothing left to protect.
-            sqlx::query("DELETE FROM launch_code WHERE code_hash = $1")
-                .bind(code.hash().as_slice())
-                .execute(&mut *transaction)
-                .await?;
-            transaction.commit().await?;
-            return Ok(Consume::Expired);
         }
         sqlx::query(
             "UPDATE launch_code SET consumed_at = $2, consumed_jti = $3 WHERE code_hash = $1",
@@ -119,7 +142,7 @@ impl LaunchCodeStore for PgLaunchCodeStore {
     async fn take(&self, code: &LaunchCode, origin: &Origin, now: i64) -> Result<Take> {
         let mut transaction = self.pool.begin().await?;
         let row = sqlx::query(
-            "SELECT account_pseudonym, experience, jti, origin, expires_at, consumed_at \
+            "SELECT account_pseudonym, game, jti, origin, expires_at, consumed_at \
              FROM launch_code WHERE code_hash = $1 FOR UPDATE",
         )
         .bind(code.hash().as_slice())
@@ -136,26 +159,29 @@ impl LaunchCodeStore for PgLaunchCodeStore {
             return Ok(Take::Mismatch);
         }
         let jti: Uuid = row.try_get("jti")?;
-        let experience: Uuid = row.try_get("experience")?;
+        let game: Uuid = row.try_get("game")?;
         let intent = LaunchIntent {
-            experience: ExperienceId::new(experience),
+            game: GameId::new(game),
             account: Pseudonym::parse(&stored_account)
                 .map_err(|error| Error::Parse(format!("stored pseudonym invalid: {error}")))?,
             jti,
         };
-        if consumed_at.is_some() {
-            // The retry, inside the code's own minute: a launcher that lost the response binds again rather than being
-            // told its launch never happened. Past the minute the row is swept, so the window is the code's, not ours.
-            transaction.commit().await?;
-            return Ok(Take::Taken(intent));
-        }
+        // Same order as `consume`: expiry is absolute, retries are only inside the minute.
         if now >= expires_at {
-            sqlx::query("DELETE FROM launch_code WHERE code_hash = $1")
-                .bind(code.hash().as_slice())
-                .execute(&mut *transaction)
-                .await?;
+            if consumed_at.is_none() {
+                sqlx::query("DELETE FROM launch_code WHERE code_hash = $1")
+                    .bind(code.hash().as_slice())
+                    .execute(&mut *transaction)
+                    .await?;
+            }
             transaction.commit().await?;
             return Ok(Take::Expired);
+        }
+        if consumed_at.is_some() {
+            // The retry, inside the code's own minute: a launcher that lost the response binds again rather than being
+            // told its launch never happened.
+            transaction.commit().await?;
+            return Ok(Take::Taken(intent));
         }
         sqlx::query(
             "UPDATE launch_code SET consumed_at = $2, consumed_jti = $3 WHERE code_hash = $1",

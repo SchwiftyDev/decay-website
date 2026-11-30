@@ -1,6 +1,6 @@
 //! The creator dashboard (A5 live panel, A6 analytics). One page, owner only.
 //!
-//! The page names a handle, resolves it through the catalogue's `experience` row, and refuses unless the signed-in
+//! The page names a handle, resolves it through the market's `game` row, and refuses unless the signed-in
 //! account owns it. A stranger gets the same 404 as a handle that does not exist, so the page is not an existence oracle.
 //! Live counts come from the presence ledger and are split into play and editor sessions; daily numbers come from
 //! `game_daily`, never from the client's word.
@@ -47,33 +47,33 @@ pub async fn analytics_endpoint(
         }
     };
     let analytics = PgAnalytics::new(db.pool().clone());
-    let experience = match analytics.experience_for_handle(&handle).await {
-        Ok(Some(experience)) => experience,
+    let game = match analytics.game_for_handle(&handle).await {
+        Ok(Some(game)) => game,
         Ok(None) => return AppError::NotFound.into_response(),
         Err(error) => {
-            tracing::error!(error = %error, "experience could not be read for a creator dashboard");
+            tracing::error!(error = %error, "game could not be read for a creator dashboard");
             return AppError::Unavailable.into_response();
         }
     };
-    if experience.account_id != account.id {
+    if game.account_id != account.id {
         return AppError::NotFound.into_response();
     }
     let now = state.now();
-    let players = match state.presence.count_role(experience.id, false, now).await {
+    let players = match state.presence.count_role(game.id, false, now).await {
         Ok(count) => count,
         Err(error) => {
             tracing::error!(error = %error, "player presence could not be counted");
             return AppError::Unavailable.into_response();
         }
     };
-    let editors = match state.presence.count_role(experience.id, true, now).await {
+    let editors = match state.presence.count_role(game.id, true, now).await {
         Ok(count) => count,
         Err(error) => {
             tracing::error!(error = %error, "editor presence could not be counted");
             return AppError::Unavailable.into_response();
         }
     };
-    let rows = match analytics.days(experience.id, 30).await {
+    let rows = match analytics.days(game.id, 30).await {
         Ok(rows) => rows,
         Err(error) => {
             tracing::error!(error = %error, "analytics days could not be read");
@@ -99,7 +99,7 @@ pub async fn analytics_endpoint(
         })
         .collect();
     let view = AnalyticsView {
-        handle: experience.handle,
+        handle: game.handle,
         players_now: players,
         editors_now: editors,
         days,

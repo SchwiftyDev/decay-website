@@ -35,7 +35,7 @@ if errorlevel 1 set "NODE_MISSING=1"
 if defined NODE_MISSING (
     echo SKIP worker drill: node is not on PATH, so the edge tests did not run
 ) else (
-    cargo run -q -p decay-web -- render --catalogue empty --out "%SITE_ROOT%\tmp\degrade-capture"
+    cargo run -q -p decay-web -- render --market empty --out "%SITE_ROOT%\tmp\degrade-capture"
     if errorlevel 1 goto fail
     set "DECAY_CAPTURE=%SITE_ROOT%\tmp\degrade-capture"
     pushd "%SITE_ROOT%\deploy\cloudflare\worker"

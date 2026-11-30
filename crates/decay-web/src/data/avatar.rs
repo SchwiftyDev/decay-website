@@ -1158,7 +1158,7 @@ impl Avatars {
         Self::default()
     }
 
-    /// Mark a look as pinned by a published experience, as `experience.look_hash` does in SQL.
+    /// Mark a look as pinned by a published game, as `game.look_hash` does in SQL.
     pub fn pin_look(&self, hash: &str) -> Result<()> {
         let mut inner = lock(&self.inner)?;
         inner.pins.insert(hash.to_owned());
@@ -1166,7 +1166,7 @@ impl Avatars {
         Ok(())
     }
 
-    /// Remove a pin, as unpublishing or retargeting the experience does.
+    /// Remove a pin, as unpublishing or retargeting the game does.
     pub fn unpin_look(&self, hash: &str) -> Result<()> {
         let mut inner = lock(&self.inner)?;
         inner.pins.remove(hash);
@@ -1463,30 +1463,25 @@ impl PgAvatars {
         Self { pool }
     }
 
-    /// Pin a look to a published experience (`Character.look = "fixed"`), or clear the pin when `hash` is `None`.
-    /// The experience's row is the fourth reference source the reclaim rule counts.
+    /// Pin a look to a published game (`Character.look = "fixed"`), or clear the pin when `hash` is `None`.
+    /// The game's row is the fourth reference source the reclaim rule counts.
     ///
     /// # Errors
     ///
-    /// Returns the database error, or `Ok(false)` when the experience does not exist.
-    pub async fn set_experience_look(
-        &self,
-        experience: Uuid,
-        hash: Option<&str>,
-        now: i64,
-    ) -> Result<bool> {
+    /// Returns the database error, or `Ok(false)` when the game does not exist.
+    pub async fn set_game_look(&self, game: Uuid, hash: Option<&str>, now: i64) -> Result<bool> {
         let mut transaction = self.pool.begin().await?;
         let previous: Option<Option<String>> =
-            sqlx::query_scalar("SELECT look_hash FROM experience WHERE id = $1 FOR UPDATE")
-                .bind(experience)
+            sqlx::query_scalar("SELECT look_hash FROM game WHERE id = $1 FOR UPDATE")
+                .bind(game)
                 .fetch_optional(&mut *transaction)
                 .await?;
         let Some(previous) = previous else {
             transaction.rollback().await?;
             return Ok(false);
         };
-        sqlx::query("UPDATE experience SET look_hash = $2 WHERE id = $1")
-            .bind(experience)
+        sqlx::query("UPDATE game SET look_hash = $2 WHERE id = $1")
+            .bind(game)
             .bind(hash)
             .execute(&mut *transaction)
             .await?;

@@ -76,8 +76,8 @@ pub struct DatabaseRow {
     pub accounts: Option<i64>,
     /// Live web sessions.
     pub sessions: Option<i64>,
-    /// Published and draft experiences.
-    pub experiences: Option<i64>,
+    /// Published and draft games.
+    pub games: Option<i64>,
     /// Why the query did not answer.
     pub error: Option<String>,
 }

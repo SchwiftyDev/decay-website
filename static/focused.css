@@ -2059,7 +2059,7 @@ exchange__item-label.sk-line,.character__item-label.sk-line{
 }
 
 /* The topbar's links are a row beside the brand, not a stretched strip: a single link growing to fill its column is
-   what parked "Catalog" halfway down the bar. */
+   what parked "Market" halfway down the bar. */
 .primary__link {
   flex: 0 0 auto;
   justify-content: flex-start;

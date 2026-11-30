@@ -15,7 +15,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
-use crate::ids::ExperienceId;
+use crate::ids::GameId;
 
 /// Below this many players, a day is not published as a cell.
 pub const K_ANONYMITY: i64 = 5;
@@ -31,7 +31,7 @@ pub struct Daily {
     pub day: i64,
     /// Sessions started.
     pub sessions: i64,
-    /// Unique per-experience `player_id`s.
+    /// Unique per-game `player_id`s.
     pub players: i64,
     /// Total playtime in milliseconds, from shard ticks.
     pub playtime_ms: i64,
@@ -47,9 +47,9 @@ pub struct Daily {
 
 /// The owner of a handle, which is what authorises the dashboard.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OwnedExperience {
-    /// Experience identity.
-    pub id: ExperienceId,
+pub struct OwnedGame {
+    /// Game identity.
+    pub id: GameId,
     /// Owning account.
     pub account_id: Uuid,
     /// The handle as published.
@@ -60,20 +60,20 @@ pub struct OwnedExperience {
 #[async_trait]
 pub trait AnalyticsStore: Send + Sync + fmt::Debug {
     /// Write or refresh one day.
-    async fn record(&self, experience: ExperienceId, row: &Daily) -> Result<()>;
+    async fn record(&self, game: GameId, row: &Daily) -> Result<()>;
 
-    /// The newest days for one experience, newest first.
-    async fn days(&self, experience: ExperienceId, limit: i64) -> Result<Vec<Daily>>;
+    /// The newest days for one game, newest first.
+    async fn days(&self, game: GameId, limit: i64) -> Result<Vec<Daily>>;
 
-    /// Resolve a handle to its owner, refusing a removed experience.
-    async fn experience_for_handle(&self, handle: &str) -> Result<Option<OwnedExperience>>;
+    /// Resolve a handle to its owner, refusing a removed game.
+    async fn game_for_handle(&self, handle: &str) -> Result<Option<OwnedGame>>;
 }
 
 /// In-memory rollups for tests and local development.
 #[derive(Clone, Debug, Default)]
 pub struct MemoryAnalytics {
     days: Arc<Mutex<BTreeMap<(Uuid, i64), Daily>>>,
-    owners: Arc<Mutex<BTreeMap<String, OwnedExperience>>>,
+    owners: Arc<Mutex<BTreeMap<String, OwnedGame>>>,
 }
 
 impl MemoryAnalytics {
@@ -84,9 +84,9 @@ impl MemoryAnalytics {
     }
 
     /// Register a handle for an owner, which is what a dashboard needs in memory.
-    pub fn own(&self, experience: OwnedExperience) {
+    pub fn own(&self, game: OwnedGame) {
         if let Ok(mut owners) = self.owners.lock() {
-            owners.insert(experience.handle.clone(), experience);
+            owners.insert(game.handle.clone(), game);
         }
     }
 }
@@ -98,17 +98,17 @@ fn lock<T>(lock: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>> {
 
 #[async_trait]
 impl AnalyticsStore for MemoryAnalytics {
-    async fn record(&self, experience: ExperienceId, row: &Daily) -> Result<()> {
+    async fn record(&self, game: GameId, row: &Daily) -> Result<()> {
         let mut days = lock(&self.days)?;
-        days.insert((experience.into_inner(), row.day), row.clone());
+        days.insert((game.into_inner(), row.day), row.clone());
         Ok(())
     }
 
-    async fn days(&self, experience: ExperienceId, limit: i64) -> Result<Vec<Daily>> {
+    async fn days(&self, game: GameId, limit: i64) -> Result<Vec<Daily>> {
         let days = lock(&self.days)?;
         let mut rows: Vec<Daily> = days
             .iter()
-            .filter(|((id, _), _)| *id == experience.into_inner())
+            .filter(|((id, _), _)| *id == game.into_inner())
             .map(|(_, row)| row.clone())
             .collect();
         rows.sort_by_key(|row| std::cmp::Reverse(row.day));
@@ -116,7 +116,7 @@ impl AnalyticsStore for MemoryAnalytics {
         Ok(rows)
     }
 
-    async fn experience_for_handle(&self, handle: &str) -> Result<Option<OwnedExperience>> {
+    async fn game_for_handle(&self, handle: &str) -> Result<Option<OwnedGame>> {
         Ok(lock(&self.owners)?.get(handle).cloned())
     }
 }
@@ -137,18 +137,18 @@ impl PgAnalytics {
 
 #[async_trait]
 impl AnalyticsStore for PgAnalytics {
-    async fn record(&self, experience: ExperienceId, row: &Daily) -> Result<()> {
+    async fn record(&self, game: GameId, row: &Daily) -> Result<()> {
         sqlx::query(
             "INSERT INTO game_daily \
-             (experience, day, sessions, players, playtime_ms, peak_players, crashes, refusals, median_session_ms) \
+             (game, day, sessions, players, playtime_ms, peak_players, crashes, refusals, median_session_ms) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
-             ON CONFLICT (experience, day) DO UPDATE \
+             ON CONFLICT (game, day) DO UPDATE \
              SET sessions = EXCLUDED.sessions, players = EXCLUDED.players, \
                  playtime_ms = EXCLUDED.playtime_ms, peak_players = EXCLUDED.peak_players, \
                  crashes = EXCLUDED.crashes, refusals = EXCLUDED.refusals, \
                  median_session_ms = EXCLUDED.median_session_ms",
         )
-        .bind(experience.into_inner())
+        .bind(game.into_inner())
         .bind(row.day)
         .bind(row.sessions)
         .bind(row.players)
@@ -162,13 +162,13 @@ impl AnalyticsStore for PgAnalytics {
         Ok(())
     }
 
-    async fn days(&self, experience: ExperienceId, limit: i64) -> Result<Vec<Daily>> {
+    async fn days(&self, game: GameId, limit: i64) -> Result<Vec<Daily>> {
         let rows = sqlx::query(
             "SELECT day, sessions::BIGINT, players::BIGINT, playtime_ms, peak_players::BIGINT, \
                     crashes::BIGINT, refusals::BIGINT, median_session_ms \
-             FROM game_daily WHERE experience = $1 ORDER BY day DESC LIMIT $2",
+             FROM game_daily WHERE game = $1 ORDER BY day DESC LIMIT $2",
         )
-        .bind(experience.into_inner())
+        .bind(game.into_inner())
         .bind(limit.clamp(0, MAX_DAYS))
         .fetch_all(&self.pool)
         .await?;
@@ -188,17 +188,17 @@ impl AnalyticsStore for PgAnalytics {
             .collect()
     }
 
-    async fn experience_for_handle(&self, handle: &str) -> Result<Option<OwnedExperience>> {
+    async fn game_for_handle(&self, handle: &str) -> Result<Option<OwnedGame>> {
         let row = sqlx::query(
-            "SELECT id, account_id, handle FROM experience \
+            "SELECT id, account_id, handle FROM game \
              WHERE handle = $1 AND moderation <> 'removed'",
         )
         .bind(handle)
         .fetch_optional(&self.pool)
         .await?;
         row.map(|row| {
-            Ok(OwnedExperience {
-                id: ExperienceId::new(row.try_get("id")?),
+            Ok(OwnedGame {
+                id: GameId::new(row.try_get("id")?),
                 account_id: row.try_get("account_id")?,
                 handle: row.try_get("handle")?,
             })
@@ -268,27 +268,27 @@ mod tests {
     #[tokio::test]
     async fn f12_memory_store_orders_days_and_resolves_the_owner() {
         let store = MemoryAnalytics::new();
-        let experience = ExperienceId::new(Uuid::new_v4());
-        store.own(OwnedExperience {
-            id: experience,
+        let game = GameId::new(Uuid::new_v4());
+        store.own(OwnedGame {
+            id: game,
             account_id: Uuid::new_v4(),
             handle: "moon".to_owned(),
         });
-        store.record(experience, &day(1, 4)).await.expect("record");
-        store.record(experience, &day(2, 9)).await.expect("record");
-        let days = store.days(experience, 30).await.expect("days");
+        store.record(game, &day(1, 4)).await.expect("record");
+        store.record(game, &day(2, 9)).await.expect("record");
+        let days = store.days(game, 30).await.expect("days");
         assert_eq!(
             days.iter().map(|row| row.day).collect::<Vec<_>>(),
             vec![2, 1]
         );
         assert_eq!(
             store
-                .experience_for_handle("moon")
+                .game_for_handle("moon")
                 .await
                 .expect("owner")
                 .expect("some")
                 .id,
-            experience
+            game
         );
     }
 }

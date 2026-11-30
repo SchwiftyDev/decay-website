@@ -23,7 +23,7 @@ use crate::config::{EdgePolicy, Settings};
 use crate::content::{EgressClient, EgressPolicy, MemoryModeration, ModerationQueue};
 use crate::crypto::LocalKey;
 use crate::data::avatar::{AvatarStore, Avatars, PgAvatars};
-use crate::data::catalog::Catalog;
+use crate::data::market::Market;
 use crate::data::presence::{MemoryPresence, PgPresence, PresenceStore};
 use crate::data::publish::TicketSigner;
 use crate::data::{Db, MemoryOutbox, OutboxStore, PgOutbox};
@@ -50,7 +50,7 @@ pub struct AppState {
     pub asset_urls: Arc<AssetUrls>,
     /// The asset spine's read model. Empty until the cooker or Insert populates it; the route reads it when no
     /// database is configured, so a development run and a deployment answer the same shape.
-    pub catalog: Arc<Catalog>,
+    pub market: Arc<Market>,
     /// The page's only outbound fetcher (`R-DIRECTORY-FETCH`): a published directory URL, public names only, one
     /// resolution pinned, no redirects, and a byte and wall-clock budget.
     pub egress: Arc<EgressClient>,
@@ -125,7 +125,7 @@ impl AppState {
         let clock = system_clock();
         let assets = Arc::new(AssetStore::load(Path::new(&settings.assets.static_dir))?);
         let asset_urls = Arc::new(AssetUrls::for_origin(&assets)?);
-        let catalog = Arc::new(Catalog::new());
+        let market = Arc::new(Market::new());
         let i18n = Arc::new(I18n::builtin(
             &settings.i18n.default_locale,
             settings.i18n.pseudo_locale,
@@ -175,7 +175,7 @@ impl AppState {
         let overload = Arc::new(Overload::new(settings.security.concurrency_limit));
         let exchange_quota = Arc::new(crate::play::ExchangeQuota::new()?);
         // The page's one fetcher (`R-DIRECTORY-FETCH`). Any public name is allowed because the URL is published per
-        // experience by its creator, so a suffix list could not be written before the first directory existed; what
+        // game by its creator, so a suffix list could not be written before the first directory existed; what
         // still holds is every property that makes the fetcher safe - https on 443, no credentials, no address, no
         // local name, one resolution whose every answer must be public, a connection pinned to that answer, no
         // redirects, a byte cap and a three-second budget.
@@ -218,7 +218,7 @@ impl AppState {
             settings: Arc::new(settings),
             assets,
             asset_urls,
-            catalog,
+            market,
             egress,
             avatars,
             i18n,

@@ -44,8 +44,8 @@ pub enum Command {
         #[arg(long)]
         handle: Option<String>,
     },
-    /// Write the platform's own bodies, wardrobe, wear channels and asset kinds into the catalogue (D5).
-    SeedCatalog,
+    /// Write the platform's own bodies, wardrobe, wear channels and asset kinds into the market (D5).
+    SeedMarket,
     /// Create the platform account, drop disposable pre-launch accounts and grant number 1 (D0/D2).
     SchemaFlush {
         /// Print the report and write nothing.
@@ -72,9 +72,9 @@ pub enum Command {
     },
     /// Render a capture of the public shell into a directory (P2).
     Render {
-        /// Which capture: `empty` is the fallback shell. The product capture needs P3's catalogue reader.
+        /// Which capture: `empty` is the fallback shell. The product capture needs P3's market reader.
         #[arg(long, default_value = "empty")]
-        catalogue: String,
+        market: String,
         /// Directory the capture is written to; created when missing.
         #[arg(long)]
         out: PathBuf,
@@ -132,13 +132,13 @@ pub async fn run() -> Result<()> {
             }
             schema_flush(&settings, apply).await
         }
-        Command::SeedCatalog => seed_catalog(&settings).await,
+        Command::SeedMarket => seed_market(&settings).await,
         Command::Account { handle } => account(&settings, handle.as_deref()).await,
         Command::Render {
-            catalogue,
+            market,
             out,
             static_dir,
-        } => render(&settings, &catalogue, &out, static_dir.as_deref()),
+        } => render(&settings, &market, &out, static_dir.as_deref()),
         // Dispatched above, before the configuration is read.
         Command::Pages { .. } => Ok(()),
     }
@@ -146,24 +146,19 @@ pub async fn run() -> Result<()> {
 
 /// Render a capture and check it against itself.
 ///
-/// `--catalogue=empty` is the fallback shell. Any other value is a path to the contract's directory file, read by
-/// [`crate::data::catalogue`]; a file that fails a rule refuses the render rather than dropping a game quietly.
-fn render(
-    settings: &Settings,
-    catalogue: &str,
-    out: &Path,
-    static_dir: Option<&Path>,
-) -> Result<()> {
+/// `--market=empty` is the fallback shell. Any other value is a path to the contract's directory file, read by
+/// [`crate::data::market`]; a file that fails a rule refuses the render rather than dropping a game quietly.
+fn render(settings: &Settings, market: &str, out: &Path, static_dir: Option<&Path>) -> Result<()> {
     let i18n = I18n::builtin(&settings.i18n.default_locale, settings.i18n.pseudo_locale)?;
     let static_dir = static_dir.unwrap_or_else(|| Path::new(&settings.assets.static_dir));
     let (_, assets) = crate::render::assets_from(static_dir)?;
-    let manifest = if catalogue == "empty" {
+    let manifest = if market == "empty" {
         crate::render::write_fallback(out, Locale::En, &i18n, &assets)?
     } else {
-        let text = std::fs::read_to_string(catalogue)
-            .map_err(|error| Error::Config(format!("catalogue {catalogue}: {error}")))?;
-        let parsed = crate::data::catalogue::Catalogue::parse(&text)
-            .map_err(|error| Error::Parse(format!("catalogue {catalogue}: {error}")))?;
+        let text = std::fs::read_to_string(market)
+            .map_err(|error| Error::Config(format!("market {market}: {error}")))?;
+        let parsed = crate::data::market_browse::Market::parse(&text)
+            .map_err(|error| Error::Parse(format!("market {market}: {error}")))?;
         crate::render::write_product(out, &parsed, Locale::En, &i18n, &assets)?
     };
     crate::render::verify(out)?;
@@ -177,7 +172,11 @@ fn render(
     Ok(())
 }
 
-fn init_logging(settings: &Settings) -> Result<()> {
+/// Install the process's subscriber from the deployment's own `log_format`.
+///
+/// Public because the service host (`decay-origin`) is a second process that serves the same site and must write the
+/// same lines: two logging setups would be two answers to "what did the origin say" after a reboot.
+pub fn init_logging(settings: &Settings) -> Result<()> {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,decay_web=debug,tower_http=info"));
     let result = match settings.telemetry.log_format {
@@ -263,7 +262,7 @@ async fn account(settings: &Settings, handle: Option<&str>) -> Result<()> {
 }
 
 /// The two first-party bodies. The ids are `UUIDv5` of `decay.body.a` and `decay.body.b` under the DNS namespace, so the
-/// engine's `assets/catalog/bodies.txt` and this table name the same pair without either side generating anything.
+/// engine's `assets/market/bodies.txt` and this table name the same pair without either side generating anything.
 struct FirstPartyBody {
     id: Uuid,
     slug: &'static str,
@@ -324,7 +323,7 @@ pub struct FirstPartyGarment {
 /// The five garments the platform ships at launch, one per channel that has an item.
 ///
 /// Nothing here is generated at build time: the ids, hashes and byte counts are the ones
-/// `decay/assets/catalog/garments.txt` pins, so the engine, the cooker and this table name one wardrobe. A creator's
+/// `decay/assets/market/garments.txt` pins, so the engine, the cooker and this table name one wardrobe. A creator's
 /// own mesh is a later ratified lane (DT-13), which is why the form offers these five and not whatever a query returns.
 #[must_use]
 pub fn first_party_garments() -> &'static [FirstPartyGarment] {
@@ -484,7 +483,7 @@ async fn flush_report(pool: &PgPool) -> Result<FlushReport> {
     let disposable_sql = format!(
         "SELECT a.id FROM account a \
          WHERE a.role <> 'system' AND a.state <> 'deleted' \
-           AND NOT EXISTS (SELECT 1 FROM experience e WHERE e.account_id = a.id){extra}"
+           AND NOT EXISTS (SELECT 1 FROM game e WHERE e.account_id = a.id){extra}"
     );
     let disposable: Vec<Uuid> = sqlx::query_scalar(&disposable_sql).fetch_all(pool).await?;
 
@@ -498,7 +497,7 @@ async fn flush_report(pool: &PgPool) -> Result<FlushReport> {
     .await?;
     let published: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM account a WHERE a.role <> 'system' \
-           AND EXISTS (SELECT 1 FROM experience e WHERE e.account_id = a.id)",
+           AND EXISTS (SELECT 1 FROM game e WHERE e.account_id = a.id)",
     )
     .fetch_one(pool)
     .await?;
@@ -548,7 +547,7 @@ async fn flush_apply(pool: &PgPool, report: &FlushReport) -> Result<(u64, u64, b
     let closed = sqlx::query(
         "UPDATE account a SET state = 'deleted', deleted_at = (EXTRACT(EPOCH FROM now()) * 1000)::bigint \
          WHERE a.role <> 'system' AND a.state <> 'deleted' \
-           AND EXISTS (SELECT 1 FROM experience e WHERE e.account_id = a.id)",
+           AND EXISTS (SELECT 1 FROM game e WHERE e.account_id = a.id)",
     )
     .execute(&mut *transaction)
     .await?
@@ -622,7 +621,7 @@ async fn flush_apply(pool: &PgPool, report: &FlushReport) -> Result<(u64, u64, b
     .execute(&mut *transaction)
     .await?;
 
-    // The platform account owns the first-party bodies, so the catalogue is written here, in the same transaction,
+    // The platform account owns the first-party bodies, so the market is written here, in the same transaction,
     // rather than in a migration that runs before the account exists.
     let now_ms: i64 = sqlx::query_scalar("SELECT (EXTRACT(EPOCH FROM now()) * 1000)::bigint")
         .fetch_one(&mut *transaction)
@@ -636,8 +635,8 @@ async fn flush_apply(pool: &PgPool, report: &FlushReport) -> Result<(u64, u64, b
 
 /// The two bodies the platform owns, written with the account that owns them.
 ///
-/// Idempotent by construction: each row is an `ON CONFLICT DO NOTHING`, so a second apply finds the catalogue it made
-/// and writes nothing, and a dry run never reaches here. The manifest is the same tuple the engine's catalog file pins,
+/// Idempotent by construction: each row is an `ON CONFLICT DO NOTHING`, so a second apply finds the market it made
+/// and writes nothing, and a dry run never reaches here. The manifest is the same tuple the engine's market file pins,
 /// so a body whose bytes change needs a new version rather than an edited row.
 async fn seed_first_party_bodies(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -700,7 +699,7 @@ async fn seed_first_party_bodies(
 /// The eight wear channels and the platform's five garments, written with the account that owns them.
 ///
 /// The channel rows are the ones the codec already declares (`data::avatar::CHANNELS`), so the registry and the
-/// canonical record cannot drift: a channel a look may name is a channel the catalogue can describe. Each garment
+/// canonical record cannot drift: a channel a look may name is a channel the market can describe. Each garment
 /// gets one content object per fitted file, because the two bodies' bytes are different blobs, and one asset version
 /// whose manifest names both. Every statement is an `ON CONFLICT DO NOTHING`, so a second apply writes nothing.
 async fn seed_first_party_wardrobe(
@@ -801,12 +800,12 @@ async fn seed_first_party_wardrobe(
     Ok(())
 }
 
-/// Write the first-party catalogue: two bodies, five garments, the eight wear channels and the two kinds.
+/// Write the first-party market: two bodies, five garments, the eight wear channels and the two kinds.
 ///
 /// Separate from `schema-flush` on purpose. The flush moves accounts, which is a launch operation with a dry run to
 /// compare against; this only adds the rows the platform owns, so it is idempotent, safe on a live database, and
 /// tells the reader exactly how much it wrote.
-async fn seed_catalog(settings: &Settings) -> Result<()> {
+async fn seed_market(settings: &Settings) -> Result<()> {
     let url = settings
         .database
         .url()
@@ -831,7 +830,7 @@ async fn seed_catalog(settings: &Settings) -> Result<()> {
     transaction.commit().await?;
     pool.close().await;
     println!(
-        "catalogue seeded: platform account {}, {} bodies, {garments} garments, {channels} wear channels",
+        "market seeded: platform account {}, {} bodies, {garments} garments, {channels} wear channels",
         if created {
             "created"
         } else {

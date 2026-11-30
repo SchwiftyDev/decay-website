@@ -22,6 +22,7 @@ base64.workspace = true
 blake3.workspace = true
 bytes.workspace = true
 clap.workspace = true
+ed25519-dalek.workspace = true
 cookie.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true

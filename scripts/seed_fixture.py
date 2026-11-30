@@ -3,7 +3,7 @@
 
 Row 11's register says 413 surface states are pending because the fixtures do not exist.
 This is the first half of what they need: a deterministic account with zero, one or twelve
-friends, follows and experiences, plus the session cookie that renders it.
+friends, follows and games, plus the session cookie that renders it.
 
 What it refuses, and why that is the important part:
 
@@ -14,7 +14,7 @@ What it refuses, and why that is the important part:
 - `--clean` removes exactly the rows it made, by the `fixture` handle prefix.
 
 The three states are the ones §13 names for the home and friends surfaces: `empty`,
-`one` (one friend, one follow, one experience) and `full` (twelve of each).
+`one` (one friend, one follow, one game) and `full` (twelve of each).
 
     python scripts/seed_fixture.py --url postgres://decay@127.0.0.1:55434/decay_fixture_states --state one
     python scripts/seed_fixture.py --url ... --clean
@@ -140,14 +140,14 @@ def seed(url: str, state: str) -> dict[str, object]:
     # not seed itself. A counter cannot hand out the same number twice.
     next_number = base + 10
     subject = make_account(url, state, "s", 0, base + 1, now, created)
-    # One asset, owned by the subject, with a version. `/catalog/{id}` reads the `asset` table and
+    # One asset, owned by the subject, with a version. `/market/{id}` reads the `asset` table and
     # nothing else — the five first-party garments in `cli.rs` are not rows — so without this the
     # page is a 404 in every state and there is nothing to capture. The hash is derived rather than
     # random so a recapture compares equal.
     asset = str(det(state, "asset"))
     content_hash = hashlib.sha256(f"fixture-asset:{state}".encode()).hexdigest()
     # `asset.kind` is a foreign key into `asset_kind`, and a migrated database has none: the real
-    # kinds arrive with the catalogue. Inserting the asset without this fails on the constraint,
+    # kinds arrive with the market. Inserting the asset without this fails on the constraint,
     # which is how this seeder came to return an error instead of a fixture.
     psql(
         url,
@@ -176,13 +176,13 @@ def seed(url: str, state: str) -> dict[str, object]:
     )
     friends: list[dict[str, str]] = []
     pending = 0
-    # The subject's own experience, outside the friend loop. Inside it, a zero-friend account had
-    # none, so `/experiences/{handle}` — the page a `one`-shaped fixture is addressed by — was a 404
+    # The subject's own game, outside the friend loop. Inside it, a zero-friend account had
+    # none, so `/games/{handle}` — the page a `one`-shaped fixture is addressed by — was a 404
     # in the `empty` state and the capture had nothing to request.
     psql(
         url,
-        "INSERT INTO experience (id, account_id, handle, moderation, created_at, published_at) "
-        f"VALUES ('{det(state, 'own-experience')}', '{subject['account']}', "
+        "INSERT INTO game (id, account_id, handle, moderation, created_at, published_at) "
+        f"VALUES ('{det(state, 'own-game')}', '{subject['account']}', "
         f"{quote('fixture-own-' + state)}, 'visible', {created}, {created})",
     )
     for index in range(count):
@@ -201,7 +201,7 @@ def seed(url: str, state: str) -> dict[str, object]:
         )
         psql(
             url,
-            "INSERT INTO experience (id, account_id, handle, moderation, created_at, published_at) "
+            "INSERT INTO game (id, account_id, handle, moderation, created_at, published_at) "
             f"VALUES ('{det(state, 'exp', index)}', '{friend['account']}', "
             f"{quote('fixture-exp-' + state + '-' + str(index))}, 'visible', {created}, {created})",
         )
@@ -225,23 +225,23 @@ def seed(url: str, state: str) -> dict[str, object]:
         "account": subject["account"],
         "friends": len(friends),
         "pending": pending,
-        # One, not `count`: the subject's experience is created once, outside the friend loop, so the
-        # `empty` state still has a page to address at `/experiences/{handle}`.
-        "own_experiences": 1,
+        # One, not `count`: the subject's game is created once, outside the friend loop, so the
+        # `empty` state still has a page to address at `/games/{handle}`.
+        "own_games": 1,
         "asset": asset,
         "asset_hash": content_hash,
-        # The experience a creator dashboard is addressed by: `/creators/{handle}/analytics` resolves
-        # the handle through the `experience` row, not the account, so an account handle is a 404.
-        "experience": psql(
+        # The game a creator dashboard is addressed by: `/creators/{handle}/analytics` resolves
+        # the handle through the `game` row, not the account, so an account handle is a 404.
+        "game": psql(
             url,
-            "SELECT handle FROM experience WHERE account_id = "
+            "SELECT handle FROM game WHERE account_id = "
             f"'{subject['account']}' ORDER BY created_at DESC LIMIT 1",
         ),
     }
 
 
 def clean(url: str) -> dict[str, object]:
-    # Accounts cascade to friendship, follow, experience and web_session, so deleting the
+    # Accounts cascade to friendship, follow, game and web_session, so deleting the
     # rows by prefix is enough; the count is reported so a caller can see it happened.
     # Assets are owned by the fixture account but the FK is not declared with a cascade, so they
     # are removed by owner first; the version rows go with them.

@@ -11,18 +11,18 @@
 pub mod accounts;
 pub mod admin;
 pub mod assets;
-pub mod catalog;
-pub mod catalog_pages;
 pub mod character;
 pub mod creator;
 pub mod device;
 pub mod discord;
 pub mod discover;
 pub mod exchange;
-pub mod experiences;
 pub mod follows;
 pub mod friends;
+pub mod games;
 pub mod home;
+pub mod market;
+pub mod market_pages;
 pub mod me;
 pub mod not_found;
 pub mod placeholders;
@@ -40,7 +40,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{StatusCode, header};
-use axum::routing::{get, post, put};
+use axum::routing::{any, get, post, put};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -104,10 +104,10 @@ fn page_routes() -> Router<AppState> {
         .route(PublicSurface::Root.path(), get(home::root))
         .route(PublicSurface::Home.path(), get(home::home))
         // The legacy listings and discovery walls painted an empty game surface. Their URLs are permanent
-        // redirects to the catalog, which is the one real list of work.
+        // redirects to the market, which is the one real list of work.
         .route(PublicSurface::Listings.path(), get(discover::wall))
-        // The topbar search form posts here. It used to be answered by the catalog's page read, which made
-        // `/search` a synonym for `/catalog?q=` and left games and accounts unfindable; the search route
+        // The topbar search form posts here. It used to be answered by the market's page read, which made
+        // `/search` a synonym for `/market?q=` and left games and accounts unfindable; the search route
         // answers one list over every kind of thing instead.
         .route(
             PublicSurface::Search.path(),
@@ -140,24 +140,27 @@ fn page_routes() -> Router<AppState> {
         .route(PublicSurface::Exchange.path(), get(exchange::exchange))
         .route(PublicSurface::Game.path(), get(placeholders::game))
         .route(
-            PublicSurface::Catalog.path(),
-            get(catalog::catalog_endpoint),
+            PublicSurface::Market.path(),
+            get(market::market_endpoint),
         )
+        // The store's address before it was named the Market, kept as a permanent redirect for a link in the wild.
+        .route("/catalog", get(market::legacy_root))
+        .route("/catalog/{*rest}", get(market::legacy_endpoint))
         .route(
-            PublicSurface::Catalogue.path(),
-            get(catalog_pages::catalog_page_endpoint),
+            PublicSurface::MarketPage.path(),
+            get(market_pages::market_page_endpoint),
         )
         .route(
             PublicSurface::AssetPage.path(),
-            get(catalog_pages::asset_page_endpoint),
+            get(market_pages::asset_page_endpoint),
         )
         .route(
             PublicSurface::Favourite.path(),
-            post(catalog_pages::favourite_endpoint),
+            post(market_pages::favourite_endpoint),
         )
         .route(
             PublicSurface::WearAsset.path(),
-            post(catalog_pages::wear_endpoint),
+            post(market_pages::wear_endpoint),
         )
         .route(PublicSurface::Live.path(), get(http::health::live))
         .route(PublicSurface::Ready.path(), get(http::health::ready))
@@ -167,7 +170,9 @@ fn page_routes() -> Router<AppState> {
         // The name people type for their own page; the canonical profile carries the number and the handle.
         .route("/profile", get(discover::profile))
         .route(PublicSurface::Robots.path(), get(home::robots));
-    look_routes(experience_routes(friends_routes(account_routes(router))))
+    look_routes(game_routes(friends_routes(account_routes(publish_routes(
+        router,
+    )))))
 }
 
 /// The look forms: name the active look, wear one, delete one, restore an earlier one (D7).
@@ -231,14 +236,6 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         )
         .route(PublicSurface::Me.path(), get(me::me_endpoint))
         .route(
-            PublicSurface::PublishTicket.path(),
-            post(publish::ticket_endpoint),
-        )
-        .route(
-            PublicSurface::UploadReserve.path(),
-            post(publish::reserve_endpoint),
-        )
-        .route(
             PublicSurface::CreatorAnalytics.path(),
             get(creator::analytics_endpoint),
         )
@@ -261,6 +258,10 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         .route(
             PublicSurface::DeviceRevoke.path(),
             post(device::revoke_endpoint),
+        )
+        .route(
+            PublicSurface::DevicePlacementToken.path(),
+            post(device::placement_token_endpoint),
         )
         .route(
             PublicSurface::DeviceApprove.path(),
@@ -300,6 +301,36 @@ fn account_routes(router: Router<AppState>) -> Router<AppState> {
         )
 }
 
+/// The publish path: a ticket, a reservation, the head that ticket authorises, and the public read of that head.
+///
+/// Split out because [`account_routes`] hit the length the lint allows, and because the four belong to one story: the
+/// ticket is minted for one game, the reservation spends bytes against that game's ledger, `publish/manifest`
+/// is the compare-and-swap that moves the name -> manifest hash mapping, and the read is what a launcher fetches without a
+/// credential at all (`R-MANIFEST-PUBLISH`).
+fn publish_routes(router: Router<AppState>) -> Router<AppState> {
+    router
+        .route(
+            PublicSurface::PublishTicket.path(),
+            post(publish::ticket_endpoint),
+        )
+        .route(
+            PublicSurface::UploadReserve.path(),
+            post(publish::reserve_endpoint),
+        )
+        .route(
+            PublicSurface::PublishManifest.path(),
+            post(publish::manifest_endpoint),
+        )
+        .route(
+            PublicSurface::GameManifest.path(),
+            get(publish::head_endpoint),
+        )
+        // The two paths that were shipped under the old word. The editor and the launcher move their own spellings in
+        // their own slice; until they do, an alias is a shipped client that keeps working rather than a break.
+        .route("/v1/experiences", post(games::create_endpoint))
+        .route("/v1/experiences/{handle}/manifest", get(publish::head_endpoint))
+}
+
 /// The friends page and its three writes. Split out for the same reason as [`account_routes`]: the public router stays
 /// a list of mounts rather than a wall of them.
 fn friends_routes(router: Router<AppState>) -> Router<AppState> {
@@ -331,30 +362,50 @@ fn friends_routes(router: Router<AppState>) -> Router<AppState> {
         )
 }
 
-/// The experiences list, one experience's page and its launch post. Split out for the same reason as
+/// The games list, one game's page and its launch post. Split out for the same reason as
 /// [`account_routes`].
-fn experience_routes(router: Router<AppState>) -> Router<AppState> {
+fn game_routes(router: Router<AppState>) -> Router<AppState> {
     router
         .route(
-            PublicSurface::Experiences.path(),
-            get(experiences::list_endpoint),
+            PublicSurface::Games.path(),
+            get(games::list_endpoint),
+        )
+        // The form's action: the list page renders it, and this is the one path that writes it. A path of its own
+        // rather than a second verb on the list, because a public read and a session write sharing one address is
+        // one row in the register trying to be two classes, and neither of them true.
+        .route(
+            PublicSurface::ClaimGame.path(),
+            post(games::claim_endpoint),
+        )
+        // The claim, next to the list it feeds: `/games` is the page a player browses, `/v1/games` is the
+        // name a creator claims over JSON.
+        .route(
+            PublicSurface::CreateGame.path(),
+            post(games::create_endpoint),
         )
         .route(
-            PublicSurface::ExperiencePage.path(),
-            get(experiences::detail_endpoint),
+            PublicSurface::GamePage.path(),
+            get(games::detail_endpoint),
         )
         .route(
-            PublicSurface::ExperiencePlay.path(),
+            PublicSurface::GamePlay.path(),
             // One path, two verbs: a POST mints a launch and shows the code, a GET says what became of one
             // that was already minted. A refresh of the GET must not mint a second code.
-            post(experiences::play_endpoint).get(experiences::play_status_endpoint),
+            post(games::play_endpoint).get(games::play_status_endpoint),
         )
         // The sign-in continuation. A page rather than an API, because the callers are browsers and the launcher
         // already holds the code: a `POST /v1/play/resume` would answer a browser with JSON it cannot render.
         .route(
-            PublicSurface::ExperiencePlayResume.path(),
-            get(experiences::play_resume_endpoint),
+            PublicSurface::GamePlayResume.path(),
+            get(games::play_resume_endpoint),
         )
+        // The address these pages had before games were numbered. A link in the wild, a bookmark and a cached page all
+        // still name it, and a permanent redirect is cheaper than a second page: the number is the address now.
+        .route(
+            "/experiences/{*rest}",
+            any(games::legacy_endpoint),
+        )
+        .route("/experiences", get(games::legacy_list_endpoint))
 }
 
 /// Admin router. It is bound to `admin_bind`, which production validation

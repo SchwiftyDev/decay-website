@@ -47,11 +47,13 @@ pub const DYNAMIC_PREFIXES: &[&str] = &[
     "/welcome",
     // Settings are session-scoped account state; the static site has no copy of them.
     "/settings",
-    // The product pages read the catalog, the account's saved assets, the look record or the friendship table. The
+    // The product pages read the market, the account's saved assets, the look record or the friendship table. The
     // static tree holds copy pages only, so these come from the origin even though they render HTML.
+    "/market",
     "/catalog",
-    // The experiences list and one experience's page read the publish path and mint launch codes, so the origin owns
-    // them for the same reason it owns the catalog.
+    // The games list and one game's page read the publish path and mint launch codes, so the origin owns
+    // them for the same reason it owns the market.
+    "/games",
     "/experiences",
     "/listings",
     "/recent",
@@ -316,17 +318,17 @@ mod tests {
         assert!(!is_dynamic("/loginfo"));
         // A page prefix owns its children, never a word that merely starts the same.
         assert!(is_dynamic("/home/preferences"));
-        assert!(!is_dynamic("/catalogue"));
+        assert!(!is_dynamic("/marketplace"));
         assert!(!is_dynamic("/loginfo"));
         assert!(is_dynamic("/signup/confirm"));
         // The origin's own stylesheets live here, so the edge signs and forwards them too.
         assert!(is_dynamic("/static/abc/site.css"));
         assert!(is_dynamic("/users/1/placeholder-username"));
-        assert!(is_dynamic("/catalog"));
-        assert!(is_dynamic("/catalog/00000000-0000-0000-0000-000000000000"));
+        assert!(is_dynamic("/market"));
+        assert!(is_dynamic("/market/00000000-0000-0000-0000-000000000000"));
         assert!(is_dynamic("/search"));
         assert!(is_dynamic("/friends/requests"));
-        assert!(!is_dynamic("/catalogue"));
+        assert!(!is_dynamic("/marketplace"));
         // The platform's own health checks reach the origin directly (D4's exception).
         assert!(!is_dynamic("/healthz"));
         assert!(!is_dynamic("/readyz"));

@@ -1,4 +1,4 @@
-//! The retired discovery walls redirect to the catalog, and `/discover/favourites` is the real saved list.
+//! The retired discovery walls redirect to the market, and `/discover/favourites` is the real saved list.
 //!
 //! The walls used to render a heading and a sentence about unpublished games. There are no games in this product, so a
 //! URL that used to paint an empty game surface now lands on the assets that exist.
@@ -8,26 +8,26 @@ use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use crate::app::AppState;
-use crate::data::catalog::PAGE_LIMIT;
 use crate::data::favourites::Favourites;
-use crate::routes::catalog::viewer_account;
-use crate::routes::catalog_pages::{card, owners_of};
+use crate::data::market::PAGE_LIMIT;
 use crate::routes::device::{current_session_checked, locale};
+use crate::routes::market::viewer_account;
+use crate::routes::market_pages::{card, owners_of};
 use crate::templates::{FavouritesView, favourites_page};
 
-/// A retired listing or discovery wall now lands on the catalog.
+/// A retired listing or discovery wall now lands on the market.
 pub async fn wall() -> Redirect {
-    Redirect::permanent("/catalog")
+    Redirect::permanent("/market")
 }
 
 /// Every `/discovery/{section}` wall is the same retired surface.
 pub async fn section(Path(_section): Path<String>) -> Redirect {
-    Redirect::permanent("/catalog")
+    Redirect::permanent("/market")
 }
 
-/// Recent work is the catalog's newest view.
+/// Recent work is the market's newest view.
 pub async fn recent() -> Redirect {
-    Redirect::permanent("/catalog?sort=recent")
+    Redirect::permanent("/market?sort=recent")
 }
 
 /// People look for their own page at `/profile`. The canonical URL carries the number and the handle, and a signed-out

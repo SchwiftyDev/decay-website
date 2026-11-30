@@ -1,7 +1,7 @@
 // R-DEGRADE's drill: the renderer's own capture, the origin actually stopped, six paths.
 //
 // The unit tests beside this file build their own map, which proves the branch and proves nothing about the artifact the
-// site really uploads: `scripts/publish_site.py` renders `--catalogue empty`, so the deployed map is exactly what
+// site really uploads: `scripts/publish_site.py` renders `--market empty`, so the deployed map is exactly what
 // `fallback_pages` emits. This drill reads `DECAY_CAPTURE` - the directory that same command wrote - and asks for the
 // six paths the plan names, so "`/` and `/home` have copy shells" is a statement about the artifact rather than about a
 // fixture. It refuses to run without the capture rather than skipping: a drill that passes when nobody rendered
@@ -46,7 +46,7 @@ function capture() {
   const root = process.env.DECAY_CAPTURE;
   assert.ok(
     root,
-    "DECAY_CAPTURE must name the directory `decay-web render --catalogue empty --out=…` wrote",
+    "DECAY_CAPTURE must name the directory `decay-web render --market empty --out=…` wrote",
   );
   const bucket = bucketOf(root);
   assert.ok(

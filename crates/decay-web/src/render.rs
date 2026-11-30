@@ -3,7 +3,7 @@
 //! One renderer, two captures (PLAY §3.1). This module owns the **fallback** capture: the skeleton pages the
 //! Worker serves when the slug map names nothing, rendered by the same maud templates the origin serves, so
 //! there is no second template language and no page that exists only inside a deploy directory. The product
-//! capture lands with P3's catalogue reader, when there is a real experience to render a page for.
+//! capture lands with P3's market reader, when there is a real game to render a page for.
 //!
 //! Every object is named by the hash of its bytes, so a re-render that changes nothing writes nothing. The
 //! manifest is the only mutable pointer, and it is written last: that is the commit protocol §3.1 names, and it
@@ -17,12 +17,12 @@ use std::path::Path;
 
 use crate::assets::{AssetStore, AssetUrls};
 use crate::crypto::{hex_lower, sha256};
-use crate::data::catalogue::{Catalogue, Moderation};
+use crate::data::market_browse::{Market, Moderation};
 use crate::error::{Error, Result};
 use crate::i18n::{I18n, Locale};
 use crate::templates::{
     CharacterBody, CharacterView, GameFacts, HomeView, character_editor_page, error_page,
-    experience_page, home_page,
+    game_page, home_page,
 };
 use serde::{Deserialize, Serialize};
 
@@ -74,19 +74,15 @@ pub fn write_fallback(
     write_capture(out, "fallback", fallback_pages(locale, i18n, assets))
 }
 
-/// Render the product capture: the fallback shell plus one page per offerable catalogue entry.
+/// Render the product capture: the fallback shell plus one page per offerable market entry.
 pub fn write_product(
     out: &Path,
-    catalogue: &Catalogue,
+    market: &Market,
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
 ) -> Result<Manifest> {
-    write_capture(
-        out,
-        "product",
-        product_pages(catalogue, locale, i18n, assets),
-    )
+    write_capture(out, "product", product_pages(market, locale, i18n, assets))
 }
 
 /// The pages of the product capture.
@@ -96,13 +92,13 @@ pub fn write_product(
 /// the page says the game is not being offered.
 #[must_use]
 pub fn product_pages(
-    catalogue: &Catalogue,
+    market: &Market,
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
 ) -> Vec<(String, u16, String)> {
     let mut pages = fallback_pages(locale, i18n, assets);
-    for entry in catalogue.offerable() {
+    for entry in market.offerable() {
         let path = format!("/games/{}/", entry.name);
         let published = civil_date(entry.published_ms);
         let facts = GameFacts {
@@ -116,7 +112,7 @@ pub fn product_pages(
         pages.push((
             path,
             200,
-            experience_page(locale, i18n, assets, &facts).into_string(),
+            game_page(locale, i18n, assets, &facts).into_string(),
         ));
     }
     pages
@@ -173,7 +169,7 @@ fn write_capture(
 /// The date a millisecond timestamp lands on, in UTC: `YYYY-MM-DD`.
 ///
 /// The page shows the first publish because it is the one date a launcher and the site agree on. Civil-from-days
-/// is computed here rather than by a time-zone database: a catalogue page has no business owning one.
+/// is computed here rather than by a time-zone database: a market page has no business owning one.
 #[must_use]
 pub(crate) fn civil_date(ms: u64) -> String {
     let days = i64::try_from(ms / 86_400_000).unwrap_or(i64::MAX);
@@ -235,12 +231,17 @@ pub fn fallback_pages(
     i18n: &I18n,
     assets: &AssetUrls,
 ) -> Vec<(String, u16, String)> {
-    let mut pages = vec![(
-        "/home/".to_owned(),
-        200,
-        home_page(locale, i18n, assets, &HomeView::default()).into_string(),
-    )];
-    pages.extend(catalog_pages(locale, i18n, assets));
+    // **The two paths the edge can still serve with the origin down are in the capture by construction.**
+    // `R-DEGRADE` promises the copy shells for `/` and `/home` and a 503 for everything account-shaped, and the edge
+    // looks both up in this map - so a capture that carried only `/home/` would make `/` a 503, which is the outcome the
+    // ruling rules out. The origin's `/` is a redirect to `/home`; a capture is not a redirect, so the copy for `/` is
+    // the same markup under its own object key (`site/index/…`, `site/home/…`).
+    let home = home_page(locale, i18n, assets, &HomeView::default()).into_string();
+    let mut pages = vec![
+        ("/".to_owned(), 200, home.clone()),
+        ("/home/".to_owned(), 200, home),
+    ];
+    pages.extend(market_pages(locale, i18n, assets));
     pages.push((
         "/*".to_owned(),
         404,
@@ -258,7 +259,7 @@ pub fn fallback_pages(
 }
 
 /// The character editor.
-fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String, u16, String)> {
+fn market_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String, u16, String)> {
     // The static capture has no session, so it is the signed-out form: the first body and the neutral proportions.
     let (body_value, body_label) = crate::cli::first_party_bodies().first().map_or_else(
         || (String::new(), String::new()),
@@ -293,7 +294,7 @@ fn catalog_pages(locale: Locale, i18n: &I18n, assets: &AssetUrls) -> Vec<(String
         character_editor_page(locale, i18n, assets, &character_view).into_string(),
     )];
 
-    // Profiles and the catalog are rendered from real rows, so there is no static copy to snapshot.
+    // Profiles and the market are rendered from real rows, so there is no static copy to snapshot.
     pages
 }
 
@@ -370,7 +371,7 @@ mod tests {
     /// A minimal static tree: the required assets and nothing else, so the fixture never depends on the built
     /// site or on a font's size. The shell only needs URLs, and those are hashes of whatever bytes are here.
     fn fixture() -> (I18n, AssetUrls) {
-        let i18n = I18n::builtin("en", false).expect("catalog");
+        let i18n = I18n::builtin("en", false).expect("market");
         let dir = tempfile::tempdir().expect("temp");
         for name in [
             "tokens.css",
@@ -465,9 +466,9 @@ mod tests {
         assert!(object_key("/", "x").starts_with("site/index/"));
     }
 
-    fn product_catalogue() -> Catalogue {
+    fn product_market() -> Market {
         let hash = |digit: char| std::iter::repeat_n(digit, 64).collect::<String>();
-        let entry = |name: &str, moderation: Moderation| crate::data::catalogue::Entry {
+        let entry = |name: &str, moderation: Moderation| crate::data::market_browse::Entry {
             name: name.to_owned(),
             document: hash('a'),
             manifest: hash('b'),
@@ -478,21 +479,21 @@ mod tests {
             moderation,
             published_ms: 1_668_000_000_000,
         };
-        Catalogue::new(vec![
+        Market::new(vec![
             entry("moon", Moderation::Visible),
             entry("hidden", Moderation::Hidden),
             entry("removed", Moderation::Removed),
         ])
-        .expect("catalogue")
+        .expect("market")
     }
 
     #[test]
-    fn f24_the_product_capture_renders_only_facts_the_catalogue_has() {
+    fn f24_the_product_capture_renders_only_facts_the_market_has() {
         let (i18n, assets) = fixture();
-        let catalogue = product_catalogue();
+        let market = product_market();
         let dir = tempfile::tempdir().expect("temp");
         let manifest =
-            write_product(dir.path(), &catalogue, Locale::En, &i18n, &assets).expect("render");
+            write_product(dir.path(), &market, Locale::En, &i18n, &assets).expect("render");
         assert_eq!(manifest.capture, "product");
         let html = |path: &str| -> String {
             let page = manifest
@@ -521,6 +522,32 @@ mod tests {
                 .iter()
                 .any(|page| page.path == "/games/removed/"),
             "a removed entry has no page to point at"
+        );
+        verify(dir.path()).expect("verify");
+    }
+
+    #[test]
+    fn f19_the_two_degradable_shells_are_in_the_capture() {
+        // The edge's degrade branch reads this map for exactly `/` and `/home`; if either is absent the branch answers
+        // 503 for a path `R-DEGRADE` says has a shell, and no Worker test would notice because the fixtures there build
+        // their own map. This is the assertion that ties the capture to the promise.
+        let (i18n, assets) = fixture();
+        let dir = tempfile::tempdir().expect("temp");
+        let manifest = write_fallback(dir.path(), Locale::En, &i18n, &assets).expect("render");
+        let mut shells = Vec::new();
+        for path in ["/", "/home/"] {
+            let page = manifest
+                .pages
+                .iter()
+                .find(|page| page.path == path)
+                .unwrap_or_else(|| panic!("the capture carries no shell for {path}"));
+            assert_eq!(page.status, 200);
+            shells.push(fs::read_to_string(dir.path().join(&page.object)).expect("object"));
+        }
+        assert_eq!(shells[0], shells[1], "/ is the home page's own bytes");
+        assert_ne!(
+            manifest.pages[0].object, manifest.pages[1].object,
+            "two paths, two object keys: a purge names one of them"
         );
         verify(dir.path()).expect("verify");
     }

@@ -4,23 +4,20 @@
 /connections/* /friends/ 301
 /friends /friends/ 308
 
-# The catalog is the one asset surface. These old pages painted games, products
+# The market is the one asset surface. These old pages painted games, products
 # and discovery rows that do not exist, so their URLs now land on real assets.
-/listings /catalog/ 301
-/listings/ /catalog/ 301
-/recent /catalog/ 301
-/recent/ /catalog/ 301
-/discover /catalog/ 301
-/discover/ /catalog/ 301
-/discover/* /catalog/ 301
-/games /catalog/ 301
-/games/ /catalog/ 301
-/games/* /catalog/ 301
-/store /catalog/ 301
-/store/ /catalog/ 301
-/store/* /catalog/ 301
-/shop /catalog/ 301
-/shop/ /catalog/ 301
+/listings /market/ 301
+/listings/ /market/ 301
+/recent /market/ 301
+/recent/ /market/ 301
+/discover /market/ 301
+/discover/ /market/ 301
+/discover/* /market/ 301
+/store /market/ 301
+/store/ /market/ 301
+/store/* /market/ 301
+/shop /market/ 301
+/shop/ /market/ 301
 /fandoms /home/ 301
 /fandoms/ /home/ 301
 /disputes /home/ 301

@@ -205,31 +205,31 @@ def main():
         step("the named look is deleted", status == 200 and "Drill Look" not in page, f"{status}")
 
     tee = TEE.split("@")[0]
-    status, url, page = request(f"/catalog/{tee}")
+    status, url, page = request(f"/market/{tee}")
     token = csrf(page)
     step(
-        "the catalogue offers to wear a shipped garment",
-        status == 200 and f'action="/catalog/{tee}/wear"' in page,
+        "the market offers to wear a shipped garment",
+        status == 200 and f'action="/market/{tee}/wear"' in page,
         f"{status}",
     )
     step(
-        "the catalogue page draws the garment it describes",
+        "the market page draws the garment it describes",
         status == 200 and "models/wardrobe/tee_a.glb" in page and 'class="asset__preview"' in page,
     )
     step(
         "the drawn look offers a poster",
         status == 200 and 'data-poster hidden' in page,
     )
-    status, url, page = request(f"/catalog/{tee}/wear", {"csrf_token": token or ""})
+    status, url, page = request(f"/market/{tee}/wear", {"csrf_token": token or ""})
     step(
-        "wearing from the catalogue saves the look",
+        "wearing from the market saves the look",
         status == 200 and "Saved" in page and f'value="{TEE}" selected' in page,
         f"{status} {url}",
     )
 
-    status, url, page = request(f"/catalog/{tee}")
+    status, url, page = request(f"/market/{tee}")
     step(
-        "the catalogue knows the piece is worn",
+        "the market knows the piece is worn",
         status == 200 and "You are wearing this in Shirt." in page,
         f"{status}",
     )
@@ -241,8 +241,8 @@ def main():
         "models/wardrobe/tee_a.glb" in page,
     )
 
-    status, url, page = request("/catalog")
-    step("catalog renders", status == 200, f"{status}")
+    status, url, page = request("/market")
+    step("market renders", status == 200, f"{status}")
 
     status, url, page = request("/friends")
     step("friends page", status == 200, f"{status}")

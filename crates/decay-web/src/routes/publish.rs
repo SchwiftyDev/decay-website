@@ -1,6 +1,6 @@
 //! Publish start and storage reservation (A7). The ledger is charged here; no bytes move here.
 //!
-//! `POST /v1/publish/ticket` names an experience the caller owns, and it takes one of two credentials: a browser session
+//! `POST /v1/publish/ticket` names a game the caller owns, and it takes one of two credentials: a browser session
 //! cookie, or the editor's device refresh token. The second exists because the only client that publishes is a native
 //! editor, which has a device chain and never has a session cookie - a ticket flow the one client cannot call is a flow
 //! nothing calls (`R-MANIFEST-PUBLISH`). `POST /v1/upload/reserve`
@@ -30,8 +30,8 @@ const WINDOW_SECS: i64 = 30 * 86_400;
 /// The body a ticket request carries.
 #[derive(Debug, Deserialize)]
 pub struct TicketBody {
-    /// The experience handle or id being published.
-    pub experience: String,
+    /// The game handle or id being published.
+    pub game: String,
     /// The editor's device refresh token. Absent for a browser caller, which presents its session cookie instead; present
     /// for the editor, which has no cookie and cannot get one without a human typing a code into a browser.
     #[serde(default)]
@@ -57,7 +57,7 @@ pub struct ReserveBody {
     pub objects: Vec<SlotBody>,
 }
 
-/// Mint a publish ticket for an owned experience.
+/// Mint a publish ticket for an owned game.
 pub async fn ticket_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -110,9 +110,9 @@ pub async fn ticket_endpoint(
             return AppError::Unavailable.into_response();
         }
     };
-    let fingerprint = parsed.experience.trim().to_owned();
+    let fingerprint = parsed.game.trim().to_owned();
     let owned: Option<(Uuid, String)> = match sqlx::query_as(
-        "SELECT id, handle FROM experience \
+        "SELECT id, handle FROM game \
          WHERE account_id = $1 AND moderation <> 'removed' \
            AND (id::text = $2 OR handle = $2)",
     )
@@ -123,21 +123,21 @@ pub async fn ticket_endpoint(
     {
         Ok(owned) => owned,
         Err(error) => {
-            tracing::error!(error = %error, "owned experience could not be read for a publish ticket");
+            tracing::error!(error = %error, "owned game could not be read for a publish ticket");
             return AppError::Unavailable.into_response();
         }
     };
-    let Some((experience, handle)) = owned else {
+    let Some((game, handle)) = owned else {
         return AppError::NotFound.into_response();
     };
     let limits = Limits::for_account(false);
-    let (ticket, claims) = signer.mint(account.id, experience, limits.account, state.now());
+    let (ticket, claims) = signer.mint(account.id, game, limits.account, state.now());
     no_store(
         (
             StatusCode::OK,
             axum::Json(json!({
                 "ticket": ticket,
-                "experience": handle,
+                "game": handle,
                 "max_bytes": claims.max_bytes,
                 "expires_at": claims.exp,
             })),
@@ -194,16 +194,16 @@ pub async fn reserve_endpoint(
         return AppError::BadRequest.into_response();
     }
     let handle: Option<String> = match sqlx::query_scalar(
-        "SELECT handle FROM experience WHERE id = $1 AND account_id = $2 AND moderation <> 'removed'",
+        "SELECT handle FROM game WHERE id = $1 AND account_id = $2 AND moderation <> 'removed'",
     )
-    .bind(ticket.experience)
+    .bind(ticket.game)
     .bind(ticket.account)
     .fetch_optional(db.pool())
     .await
     {
         Ok(handle) => handle,
         Err(error) => {
-            tracing::error!(error = %error, "experience could not be read for a reservation");
+            tracing::error!(error = %error, "game could not be read for a reservation");
             return AppError::Unavailable.into_response();
         }
     };
@@ -218,14 +218,14 @@ pub async fn reserve_endpoint(
     let mut refused = Vec::new();
     for object in &parsed.objects {
         let claim = Claim {
-            experience: &handle,
+            game: &handle,
             hash: &object.hash,
             bytes: object.bytes,
         };
         let outcome = storage
             .reserve(
                 ticket.account,
-                ticket.experience,
+                ticket.game,
                 &claim,
                 &limits,
                 PLATFORM_STORAGE_CAP,
@@ -240,8 +240,8 @@ pub async fn reserve_endpoint(
                 "hash": object.hash,
                 "bytes": object.bytes,
                 "key": format!(
-                    "experiences/{}/{}/{}.enc",
-                    ticket.account, ticket.experience, object.hash
+                    "games/{}/{}/{}.enc",
+                    ticket.account, ticket.game, object.hash
                 ),
             })),
             Ok(Reservation::Refused(reason)) => refused.push(json!({
@@ -261,7 +261,7 @@ pub async fn reserve_endpoint(
                 "present": present,
                 "slots": slots,
                 "refused": refused,
-                "experience": handle,
+                "game": handle,
                 "expires_at": ticket.exp,
             })),
         )
@@ -311,12 +311,12 @@ pub struct ManifestFields {
     /// The author's page visibility (`R-LISTING-SCOPE`). Absent means `public`.
     #[serde(default)]
     pub listing: Option<String>,
-    /// The session-directory URL (`R-DIRECTORY-OWNER`). Absent means the experience publishes none.
+    /// The session-directory URL (`R-DIRECTORY-OWNER`). Absent means the game publishes none.
     #[serde(default)]
     pub directory: Option<String>,
 }
 
-/// Most a directory URL may be, the same cap the document reader and the catalogue file use.
+/// Most a directory URL may be, the same cap the document reader and the market file use.
 pub const MAX_DIRECTORY_LEN: usize = 200;
 
 /// The suffixes `EgressPolicy` refuses as local names. A list rather than three literals so the comparison reads as a
@@ -418,7 +418,7 @@ fn directory_url_ok(value: &str) -> bool {
 /// Publish one head: compare-and-swap on the previous manifest hash (R-MANIFEST-PUBLISH).
 ///
 /// The ticket authorises writing this name and nothing else, which is the whole reason the route takes no session: an
-/// editor is a device, not a browser, and a credential minted for one experience for ten minutes is the smallest thing
+/// editor is a device, not a browser, and a credential minted for one game for ten minutes is the smallest thing
 /// that answers "may this caller move this head". The bytes are never here - the site records hashes and mirrors, and a
 /// manifest that names none is refused, because a publish nobody can fetch is a game nobody can install.
 pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Response {
@@ -454,20 +454,20 @@ pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Re
         return AppError::BadRequest.into_response();
     };
 
-    // The ticket names an experience and an account. The handle is read here rather than trusted from the body, so a
+    // The ticket names a game and an account. The handle is read here rather than trusted from the body, so a
     // caller cannot decorate another creator's name with its own mirror list.
     let handle: Option<String> = match sqlx::query_scalar(
-        "SELECT handle FROM experience \
+        "SELECT handle FROM game \
          WHERE id = $1 AND account_id = $2 AND moderation <> 'removed'",
     )
-    .bind(ticket.experience)
+    .bind(ticket.game)
     .bind(ticket.account)
     .fetch_optional(db.pool())
     .await
     {
         Ok(handle) => handle,
         Err(error) => {
-            tracing::error!(error = %error, "experience could not be read for a publish");
+            tracing::error!(error = %error, "game could not be read for a publish");
             return AppError::Unavailable.into_response();
         }
     };
@@ -485,14 +485,14 @@ pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Re
         published_at: now,
     };
     match Manifests::new(db.pool().clone())
-        .publish(ticket.experience, &head, &hosting)
+        .publish(ticket.game, &head, &hosting)
         .await
     {
         Ok(HeadOutcome::Published(head)) => no_store(
             (
                 StatusCode::OK,
                 axum::Json(json!({
-                    "experience": handle,
+                    "game": handle,
                     "manifest": head.manifest,
                     "document": head.document,
                     "previous": head.previous,
@@ -523,17 +523,17 @@ pub async fn manifest_endpoint(State(state): State<AppState>, body: Bytes) -> Re
     }
 }
 
-/// The current head for an experience: the name -> manifest hash a launcher reads.
+/// The current head for a game: the name -> manifest hash a launcher reads.
 ///
 /// Public because it is a listing, not a secret: a mirror list is where bytes are, and a signature is what proves where
-/// they came from. Nothing here can write, and the removed-moderation test is what keeps a taken-down experience's head
+/// they came from. Nothing here can write, and the removed-moderation test is what keeps a taken-down game's head
 /// from answering.
 pub async fn head_endpoint(State(state): State<AppState>, Path(handle): Path<String>) -> Response {
     let Some(db) = state.db.as_ref() else {
         return AppError::Unavailable.into_response();
     };
-    let experience: Option<Uuid> = match sqlx::query_scalar(
-        "SELECT id FROM experience WHERE handle = $1 AND moderation <> 'removed'",
+    let game: Option<Uuid> = match sqlx::query_scalar(
+        "SELECT id FROM game WHERE handle = $1 AND moderation <> 'removed'",
     )
     .bind(&handle)
     .fetch_optional(db.pool())
@@ -541,19 +541,19 @@ pub async fn head_endpoint(State(state): State<AppState>, Path(handle): Path<Str
     {
         Ok(found) => found,
         Err(error) => {
-            tracing::error!(error = %error, "experience could not be read for a manifest");
+            tracing::error!(error = %error, "game could not be read for a manifest");
             return AppError::Unavailable.into_response();
         }
     };
-    let Some(experience) = experience else {
+    let Some(game) = game else {
         return AppError::NotFound.into_response();
     };
-    match Manifests::new(db.pool().clone()).head(experience).await {
+    match Manifests::new(db.pool().clone()).head(game).await {
         Ok(Some(head)) => no_store(
             (
                 StatusCode::OK,
                 axum::Json(json!({
-                    "experience": handle,
+                    "game": handle,
                     "manifest": head.manifest,
                     "document": head.document,
                     "previous": head.previous,
@@ -568,7 +568,7 @@ pub async fn head_endpoint(State(state): State<AppState>, Path(handle): Path<Str
         Ok(None) => no_store(
             (
                 StatusCode::NOT_FOUND,
-                axum::Json(json!({"cause": "this experience has no published head"})),
+                axum::Json(json!({"cause": "this game has no published head"})),
             )
                 .into_response(),
         ),

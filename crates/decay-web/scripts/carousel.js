@@ -609,7 +609,7 @@ document.querySelectorAll(".character__tabs").forEach((nav) => {
   if (tabs.length === 0) {
     return;
   }
-  const catalog = nav.closest(".character__catalog");
+  const market = nav.closest(".character__market");
   const select = (tab) => {
     tabs.forEach((item) =>
       item.setAttribute("aria-current", item === tab ? "page" : "false"),
@@ -618,8 +618,8 @@ document.querySelectorAll(".character__tabs").forEach((nav) => {
     const target = new URL(tab.href, location.href);
     url.search = target.search;
     history.replaceState(null, "", url);
-    if (catalog instanceof HTMLElement) {
-      catalog.dataset.tab = target.searchParams.get("tab") ?? "";
+    if (market instanceof HTMLElement) {
+      market.dataset.tab = target.searchParams.get("tab") ?? "";
     }
   };
   const requested = new URL(location.href).searchParams.get("tab");

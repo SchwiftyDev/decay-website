@@ -8,6 +8,7 @@ pub mod device;
 pub mod device_pg;
 pub mod discord;
 pub mod password;
+pub mod placement_token;
 pub mod recovery;
 pub mod registration;
 pub mod session;

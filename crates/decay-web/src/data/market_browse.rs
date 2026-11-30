@@ -1,7 +1,7 @@
-//! The experience catalogue: the contract's directory file, read as strictly as the engine writes it (P3, D6).
+//! The game market: the contract's directory file, read as strictly as the engine writes it (P3, D6).
 //!
-//! The engine is the writer (`src/cloud/experience_directory.cpp`); this is the site's reader. The two refuse the
-//! same things for the same reasons, because a catalogue that is valid to one and not the other is two formats:
+//! The engine is the writer (`src/cloud/game_directory.cpp`); this is the site's reader. The two refuse the
+//! same things for the same reasons, because a market that is valid to one and not the other is two formats:
 //!
 //! * a malformed line rejects the whole file, so a game never disappears silently;
 //! * a field this reader does not know is refused, so a newer file is refused by version rather than half-read;
@@ -16,7 +16,7 @@
 use std::fmt;
 
 /// The first word of the header line, so a file of some other kind is refused by name.
-pub const HEADER_WORD: &str = "decay-experience-directory";
+pub const HEADER_WORD: &str = "decay-game-directory";
 /// The header version this reader accepts. A newer one is refused by its number.
 pub const HEADER_VERSION: u32 = 2;
 /// Longest name, matching the engine's own limit.
@@ -58,7 +58,7 @@ impl Moderation {
     }
 }
 
-/// One listed experience.
+/// One listed game.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Entry {
     /// The URL key and the page's name.
@@ -81,7 +81,7 @@ pub struct Entry {
     pub published_ms: u64,
 }
 
-/// Why a catalogue file was refused, and where.
+/// Why a market file was refused, and where.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Problem {
     /// The first line is not this file's header.
@@ -120,7 +120,7 @@ impl Problem {
             }
             Self::NewerVersion(version) => format!(
                 "this file says `{HEADER_WORD} {version}`; this reader knows version {HEADER_VERSION} and \
-                 refuses a newer catalogue instead of reading half of it"
+                 refuses a newer market instead of reading half of it"
             ),
             Self::ShortLine => "a record is missing a field".to_owned(),
             Self::UnknownField => "a field this reader does not know".to_owned(),
@@ -141,42 +141,42 @@ impl Problem {
 
 /// A refusal with the line it happened on. Line 1 is the header.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CatalogueError {
+pub struct MarketError {
     /// 1-based line number.
     pub line: usize,
     /// What was wrong.
     pub problem: Problem,
 }
 
-impl fmt::Display for CatalogueError {
+impl fmt::Display for MarketError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "catalogue line {}: {}",
+            "market line {}: {}",
             self.line,
             self.problem.sentence()
         )
     }
 }
 
-/// A parsed catalogue, sorted by name.
+/// A parsed market, sorted by name.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Catalogue {
+pub struct Market {
     entries: Vec<Entry>,
 }
 
-impl Catalogue {
+impl Market {
     /// Build from entries, refusing an invalid one or a duplicate name.
-    pub fn new(mut entries: Vec<Entry>) -> Result<Self, CatalogueError> {
+    pub fn new(mut entries: Vec<Entry>) -> Result<Self, MarketError> {
         for entry in &entries {
             if let Some(problem) = check_entry(entry) {
-                return Err(CatalogueError { line: 0, problem });
+                return Err(MarketError { line: 0, problem });
             }
         }
         entries.sort_by(|left, right| left.name.cmp(&right.name));
         for pair in entries.windows(2) {
             if pair[0].name == pair[1].name {
-                return Err(CatalogueError {
+                return Err(MarketError {
                     line: 0,
                     problem: Problem::DuplicateField,
                 });
@@ -233,7 +233,7 @@ impl Catalogue {
     /// file's names), and splitting it into per-field helpers would hide that order behind four call sites. The
     /// length lint is waived for that reason, not to avoid restructuring.
     #[allow(clippy::too_many_lines)]
-    pub fn parse(text: &str) -> Result<Self, CatalogueError> {
+    pub fn parse(text: &str) -> Result<Self, MarketError> {
         let mut lines = Vec::new();
         for line in text.split('\n') {
             let line = line.strip_suffix('\r').unwrap_or(line);
@@ -243,7 +243,7 @@ impl Catalogue {
         }
 
         let Some(header) = lines.first() else {
-            return Err(CatalogueError {
+            return Err(MarketError {
                 line: 1,
                 problem: Problem::BadHeader,
             });
@@ -255,7 +255,7 @@ impl Catalogue {
             let line_number = index + 1;
             let mut fields = line.split('\t');
             let Some(name) = fields.next() else {
-                return Err(CatalogueError {
+                return Err(MarketError {
                     line: line_number,
                     problem: Problem::ShortLine,
                 });
@@ -276,7 +276,7 @@ impl Catalogue {
             for field in fields {
                 count += 1;
                 let Some((key, value)) = field.split_once('=') else {
-                    return Err(CatalogueError {
+                    return Err(MarketError {
                         line: line_number,
                         problem: Problem::UnknownField,
                     });
@@ -291,14 +291,14 @@ impl Catalogue {
                     "moderation" => 6,
                     "published" => 7,
                     _ => {
-                        return Err(CatalogueError {
+                        return Err(MarketError {
                             line: line_number,
                             problem: Problem::UnknownField,
                         });
                     }
                 };
                 if seen[slot] {
-                    return Err(CatalogueError {
+                    return Err(MarketError {
                         line: line_number,
                         problem: Problem::DuplicateField,
                     });
@@ -352,20 +352,20 @@ impl Catalogue {
                     _ => Some(Problem::UnknownField),
                 };
                 if let Some(problem) = problem {
-                    return Err(CatalogueError {
+                    return Err(MarketError {
                         line: line_number,
                         problem,
                     });
                 }
             }
             if count < seen.len() || seen.iter().any(|present| !present) {
-                return Err(CatalogueError {
+                return Err(MarketError {
                     line: line_number,
                     problem: Problem::ShortLine,
                 });
             }
             if let Some(problem) = check_entry(&entry) {
-                return Err(CatalogueError {
+                return Err(MarketError {
                     line: line_number,
                     problem,
                 });
@@ -373,41 +373,41 @@ impl Catalogue {
             entries.push(entry);
         }
 
-        Self::new(entries).map_err(|error| CatalogueError {
+        Self::new(entries).map_err(|error| MarketError {
             line: error.line.max(1),
             problem: error.problem,
         })
     }
 }
 
-fn check_header(line: &str) -> Result<(), CatalogueError> {
+fn check_header(line: &str) -> Result<(), MarketError> {
     let mut words = line.split_whitespace();
     if words.next() != Some("#") || words.next() != Some(HEADER_WORD) {
-        return Err(CatalogueError {
+        return Err(MarketError {
             line: 1,
             problem: Problem::BadHeader,
         });
     }
     let Some(version) = words.next() else {
-        return Err(CatalogueError {
+        return Err(MarketError {
             line: 1,
             problem: Problem::BadHeader,
         });
     };
     let Ok(version) = version.parse::<u32>() else {
-        return Err(CatalogueError {
+        return Err(MarketError {
             line: 1,
             problem: Problem::BadHeader,
         });
     };
     if version > HEADER_VERSION {
-        return Err(CatalogueError {
+        return Err(MarketError {
             line: 1,
             problem: Problem::NewerVersion(version),
         });
     }
     if version != HEADER_VERSION {
-        return Err(CatalogueError {
+        return Err(MarketError {
             line: 1,
             problem: Problem::BadHeader,
         });
@@ -480,7 +480,7 @@ mod tests {
         }
     }
 
-    const FIXTURE: &str = "# decay-experience-directory 2\n\
+    const FIXTURE: &str = "# decay-game-directory 2\n\
 moon\tdocument=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
 \tmanifest=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\
 \ttick=60\thost=dedicated\tupdated=1000\
@@ -489,18 +489,18 @@ moon\tdocument=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
 
     #[test]
     fn f02_the_engine_fixture_parses_and_round_trips() {
-        let catalogue = Catalogue::parse(FIXTURE).expect("fixture");
-        assert_eq!(catalogue.entries().len(), 1);
-        assert_eq!(catalogue.entries()[0].name, "moon");
-        assert_eq!(catalogue.entries()[0].host, "dedicated");
-        assert_eq!(catalogue.entries()[0].tick_hz, 60);
-        assert_eq!(catalogue.serialize(), FIXTURE);
+        let market = Market::parse(FIXTURE).expect("fixture");
+        assert_eq!(market.entries().len(), 1);
+        assert_eq!(market.entries()[0].name, "moon");
+        assert_eq!(market.entries()[0].host, "dedicated");
+        assert_eq!(market.entries()[0].tick_hz, 60);
+        assert_eq!(market.serialize(), FIXTURE);
     }
 
     #[test]
     fn f02_an_unsorted_file_is_read_sorted_and_written_sorted() {
         let backwards =
-            Catalogue::new(vec![entry("zulu"), entry("alpha"), entry("mike")]).expect("catalogue");
+            Market::new(vec![entry("zulu"), entry("alpha"), entry("mike")]).expect("market");
         assert_eq!(
             backwards
                 .entries()
@@ -510,15 +510,15 @@ moon\tdocument=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
             ["alpha", "mike", "zulu"]
         );
         let text = backwards.serialize();
-        let reparsed = Catalogue::parse(&text).expect("reparse");
+        let reparsed = Market::parse(&text).expect("reparse");
         assert_eq!(reparsed, backwards);
         // Writing again changes nothing, which is what makes two publishers converge.
         assert_eq!(reparsed.serialize(), text);
     }
 
     #[test]
-    fn f02_a_newer_catalogue_is_refused_by_its_version() {
-        let error = Catalogue::parse("# decay-experience-directory 3\n").expect_err("version 3");
+    fn f02_a_newer_market_is_refused_by_its_version() {
+        let error = Market::parse("# decay-game-directory 3\n").expect_err("version 3");
         assert_eq!(error.problem, Problem::NewerVersion(3));
         assert!(error.to_string().contains("directory 3"), "{error}");
         assert_eq!(error.line, 1);
@@ -527,7 +527,7 @@ moon\tdocument=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
     #[test]
     fn f02_a_foreign_file_is_refused_by_its_header() {
         for text in ["moon\tdocument=x\n", "# decay-session-directory 2\n", "\n"] {
-            let error = Catalogue::parse(text).expect_err("header");
+            let error = Market::parse(text).expect_err("header");
             assert_eq!(error.problem, Problem::BadHeader, "{text:?}");
         }
     }
@@ -538,8 +538,8 @@ moon\tdocument=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
         hidden.moderation = Moderation::Hidden;
         let mut removed = entry("removed");
         removed.moderation = Moderation::Removed;
-        let catalogue = Catalogue::new(vec![hidden, removed, entry("live")]).expect("catalogue");
-        let names: Vec<_> = catalogue
+        let market = Market::new(vec![hidden, removed, entry("live")]).expect("market");
+        let names: Vec<_> = market
             .offerable()
             .map(|entry| entry.name.as_str())
             .collect();
@@ -600,7 +600,7 @@ moon\tdocument=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
             ),
         ];
         for (bad, problem) in cases {
-            let error = Catalogue::new(vec![bad]).expect_err("refused");
+            let error = Market::new(vec![bad]).expect_err("refused");
             assert_eq!(error.problem, problem);
         }
     }
@@ -611,30 +611,30 @@ moon\tdocument=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
         text.push_str("moon\tdocument=");
         text.push_str(&hash('a'));
         text.push('\n');
-        let error = Catalogue::parse(&text).expect_err("short line");
+        let error = Market::parse(&text).expect_err("short line");
         assert_eq!(error.line, 3);
         assert_eq!(error.problem, Problem::ShortLine);
 
         let unknown = FIXTURE.replace("tick=60", "tick=60\tcolour=red");
-        let error = Catalogue::parse(&unknown).expect_err("unknown field");
+        let error = Market::parse(&unknown).expect_err("unknown field");
         assert_eq!(error.problem, Problem::UnknownField);
 
         let duplicated = FIXTURE.replace("tick=60", "tick=60\ttick=60");
-        let error = Catalogue::parse(&duplicated).expect_err("duplicate field");
+        let error = Market::parse(&duplicated).expect_err("duplicate field");
         assert_eq!(error.problem, Problem::DuplicateField);
 
         let repeated = format!("{FIXTURE}{}", FIXTURE.lines().nth(1).expect("entry line"));
-        let error = Catalogue::parse(&repeated).expect_err("duplicate name");
+        let error = Market::parse(&repeated).expect_err("duplicate name");
         assert_eq!(error.problem, Problem::DuplicateField);
     }
 
     #[test]
     fn f02_crlf_and_a_missing_final_newline_are_tolerated() {
         let crlf = FIXTURE.replace('\n', "\r\n");
-        let parsed = Catalogue::parse(&crlf).expect("crlf");
+        let parsed = Market::parse(&crlf).expect("crlf");
         assert_eq!(parsed.entries().len(), 1);
         let without_final = FIXTURE.trim_end_matches('\n');
-        let parsed = Catalogue::parse(without_final).expect("no final newline");
+        let parsed = Market::parse(without_final).expect("no final newline");
         assert_eq!(parsed.entries().len(), 1);
     }
 }

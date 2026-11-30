@@ -1136,7 +1136,7 @@ svg {
   overflow: hidden;
 }
 
-.character__catalog {
+.character__market {
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
@@ -1237,7 +1237,7 @@ svg {
   .character {
     grid-template-areas:
       "slots preview"
-      "catalog catalog";
+      "market market";
     grid-template-columns: 4.5rem minmax(0, 1fr);
     block-size: auto;
     min-block-size: 0;
@@ -1255,8 +1255,8 @@ svg {
     min-block-size: 22rem;
   }
 
-  .character__catalog {
-    grid-area: catalog;
+  .character__market {
+    grid-area: market;
     block-size: 60vh;
     min-block-size: 28rem;
   }
@@ -1289,7 +1289,7 @@ svg {
     min-block-size: 18rem;
   }
 
-  .character__catalog {
+  .character__market {
     block-size: 65vh;
     min-block-size: 26rem;
   }
@@ -1299,7 +1299,7 @@ svg {
   }
 }
 
-/* Exchange catalog */
+/* Exchange market */
 
 .exchange {
   display: grid;

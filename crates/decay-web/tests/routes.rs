@@ -66,7 +66,7 @@ fn settings_toml(dsn: &str) -> String {
         )
 }
 
-/// A throwaway account and one experience of it.
+/// A throwaway account and one game of it.
 async fn owned(pool: &PgPool) -> (Pseudonym, String) {
     let accounts = Accounts::new(pool.clone());
     let suffix = Uuid::new_v4().simple().to_string();
@@ -102,16 +102,14 @@ async fn owned(pool: &PgPool) -> (Pseudonym, String) {
         .await
         .expect("complete the profile");
     let handle = format!("e{}", &suffix[..10]);
-    sqlx::query(
-        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
-    )
-    .bind(Uuid::new_v4())
-    .bind(id)
-    .bind(&handle)
-    .bind(1_000_i64)
-    .execute(pool)
-    .await
-    .expect("create experience");
+    sqlx::query("INSERT INTO game (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)")
+        .bind(Uuid::new_v4())
+        .bind(id)
+        .bind(&handle)
+        .bind(1_000_i64)
+        .execute(pool)
+        .await
+        .expect("create game");
     (Pseudonym::parse(&pseudonym).expect("pseudonym"), handle)
 }
 
@@ -249,7 +247,7 @@ async fn publish_head(
     let ticket = post_json(
         app,
         "/v1/publish/ticket",
-        &json!({"experience": handle, "refresh_token": refresh}),
+        &json!({"game": handle, "refresh_token": refresh}),
     )
     .await;
     let value = ticket.1["ticket"].as_str().expect("ticket").to_owned();
@@ -280,12 +278,7 @@ async fn a_ticket_needs_a_credential_and_accepts_the_editors() {
     };
     let (pseudonym, handle) = owned(&harness.pool).await;
 
-    let anonymous = post_json(
-        &harness.app,
-        "/v1/publish/ticket",
-        &json!({"experience": handle}),
-    )
-    .await;
+    let anonymous = post_json(&harness.app, "/v1/publish/ticket", &json!({"game": handle})).await;
     assert_eq!(
         anonymous.0,
         StatusCode::UNAUTHORIZED,
@@ -296,7 +289,7 @@ async fn a_ticket_needs_a_credential_and_accepts_the_editors() {
     let ticket = post_json(
         &harness.app,
         "/v1/publish/ticket",
-        &json!({"experience": handle, "refresh_token": refresh}),
+        &json!({"game": handle, "refresh_token": refresh}),
     )
     .await;
     assert_eq!(ticket.0, StatusCode::OK, "device ticket: {:?}", ticket.1);
@@ -305,7 +298,7 @@ async fn a_ticket_needs_a_credential_and_accepts_the_editors() {
         ticket_value.starts_with("v1."),
         "the ticket is the site's own MAC, not a bare token"
     );
-    assert_eq!(ticket.1["experience"], json!(handle));
+    assert_eq!(ticket.1["game"], json!(handle));
 }
 
 #[tokio::test]
@@ -319,7 +312,7 @@ async fn a_head_is_written_once_and_a_second_publisher_conflicts() {
     let ticket = post_json(
         &harness.app,
         "/v1/publish/ticket",
-        &json!({"experience": handle, "refresh_token": refresh}),
+        &json!({"game": handle, "refresh_token": refresh}),
     )
     .await;
     let ticket_value = ticket.1["ticket"].as_str().expect("ticket").to_owned();
@@ -347,14 +340,14 @@ async fn a_head_is_written_once_and_a_second_publisher_conflicts() {
         "a conflict says what the head is, so a rebase can name it"
     );
 
-    let read = get_json(&harness.app, &format!("/v1/experiences/{handle}/manifest")).await;
+    let read = get_json(&harness.app, &format!("/v1/games/{handle}/manifest")).await;
     assert_eq!(read.0, StatusCode::OK, "head read: {:?}", read.1);
     assert_eq!(read.1["manifest"], json!("a".repeat(64)));
     assert_eq!(read.1["signer"], json!("e".repeat(64)));
 }
 
 #[tokio::test]
-async fn another_account_cannot_ticket_an_experience_it_does_not_own() {
+async fn another_account_cannot_ticket_an_game_it_does_not_own() {
     let Some(harness) = harness().await else {
         println!("SKIP routes: TEST_POSTGRES_URL is unset");
         return;
@@ -365,13 +358,13 @@ async fn another_account_cannot_ticket_an_experience_it_does_not_own() {
     let ticket = post_json(
         &harness.app,
         "/v1/publish/ticket",
-        &json!({"experience": handle, "refresh_token": refresh}),
+        &json!({"game": handle, "refresh_token": refresh}),
     )
     .await;
     assert_eq!(
         ticket.0,
         StatusCode::NOT_FOUND,
-        "ownership is the question, and the answer says nothing about an experience this account does not own"
+        "ownership is the question, and the answer says nothing about a game this account does not own"
     );
 }
 
@@ -386,7 +379,7 @@ async fn the_route_refuses_a_body_the_table_would_have_to_refuse() {
     let ticket = post_json(
         &harness.app,
         "/v1/publish/ticket",
-        &json!({"experience": handle, "refresh_token": refresh}),
+        &json!({"game": handle, "refresh_token": refresh}),
     )
     .await;
     let ticket_value = ticket.1["ticket"].as_str().expect("ticket").to_owned();
@@ -414,7 +407,7 @@ async fn the_route_refuses_a_body_the_table_would_have_to_refuse() {
     assert_eq!(forged.0, StatusCode::UNAUTHORIZED);
 
     // Nothing above wrote a head, so the public read still says there is none.
-    let read = get_json(&harness.app, &format!("/v1/experiences/{handle}/manifest")).await;
+    let read = get_json(&harness.app, &format!("/v1/games/{handle}/manifest")).await;
     assert_eq!(read.0, StatusCode::NOT_FOUND);
 }
 
@@ -468,7 +461,7 @@ async fn post_json_as(
 
 /// The creator path, start to finish, through the router: sign in, claim a name, publish a head on it, read it back.
 ///
-/// The claim is the step that did not exist - nothing in the site wrote an `experience` row, so a ticket always answered
+/// The claim is the step that did not exist - nothing in the site wrote an `game` row, so a ticket always answered
 /// 404 and the ticket flow's only callers were tests that seeded the row by hand. This case seeds nothing.
 #[tokio::test]
 async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
@@ -480,7 +473,7 @@ async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
     let (cookie, csrf) = browser(&harness.state, &pseudonym).await;
     let handle = format!("c{}", &Uuid::new_v4().simple().to_string()[..10]);
 
-    let anonymous = post_json(&harness.app, "/v1/experiences", &json!({"handle": handle})).await;
+    let anonymous = post_json(&harness.app, "/v1/games", &json!({"handle": handle})).await;
     assert_eq!(
         anonymous.0,
         StatusCode::UNAUTHORIZED,
@@ -489,7 +482,7 @@ async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
 
     let unbound = post_json_as(
         &harness.app,
-        "/v1/experiences",
+        "/v1/games",
         &json!({"handle": handle}),
         &cookie,
         None,
@@ -503,7 +496,7 @@ async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
 
     let invalid = post_json_as(
         &harness.app,
-        "/v1/experiences",
+        "/v1/games",
         &json!({"handle": "Not A Name"}),
         &cookie,
         Some(&csrf),
@@ -518,7 +511,7 @@ async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
 
     let claimed = post_json_as(
         &harness.app,
-        "/v1/experiences",
+        "/v1/games",
         &json!({"handle": handle}),
         &cookie,
         Some(&csrf),
@@ -528,13 +521,13 @@ async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
     assert_eq!(claimed.1["handle"], json!(handle));
     assert_eq!(
         claimed.1["url"],
-        json!(format!("/experiences/{handle}")),
+        json!(format!("/games/{handle}")),
         "the answer names the page the name is now on"
     );
 
     let again = post_json_as(
         &harness.app,
-        "/v1/experiences",
+        "/v1/games",
         &json!({"handle": handle}),
         &cookie,
         Some(&csrf),
@@ -546,13 +539,13 @@ async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
         "a claimed name is not claimable twice"
     );
 
-    // The rest of the path is the one the ticket tests already drive, with the experience this account just claimed
+    // The rest of the path is the one the ticket tests already drive, with the game this account just claimed
     // rather than one the test inserted. If the claim wrote a row a ticket cannot name, this fails here.
     let refresh = editor_refresh(&harness.state, &pseudonym).await;
     let ticket = post_json(
         &harness.app,
         "/v1/publish/ticket",
-        &json!({"experience": handle, "refresh_token": refresh}),
+        &json!({"game": handle, "refresh_token": refresh}),
     )
     .await;
     assert_eq!(ticket.0, StatusCode::OK, "ticket: {:?}", ticket.1);
@@ -567,7 +560,7 @@ async fn a_creator_claims_a_name_and_publishes_a_head_on_it() {
     .await;
     assert_eq!(published.0, StatusCode::OK, "publish: {:?}", published.1);
 
-    let read_back = get_json(&harness.app, &format!("/v1/experiences/{handle}/manifest")).await;
+    let read_back = get_json(&harness.app, &format!("/v1/games/{handle}/manifest")).await;
     assert_eq!(read_back.0, StatusCode::OK);
     assert_eq!(
         read_back.1["manifest"],
@@ -620,9 +613,9 @@ async fn post_form(
     )
 }
 
-/// The claim a person makes: the form on `/experiences`, not the JSON route an editor calls.
+/// The claim a person makes: the form on `/games`, not the JSON route an editor calls.
 ///
-/// The step existed as `/v1/experiences` and had no page, so a creator with a browser could sign up and still have
+/// The step existed as `/v1/games` and had no page, so a creator with a browser could sign up and still have
 /// nothing to publish to. This drives the form the page actually renders: no session is a sign-in, no token is a
 /// 403, and a refusal comes back as the page with the reason and the name still in the box.
 #[tokio::test]
@@ -649,7 +642,7 @@ async fn a_creator_claims_a_name_from_the_page_form() {
     );
     assert_eq!(
         anonymous.1.as_deref(),
-        Some("/login?next=/experiences"),
+        Some("/login?next=/games"),
         "and it comes back to the page it was pressed on"
     );
 
@@ -696,7 +689,7 @@ async fn a_creator_claims_a_name_from_the_page_form() {
         StatusCode::SEE_OTHER,
         "a claim lands on the page the name now has"
     );
-    let landing = format!("/experiences/{handle}");
+    let landing = format!("/games/{handle}");
     assert_eq!(claimed.1.as_deref(), Some(landing.as_str()));
 
     // The name now has a page of its own. The list is paged and ordered by handle, so a fresh name is not promised to
@@ -756,7 +749,7 @@ async fn the_page_renders_the_documented_server_state() {
     first["host"] = json!("dedicated");
     let published = publish_head(&harness.app, &refresh, &handle, first).await;
     assert_eq!(published.0, StatusCode::OK, "publish: {:?}", published.1);
-    let (status, page) = get_page(&harness.app, &format!("/experiences/{handle}")).await;
+    let (status, page) = get_page(&harness.app, &format!("/games/{handle}")).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         page.contains("has not published a directory"),
@@ -773,10 +766,10 @@ async fn the_page_renders_the_documented_server_state() {
             .0,
         StatusCode::OK
     );
-    let (_, page) = get_page(&harness.app, &format!("/experiences/{handle}")).await;
+    let (_, page) = get_page(&harness.app, &format!("/games/{handle}")).await;
     assert!(
-        page.contains("Servers are hidden for this experience."),
-        "an unlisted experience hides the section: {page}"
+        page.contains("Servers are hidden for this game."),
+        "an unlisted game hides the section: {page}"
     );
 
     // Back to the default: a client-hosted world has no server row, whatever the directory would hold.
@@ -787,7 +780,7 @@ async fn the_page_renders_the_documented_server_state() {
             .0,
         StatusCode::OK
     );
-    let (_, page) = get_page(&harness.app, &format!("/experiences/{handle}")).await;
+    let (_, page) = get_page(&harness.app, &format!("/games/{handle}")).await;
     assert!(
         page.contains("Play on this PC."),
         "a client-hosted world plays on this PC: {page}"

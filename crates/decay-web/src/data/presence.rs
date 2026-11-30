@@ -1,7 +1,7 @@
 //! Presence: who is in which game, per shard batch (A5).
 //!
 //! A shard claims presence for accounts, but the claim is only accepted when this origin issued that account a launch
-//! code for that experience and a launcher consumed it within [`BINDING_TTL_SECS`]. The signature on the batch proves
+//! code for that game and a launcher consumed it within [`BINDING_TTL_SECS`]. The signature on the batch proves
 //! the shard's key, not the fact, so the fact is checked against the consumed ticket.
 //!
 //! Arbitration is by `joined_ms`, which the origin takes from its own `consumed_at`. A newer join replaces an older one;
@@ -18,7 +18,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
-use crate::ids::{ExperienceId, Pseudonym};
+use crate::ids::{GameId, Pseudonym};
 
 /// How long one accepted presence row lives without a heartbeat.
 pub const PRESENCE_TTL_SECS: i64 = 60;
@@ -27,13 +27,13 @@ pub const BINDING_TTL_SECS: i64 = 600;
 /// Most claims one batch may carry.
 pub const MAX_BATCH: usize = 512;
 
-/// One account's presence in one experience.
+/// One account's presence in one game.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Presence {
     /// The account, as a pseudonym.
     pub account: Pseudonym,
-    /// The experience.
-    pub experience: ExperienceId,
+    /// The game.
+    pub game: GameId,
     /// The shard's session identity.
     pub session: Uuid,
     /// Coarse region label.
@@ -51,14 +51,17 @@ pub struct Presence {
 pub struct Batch {
     /// The shard's session.
     pub session: Uuid,
-    /// The experience everyone in the batch is in.
-    pub experience: ExperienceId,
+    /// The game everyone in the batch is in.
+    pub game: GameId,
     /// Coarse region.
     pub region: String,
     /// Editor session rather than play.
     pub is_editor: bool,
-    /// One `(jti, account)` pair per player.
-    pub claims: Vec<(Uuid, Pseudonym)>,
+    /// One `(jti, account)` pair per player. The account is `None` when the shard carried only the `jti`: a shard has
+    /// no account name and one it was told would be a claim rather than a fact, so the origin derives the account from
+    /// the consumed launch row it already checks. `Some` is the older and the stricter form - the name must match the
+    /// same row, which is what makes a stolen `jti` useless to the thief.
+    pub claims: Vec<(Uuid, Option<Pseudonym>)>,
 }
 
 /// What a batch did. Both refusal lists name accounts so a shard can log them.
@@ -66,8 +69,9 @@ pub struct Batch {
 pub struct Upsert {
     /// Rows written or refreshed.
     pub accepted: usize,
-    /// Claims with no consumed ticket for that account and experience, or a ticket older than the binding window.
-    pub refused_unbound: Vec<(Pseudonym, Uuid)>,
+    /// Claims with no consumed ticket for that account and game, or a ticket older than the binding window. The
+    /// name is the one the batch carried, so a derived claim that resolved to nothing names nothing.
+    pub refused_unbound: Vec<(Option<Pseudonym>, Uuid)>,
     /// Claims that lost the newest-join arbitration.
     pub refused_older: Vec<Pseudonym>,
 }
@@ -81,21 +85,25 @@ pub trait PresenceStore: Send + Sync + fmt::Debug {
     /// Remove players that left, scoped to their session.
     async fn remove(&self, session: Uuid, accounts: &[Pseudonym], now: i64) -> Result<u64>;
 
+    /// Remove the players whose launches are named, scoped to their session. A shard knows the `jti` it admitted and
+    /// never the account, so a clean leave arrives as tickets rather than as names.
+    async fn remove_claims(&self, session: Uuid, jtis: &[Uuid], now: i64) -> Result<u64>;
+
     /// Every live presence row for one account.
     async fn for_account(&self, account: &Pseudonym, now: i64) -> Result<Vec<Presence>>;
 
-    /// Live rows for one experience, for a panel or a test.
-    async fn count_for(&self, experience: ExperienceId, now: i64) -> Result<i64>;
+    /// Live rows for one game, for a panel or a test.
+    async fn count_for(&self, game: GameId, now: i64) -> Result<i64>;
 
-    /// Live rows for one experience filtered to play or editor sessions.
-    async fn count_role(&self, experience: ExperienceId, is_editor: bool, now: i64) -> Result<i64>;
+    /// Live rows for one game filtered to play or editor sessions.
+    async fn count_role(&self, game: GameId, is_editor: bool, now: i64) -> Result<i64>;
 }
 
 /// One binding: a consumed ticket.
 #[derive(Clone, Debug)]
 struct Binding {
     account: Pseudonym,
-    experience: ExperienceId,
+    game: GameId,
     consumed_at: i64,
 }
 
@@ -115,13 +123,13 @@ impl MemoryPresence {
     }
 
     /// Record a consumed ticket, which is what makes a claim acceptable.
-    pub fn bind(&self, jti: Uuid, account: &Pseudonym, experience: ExperienceId, consumed_at: i64) {
+    pub fn bind(&self, jti: Uuid, account: &Pseudonym, game: GameId, consumed_at: i64) {
         if let Ok(mut bindings) = self.bindings.lock() {
             bindings.insert(
                 jti,
                 Binding {
                     account: account.clone(),
-                    experience,
+                    game,
                     consumed_at,
                 },
             );
@@ -140,20 +148,22 @@ impl PresenceStore for MemoryPresence {
         let mut result = Upsert::default();
         let mut rows = lock(&self.rows)?;
         let bindings = lock(&self.bindings)?;
-        for (jti, account) in &batch.claims {
+        for (jti, claimed) in &batch.claims {
             let binding = bindings.get(jti).filter(|binding| {
-                &binding.account == account && binding.experience == batch.experience
+                binding.game == batch.game
+                    && claimed.as_ref().is_none_or(|name| &binding.account == name)
             });
             let Some(binding) = binding else {
-                result.refused_unbound.push((account.clone(), *jti));
+                result.refused_unbound.push((claimed.clone(), *jti));
                 continue;
             };
             if now.saturating_sub(binding.consumed_at) > BINDING_TTL_SECS {
-                result.refused_unbound.push((account.clone(), *jti));
+                result.refused_unbound.push((claimed.clone(), *jti));
                 continue;
             }
+            let account = &binding.account;
             let joined_ms = binding.consumed_at.saturating_mul(1_000);
-            let key = (account.as_str().to_owned(), batch.experience.into_inner());
+            let key = (account.as_str().to_owned(), batch.game.into_inner());
             if let Some(existing) = rows.get(&key)
                 && existing.expires_at > now
                 && existing.joined_ms >= joined_ms
@@ -165,7 +175,7 @@ impl PresenceStore for MemoryPresence {
                 key,
                 Presence {
                     account: account.clone(),
-                    experience: batch.experience,
+                    game: batch.game,
                     session: batch.session,
                     region: batch.region.clone(),
                     is_editor: batch.is_editor,
@@ -192,6 +202,30 @@ impl PresenceStore for MemoryPresence {
         Ok(removed)
     }
 
+    async fn remove_claims(&self, session: Uuid, jtis: &[Uuid], _now: i64) -> Result<u64> {
+        let bindings = lock(&self.bindings)?;
+        let names: Vec<String> = jtis
+            .iter()
+            .filter_map(|jti| bindings.get(jti))
+            .map(|binding| binding.account.as_str().to_owned())
+            .collect();
+        drop(bindings);
+        if names.is_empty() {
+            return Ok(0);
+        }
+        let mut rows = lock(&self.rows)?;
+        let mut removed = 0_u64;
+        rows.retain(|(account, _), presence| {
+            if presence.session == session && names.iter().any(|name| name == account) {
+                removed = removed.saturating_add(1);
+                false
+            } else {
+                true
+            }
+        });
+        Ok(removed)
+    }
+
     async fn for_account(&self, account: &Pseudonym, now: i64) -> Result<Vec<Presence>> {
         let rows = lock(&self.rows)?;
         Ok(rows
@@ -201,21 +235,21 @@ impl PresenceStore for MemoryPresence {
             .collect())
     }
 
-    async fn count_for(&self, experience: ExperienceId, now: i64) -> Result<i64> {
+    async fn count_for(&self, game: GameId, now: i64) -> Result<i64> {
         let rows = lock(&self.rows)?;
         let count = rows
             .values()
-            .filter(|presence| presence.experience == experience && presence.expires_at > now)
+            .filter(|presence| presence.game == game && presence.expires_at > now)
             .count();
         Ok(i64::try_from(count).unwrap_or(i64::MAX))
     }
 
-    async fn count_role(&self, experience: ExperienceId, is_editor: bool, now: i64) -> Result<i64> {
+    async fn count_role(&self, game: GameId, is_editor: bool, now: i64) -> Result<i64> {
         let rows = lock(&self.rows)?;
         let count = rows
             .values()
             .filter(|presence| {
-                presence.experience == experience
+                presence.game == game
                     && presence.expires_at > now
                     && presence.is_editor == is_editor
             })
@@ -243,38 +277,60 @@ impl PresenceStore for PgPresence {
     async fn upsert(&self, batch: &Batch, now: i64) -> Result<Upsert> {
         let mut transaction = self.pool.begin().await?;
         let mut result = Upsert::default();
-        for (jti, account) in &batch.claims {
-            let consumed: Option<i64> = sqlx::query_scalar(
-                "SELECT consumed_at FROM launch_code \
-                 WHERE consumed_jti = $1 AND account_pseudonym = $2 AND experience = $3 \
-                   AND consumed_at IS NOT NULL",
-            )
-            .bind(jti)
-            .bind(account.as_str())
-            .bind(batch.experience.into_inner())
-            .fetch_optional(&mut *transaction)
-            .await?;
-            let Some(consumed_at) = consumed else {
-                result.refused_unbound.push((account.clone(), *jti));
+        for (jti, claimed) in &batch.claims {
+            // One query shape per form. A named account is checked against the row, which is what refuses a stolen
+            // ticket; an unnamed one is resolved *from* the row, which is the form a shard sends.
+            let bound: Option<(i64, String)> = match claimed {
+                Some(account) => {
+                    sqlx::query_as(
+                        "SELECT consumed_at, account_pseudonym FROM launch_code \
+                     WHERE consumed_jti = $1 AND account_pseudonym = $2 AND game = $3 \
+                       AND consumed_at IS NOT NULL",
+                    )
+                    .bind(jti)
+                    .bind(account.as_str())
+                    .bind(batch.game.into_inner())
+                    .fetch_optional(&mut *transaction)
+                    .await?
+                }
+                None => {
+                    sqlx::query_as(
+                        "SELECT consumed_at, account_pseudonym FROM launch_code \
+                     WHERE consumed_jti = $1 AND game = $2 AND consumed_at IS NOT NULL",
+                    )
+                    .bind(jti)
+                    .bind(batch.game.into_inner())
+                    .fetch_optional(&mut *transaction)
+                    .await?
+                }
+            };
+            let Some((consumed_at, resolved)) = bound else {
+                result.refused_unbound.push((claimed.clone(), *jti));
+                continue;
+            };
+            // A pseudonym the row holds always parses (it was written by a signed-in session), but a store that
+            // handed back something else is a refusal rather than a panic in an ingest path.
+            let Ok(account) = Pseudonym::parse(&resolved) else {
+                result.refused_unbound.push((claimed.clone(), *jti));
                 continue;
             };
             if now.saturating_sub(consumed_at) > BINDING_TTL_SECS {
-                result.refused_unbound.push((account.clone(), *jti));
+                result.refused_unbound.push((Some(account), *jti));
                 continue;
             }
             let joined_ms = consumed_at.saturating_mul(1_000);
             let written = sqlx::query(
                 "INSERT INTO presence \
-                 (account_pseudonym, experience, session, region, is_editor, joined_ms, expires_at) \
+                 (account_pseudonym, game, session, region, is_editor, joined_ms, expires_at) \
                  VALUES ($1, $2, $3, $4, $5, $6, $7) \
-                 ON CONFLICT (account_pseudonym, experience) DO UPDATE \
+                 ON CONFLICT (account_pseudonym, game) DO UPDATE \
                  SET session = EXCLUDED.session, region = EXCLUDED.region, \
                      is_editor = EXCLUDED.is_editor, joined_ms = EXCLUDED.joined_ms, \
                      expires_at = EXCLUDED.expires_at \
                  WHERE EXCLUDED.joined_ms > presence.joined_ms",
             )
             .bind(account.as_str())
-            .bind(batch.experience.into_inner())
+            .bind(batch.game.into_inner())
             .bind(batch.session)
             .bind(&batch.region)
             .bind(batch.is_editor)
@@ -283,7 +339,7 @@ impl PresenceStore for PgPresence {
             .execute(&mut *transaction)
             .await?;
             if written.rows_affected() == 0 {
-                result.refused_older.push(account.clone());
+                result.refused_older.push(account);
             } else {
                 result.accepted += 1;
             }
@@ -310,9 +366,25 @@ impl PresenceStore for PgPresence {
         Ok(removed.rows_affected())
     }
 
+    async fn remove_claims(&self, session: Uuid, jtis: &[Uuid], _now: i64) -> Result<u64> {
+        if jtis.is_empty() {
+            return Ok(0);
+        }
+        let removed = sqlx::query(
+            "DELETE FROM presence p USING launch_code l \
+             WHERE p.session = $1 AND l.consumed_jti = ANY($2::uuid[]) \
+               AND p.account_pseudonym = l.account_pseudonym",
+        )
+        .bind(session)
+        .bind(jtis)
+        .execute(&self.pool)
+        .await?;
+        Ok(removed.rows_affected())
+    }
+
     async fn for_account(&self, account: &Pseudonym, now: i64) -> Result<Vec<Presence>> {
         let rows = sqlx::query(
-            "SELECT experience, session, region, is_editor, joined_ms, expires_at \
+            "SELECT game, session, region, is_editor, joined_ms, expires_at \
              FROM presence WHERE account_pseudonym = $1 AND expires_at > $2",
         )
         .bind(account.as_str())
@@ -323,7 +395,7 @@ impl PresenceStore for PgPresence {
             .map(|row| {
                 Ok(Presence {
                     account: account.clone(),
-                    experience: ExperienceId::new(row.try_get("experience")?),
+                    game: GameId::new(row.try_get("game")?),
                     session: row.try_get("session")?,
                     region: row.try_get("region")?,
                     is_editor: row.try_get("is_editor")?,
@@ -334,23 +406,22 @@ impl PresenceStore for PgPresence {
             .collect()
     }
 
-    async fn count_for(&self, experience: ExperienceId, now: i64) -> Result<i64> {
-        let count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM presence WHERE experience = $1 AND expires_at > $2",
-        )
-        .bind(experience.into_inner())
-        .bind(now)
-        .fetch_one(&self.pool)
-        .await?;
+    async fn count_for(&self, game: GameId, now: i64) -> Result<i64> {
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM presence WHERE game = $1 AND expires_at > $2")
+                .bind(game.into_inner())
+                .bind(now)
+                .fetch_one(&self.pool)
+                .await?;
         Ok(count)
     }
 
-    async fn count_role(&self, experience: ExperienceId, is_editor: bool, now: i64) -> Result<i64> {
+    async fn count_role(&self, game: GameId, is_editor: bool, now: i64) -> Result<i64> {
         let count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM presence \
-             WHERE experience = $1 AND expires_at > $2 AND is_editor = $3",
+             WHERE game = $1 AND expires_at > $2 AND is_editor = $3",
         )
-        .bind(experience.into_inner())
+        .bind(game.into_inner())
         .bind(now)
         .bind(is_editor)
         .fetch_one(&self.pool)
@@ -367,24 +438,24 @@ mod tests {
         Pseudonym::parse(name).expect("account")
     }
 
-    fn batch(experience: ExperienceId, session: Uuid, jti: Uuid, who: &Pseudonym) -> Batch {
+    fn batch(game: GameId, session: Uuid, jti: Uuid, who: &Pseudonym) -> Batch {
         Batch {
             session,
-            experience,
+            game,
             region: "eu".to_owned(),
             is_editor: false,
-            claims: vec![(jti, who.clone())],
+            claims: vec![(jti, Some(who.clone()))],
         }
     }
 
     #[tokio::test]
     async fn f11_a_claim_without_a_consumed_ticket_is_refused() {
         let store = MemoryPresence::new();
-        let experience = ExperienceId::new(Uuid::new_v4());
+        let game = GameId::new(Uuid::new_v4());
         let session = Uuid::new_v4();
         let jti = Uuid::new_v4();
         let result = store
-            .upsert(&batch(experience, session, jti, &account("moon")), 1_000)
+            .upsert(&batch(game, session, jti, &account("moon")), 1_000)
             .await
             .expect("upsert");
         assert_eq!(result.accepted, 0);
@@ -402,26 +473,26 @@ mod tests {
     #[tokio::test]
     async fn f11_newest_join_wins_and_an_older_join_is_refused_not_merged() {
         let store = MemoryPresence::new();
-        let experience = ExperienceId::new(Uuid::new_v4());
+        let game = GameId::new(Uuid::new_v4());
         let moon = account("moon");
         let first = Uuid::new_v4();
         let second = Uuid::new_v4();
-        store.bind(first, &moon, experience, 1_000);
-        store.bind(second, &moon, experience, 1_100);
+        store.bind(first, &moon, game, 1_000);
+        store.bind(second, &moon, game, 1_100);
 
         let old = store
-            .upsert(&batch(experience, Uuid::new_v4(), first, &moon), 1_200)
+            .upsert(&batch(game, Uuid::new_v4(), first, &moon), 1_200)
             .await
             .expect("old");
         assert_eq!(old.accepted, 1);
         let older = store
-            .upsert(&batch(experience, Uuid::new_v4(), first, &moon), 1_210)
+            .upsert(&batch(game, Uuid::new_v4(), first, &moon), 1_210)
             .await
             .expect("older");
         assert_eq!(older.accepted, 0);
         assert_eq!(older.refused_older, vec![moon.clone()]);
         let newer = store
-            .upsert(&batch(experience, Uuid::new_v4(), second, &moon), 1_220)
+            .upsert(&batch(game, Uuid::new_v4(), second, &moon), 1_220)
             .await
             .expect("newer");
         assert_eq!(newer.accepted, 1);
@@ -434,13 +505,13 @@ mod tests {
     #[tokio::test]
     async fn f11_an_expired_row_is_not_read_and_a_departed_player_is_removed() {
         let store = MemoryPresence::new();
-        let experience = ExperienceId::new(Uuid::new_v4());
+        let game = GameId::new(Uuid::new_v4());
         let moon = account("moon");
         let jti = Uuid::new_v4();
         let session = Uuid::new_v4();
-        store.bind(jti, &moon, experience, 1_000);
+        store.bind(jti, &moon, game, 1_000);
         store
-            .upsert(&batch(experience, session, jti, &moon), 1_000)
+            .upsert(&batch(game, session, jti, &moon), 1_000)
             .await
             .expect("upsert");
         assert_eq!(
@@ -455,6 +526,73 @@ mod tests {
         assert_eq!(
             store
                 .remove(session, std::slice::from_ref(&moon), 1_010)
+                .await
+                .expect("remove"),
+            1
+        );
+    }
+
+    /// A shard holds tickets, not accounts: the batch it sends names the `jti` and nothing else, and the row it writes
+    /// belongs to the account the origin's own launch row named. The other direction is the refusal - a ticket nobody
+    /// consumed resolves to no account and writes nothing, and a name that disagrees with the row is still refused.
+    #[tokio::test]
+    async fn f11_a_ticket_alone_resolves_to_the_account_the_launch_named() {
+        let store = MemoryPresence::new();
+        let game = GameId::new(Uuid::new_v4());
+        let moon = account("moon");
+        let jti = Uuid::new_v4();
+        let session = Uuid::new_v4();
+        store.bind(jti, &moon, game, 1_000);
+
+        let derived = Batch {
+            session,
+            game,
+            region: "eu".to_owned(),
+            is_editor: false,
+            claims: vec![(jti, None)],
+        };
+        let written = store.upsert(&derived, 1_010).await.expect("upsert");
+        assert_eq!(written.accepted, 1, "the ticket alone is enough");
+        let rows = store.for_account(&moon, 1_010).await.expect("read");
+        assert_eq!(rows.len(), 1, "and the row belongs to the launch's account");
+
+        let unknown = Batch {
+            claims: vec![(Uuid::new_v4(), None)],
+            ..derived.clone()
+        };
+        let refused = store.upsert(&unknown, 1_020).await.expect("upsert");
+        assert_eq!(
+            refused.accepted, 0,
+            "a ticket nobody consumed writes nothing"
+        );
+        assert_eq!(refused.refused_unbound.len(), 1);
+        assert!(
+            refused.refused_unbound[0].0.is_none(),
+            "and there is no name to report, because none was carried"
+        );
+
+        let stolen = Batch {
+            claims: vec![(jti, Some(account("other")))],
+            ..derived
+        };
+        let refused = store.upsert(&stolen, 1_030).await.expect("upsert");
+        assert_eq!(
+            refused.accepted, 0,
+            "a named account still has to match the row"
+        );
+
+        // The leave is the other half of the same claim, and it arrives the same way: a ticket, not a name.
+        assert_eq!(
+            store
+                .remove_claims(session, &[Uuid::new_v4()], 1_040)
+                .await
+                .expect("remove unknown"),
+            0,
+            "a ticket this session never wrote removes nothing"
+        );
+        assert_eq!(
+            store
+                .remove_claims(session, &[jti], 1_050)
                 .await
                 .expect("remove"),
             1

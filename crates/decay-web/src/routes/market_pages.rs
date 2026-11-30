@@ -1,6 +1,6 @@
-//! `/catalog` (D10): the browsable catalog and one asset's page.
+//! `/market` (D10): the browsable market and one asset's page.
 //!
-//! The list is the read `/v1/catalog` already makes, rendered as a page: the same visibility rule, the same
+//! The list is the read `/v1/market` already makes, rendered as a page: the same visibility rule, the same
 //! `(slug, id)` cursor, and the same in-memory fallback when no database is configured. An asset's page resolves
 //! by id rather than by slug, because an owner may rename a slug and a link should not stop working.
 //!
@@ -18,21 +18,19 @@ use crate::app::AppState;
 use crate::cli::first_party_garments;
 use crate::data::accounts::{AccountRow, Accounts};
 use crate::data::avatar::{AssetPin, Look, Piece, SaveOutcome};
-use crate::data::catalog::{
-    Asset, CatalogCursor, CatalogPage, CatalogQuery, PAGE_LIMIT, PgCatalog,
-};
 use crate::data::favourites::Favourites;
+use crate::data::market::{Asset, MarketCursor, MarketPage, MarketQuery, PAGE_LIMIT, PgMarket};
 use crate::error::AppError;
 use crate::render::civil_date;
-use crate::routes::catalog::viewer_account;
 use crate::routes::device::{current_session_checked, locale};
+use crate::routes::market::viewer_account;
 use crate::templates::{
     AssetDependencyRow, AssetKindContractView, AssetVersionRow, AssetView, AssetWear, AvatarStage,
-    CatalogCard, CatalogOwner, CatalogPageView, FavouriteAction, asset_page, avatar_stage_for,
-    catalog_page,
+    FavouriteAction, MarketCard, MarketOwner, MarketPageView, asset_page, avatar_stage_for,
+    market_page,
 };
 
-/// The query string `/catalog` accepts.
+/// The query string `/market` accepts.
 #[derive(Debug, Deserialize)]
 pub struct BrowseParams {
     /// Show only one kind registry entry.
@@ -45,8 +43,8 @@ pub struct BrowseParams {
     q: Option<String>,
 }
 
-/// `GET /catalog`: every visible asset, one page at a time.
-pub async fn catalog_page_endpoint(
+/// `GET /market`: every visible asset, one page at a time.
+pub async fn market_page_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(params): Query<BrowseParams>,
@@ -64,25 +62,25 @@ pub async fn catalog_page_endpoint(
         .map(str::trim)
         .filter(|q| !q.is_empty())
         .map(str::to_owned);
-    let query = CatalogQuery {
+    let query = MarketQuery {
         kind: kind.clone(),
         search: search.clone(),
         owner: None,
         viewer,
-        after: params.cursor.as_deref().and_then(CatalogCursor::parse),
+        after: params.cursor.as_deref().and_then(MarketCursor::parse),
         limit: PAGE_LIMIT,
     };
     let newest_first = params.sort.as_deref() == Some("recent");
 
     let page = if newest_first {
         match read_recent(&state, viewer, PAGE_LIMIT).await {
-            Ok(items) => CatalogPage { items, next: None },
+            Ok(items) => MarketPage { items, next: None },
             Err(PageFailure::Refused(error)) => {
-                tracing::warn!(error = %error, "the recent catalog was refused");
+                tracing::warn!(error = %error, "the recent market was refused");
                 return AppError::BadRequest.into_response();
             }
             Err(PageFailure::Unavailable(error)) => {
-                tracing::error!(error = %error, "the recent catalog could not be read");
+                tracing::error!(error = %error, "the recent market could not be read");
                 return AppError::Unavailable.into_response();
             }
         }
@@ -90,11 +88,11 @@ pub async fn catalog_page_endpoint(
         match read_page(&state, &query).await {
             Ok(page) => page,
             Err(PageFailure::Refused(error)) => {
-                tracing::warn!(error = %error, "catalog page refused");
+                tracing::warn!(error = %error, "market page refused");
                 return AppError::BadRequest.into_response();
             }
             Err(PageFailure::Unavailable(error)) => {
-                tracing::error!(error = %error, "catalog could not be read");
+                tracing::error!(error = %error, "market could not be read");
                 return AppError::Unavailable.into_response();
             }
         }
@@ -111,7 +109,7 @@ pub async fn catalog_page_endpoint(
         .next
         .as_ref()
         .map(|cursor| next_href(query.kind.as_deref(), search.as_deref(), cursor));
-    let view = CatalogPageView {
+    let view = MarketPageView {
         kind,
         query: search,
         kinds,
@@ -121,12 +119,12 @@ pub async fn catalog_page_endpoint(
     };
     respond(
         locale,
-        catalog_page(locale, &state.i18n, &state.asset_urls, &view),
+        market_page(locale, &state.i18n, &state.asset_urls, &view),
         StatusCode::OK,
     )
 }
 
-/// `GET /catalog/{id}`: one asset, its facts and its versions.
+/// `GET /market/{id}`: one asset, its facts and its versions.
 pub async fn asset_page_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -226,9 +224,9 @@ pub struct WearForm {
     pub csrf_token: String,
 }
 
-/// `POST /catalog/{id}/wear`: put a shipped garment on and open the editor.
+/// `POST /market/{id}/wear`: put a shipped garment on and open the editor.
 ///
-/// The catalog names every first-party garment, so the page that shows one can offer it. The write is an ordinary look
+/// The market names every first-party garment, so the page that shows one can offer it. The write is an ordinary look
 /// save carrying the revision it read, retried once on a conflict, so a click here cannot silently overwrite an edit
 /// somebody is making in another tab.
 pub async fn wear_endpoint(
@@ -249,7 +247,7 @@ pub async fn wear_endpoint(
         .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
     {
         // Forbidden, not a hop. `http/csrf.rs` documents a refused token as a forbidden
-        // response; a 303 to `/catalog` is indistinguishable from the success path for any
+        // response; a 303 to `/market` is indistinguishable from the success path for any
         // client that does not follow the redirect, and hides the refusal from monitoring.
         return AppError::Forbidden.into_response();
     }
@@ -375,7 +373,7 @@ fn preview_of(state: &AppState, asset: &Asset) -> Option<AvatarStage> {
     Some(avatar_stage_for(&look, &state.asset_urls))
 }
 
-/// The body a first save starts from: the platform's own, so a garment worn from the catalog always has a body.
+/// The body a first save starts from: the platform's own, so a garment worn from the market always has a body.
 fn default_body() -> Uuid {
     crate::cli::first_party_bodies()
         .first()
@@ -400,7 +398,7 @@ pub struct FavouriteForm {
     pub asset: String,
 }
 
-/// `POST /catalog/favourite`: flip one saved pointer, then return to the asset.
+/// `POST /market/favourite`: flip one saved pointer, then return to the asset.
 pub async fn favourite_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -418,7 +416,7 @@ pub async fn favourite_endpoint(
         .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
     {
         // Forbidden, not a hop. `http/csrf.rs` documents a refused token as a forbidden
-        // response; a 303 to `/catalog` is indistinguishable from the success path for any
+        // response; a 303 to `/market` is indistinguishable from the success path for any
         // client that does not follow the redirect, and hides the refusal from monitoring.
         return AppError::Forbidden.into_response();
     }
@@ -443,7 +441,7 @@ pub async fn favourite_endpoint(
         .toggle(account.id, asset, state.now())
         .await
     {
-        Ok(_) => redirect_no_store(&format!("/catalog/{asset}")),
+        Ok(_) => redirect_no_store(&format!("/market/{asset}")),
         Err(error) => {
             tracing::error!(error = %error, "favourite could not be toggled");
             AppError::Unavailable.into_response()
@@ -488,36 +486,36 @@ fn redirect_no_store(target: &str) -> Response {
 
 /// Why a page could not be read: the caller's fault, or the store's.
 enum PageFailure {
-    /// A query the catalog refuses, such as an oversized page.
-    Refused(crate::data::catalog::CatalogError),
+    /// A query the market refuses, such as an oversized page.
+    Refused(crate::data::market::MarketError),
     /// The store could not answer.
     Unavailable(crate::error::Error),
 }
 
 async fn read_page(
     state: &AppState,
-    query: &CatalogQuery,
-) -> std::result::Result<CatalogPage, PageFailure> {
+    query: &MarketQuery,
+) -> std::result::Result<MarketPage, PageFailure> {
     if let Some(db) = state.db.as_ref() {
-        match PgCatalog::new(db.pool().clone()).page(query).await {
+        match PgMarket::new(db.pool().clone()).page(query).await {
             Ok(Ok(page)) => Ok(page),
             Ok(Err(error)) => Err(PageFailure::Refused(error)),
             Err(error) => Err(PageFailure::Unavailable(error)),
         }
     } else {
-        state.catalog.page(query).map_err(PageFailure::Refused)
+        state.market.page(query).map_err(PageFailure::Refused)
     }
 }
 
 /// Every kind a reader can narrow to, read from the assets they may see rather than from a fixed list.
 async fn kinds_of(state: &AppState, viewer: Option<Uuid>) -> Vec<String> {
     let Some(db) = state.db.as_ref() else {
-        return state.catalog.kinds(viewer);
+        return state.market.kinds(viewer);
     };
-    match PgCatalog::new(db.pool().clone()).kinds(viewer).await {
+    match PgMarket::new(db.pool().clone()).kinds(viewer).await {
         Ok(kinds) => kinds,
         Err(error) => {
-            tracing::error!(error = %error, "catalog kinds could not be read");
+            tracing::error!(error = %error, "market kinds could not be read");
             Vec::new()
         }
     }
@@ -529,19 +527,19 @@ async fn read_recent(
     limit: usize,
 ) -> std::result::Result<Vec<Asset>, PageFailure> {
     if let Some(db) = state.db.as_ref() {
-        PgCatalog::new(db.pool().clone())
+        PgMarket::new(db.pool().clone())
             .recent(viewer, limit)
             .await
             .map_err(PageFailure::Unavailable)
     } else {
-        Ok(state.catalog.recent(viewer, limit))
+        Ok(state.market.recent(viewer, limit))
     }
 }
 
 /// The kind registry contract, when a database has the row. A page still renders when the registry cannot answer.
-async fn contract_of(state: &AppState, kind: &str) -> Option<crate::data::catalog::KindContract> {
+async fn contract_of(state: &AppState, kind: &str) -> Option<crate::data::market::KindContract> {
     let db = state.db.as_ref()?;
-    match PgCatalog::new(db.pool().clone()).kind_contract(kind).await {
+    match PgMarket::new(db.pool().clone()).kind_contract(kind).await {
         Ok(contract) => contract,
         Err(error) => {
             tracing::error!(error = %error, "asset kind contract could not be read");
@@ -550,7 +548,7 @@ async fn contract_of(state: &AppState, kind: &str) -> Option<crate::data::catalo
     }
 }
 
-/// The dependency closure one level out, under the catalog's visibility rule.
+/// The dependency closure one level out, under the market's visibility rule.
 async fn dependencies_of(
     state: &AppState,
     asset: Uuid,
@@ -559,7 +557,7 @@ async fn dependencies_of(
     let Some(db) = state.db.as_ref() else {
         return Vec::new();
     };
-    match PgCatalog::new(db.pool().clone())
+    match PgMarket::new(db.pool().clone())
         .dependencies(asset, viewer)
         .await
     {
@@ -567,7 +565,7 @@ async fn dependencies_of(
             .into_iter()
             .map(|dependency| AssetDependencyRow {
                 title: dependency.title,
-                href: format!("/catalog/{}", dependency.depends_on),
+                href: format!("/market/{}", dependency.depends_on),
                 linked: dependency.mode == "linked",
                 version_range: dependency.version_range,
             })
@@ -585,10 +583,10 @@ async fn read_asset(
     viewer: Option<Uuid>,
 ) -> crate::error::Result<Option<Asset>> {
     if let Some(db) = state.db.as_ref() {
-        PgCatalog::new(db.pool().clone()).find(id, viewer).await
+        PgMarket::new(db.pool().clone()).find(id, viewer).await
     } else {
         Ok(state
-            .catalog
+            .market
             .find_by_id(id)
             .filter(|asset| asset.visible_to(viewer))
             .cloned())
@@ -609,15 +607,15 @@ pub(crate) async fn owners_of(state: &AppState, items: &[Asset]) -> HashMap<Uuid
             .map(|account| (account.id, account))
             .collect(),
         Err(error) => {
-            tracing::error!(error = %error, "catalog owners could not be read");
+            tracing::error!(error = %error, "market owners could not be read");
             HashMap::new()
         }
     }
 }
 
-pub(crate) fn card(asset: &Asset, owners: &HashMap<Uuid, AccountRow>) -> CatalogCard {
-    CatalogCard {
-        href: format!("/catalog/{}", asset.id),
+pub(crate) fn card(asset: &Asset, owners: &HashMap<Uuid, AccountRow>) -> MarketCard {
+    MarketCard {
+        href: format!("/market/{}", asset.id),
         title: asset.title.clone(),
         kind: asset.kind.clone(),
         owner: owners.get(&asset.account_id).map(owner_link),
@@ -627,7 +625,7 @@ pub(crate) fn card(asset: &Asset, owners: &HashMap<Uuid, AccountRow>) -> Catalog
     }
 }
 
-fn owner_link(account: &AccountRow) -> CatalogOwner {
+fn owner_link(account: &AccountRow) -> MarketOwner {
     let name = match account.preferred_name() {
         Some(name) => name.to_owned(),
         None => account
@@ -636,7 +634,7 @@ fn owner_link(account: &AccountRow) -> CatalogOwner {
             .map(|handle| format!("@{handle}"))
             .unwrap_or_default(),
     };
-    CatalogOwner {
+    MarketOwner {
         name,
         href: account
             .handle
@@ -645,8 +643,8 @@ fn owner_link(account: &AccountRow) -> CatalogOwner {
     }
 }
 
-fn next_href(kind: Option<&str>, query: Option<&str>, cursor: &CatalogCursor) -> String {
-    let mut href = format!("/catalog?cursor={}", cursor.encode());
+fn next_href(kind: Option<&str>, query: Option<&str>, cursor: &MarketCursor) -> String {
+    let mut href = format!("/market?cursor={}", cursor.encode());
     if let Some(kind) = kind {
         href.push_str("&kind=");
         href.push_str(&encode(kind));
@@ -663,7 +661,7 @@ fn encode(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
-/// The catalog stores unix seconds; the page names a civil day.
+/// The market stores unix seconds; the page names a civil day.
 fn day(seconds: i64) -> String {
     civil_date(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000))
 }

@@ -14,23 +14,23 @@ pub enum PublicSurface {
     Root,
     /// Foundation signpost.
     Home,
-    /// Retired listings page; a permanent redirect to the catalog.
+    /// Retired listings page; a permanent redirect to the market.
     Listings,
-    /// Site-wide search over the catalog, reached from the topbar form.
+    /// Site-wide search over the market, reached from the topbar form.
     Search,
-    /// The catalog's newest view.
+    /// The market's newest view.
     Recent,
     /// The signed-in account's saved assets.
     Favourites,
-    /// Retired discovery wall; a permanent redirect to the catalog.
+    /// Retired discovery wall; a permanent redirect to the market.
     Popular,
-    /// Retired discovery wall; a permanent redirect to the catalog.
+    /// Retired discovery wall; a permanent redirect to the market.
     Trending,
-    /// Retired discovery wall; a permanent redirect to the catalog.
+    /// Retired discovery wall; a permanent redirect to the market.
     Promising,
-    /// Retired discovery wall; a permanent redirect to the catalog.
+    /// Retired discovery wall; a permanent redirect to the market.
     DiscoverRecommended,
-    /// Retired listing-category walls; permanent redirects to the catalog.
+    /// Retired listing-category walls; permanent redirects to the market.
     DiscoverySection,
     /// Numeric user profile redirect to the account's canonical handle URL.
     User,
@@ -50,7 +50,7 @@ pub enum PublicSurface {
     CharacterPresetDelete,
     /// Restore an earlier look from the revision history.
     CharacterRevisionRestore,
-    /// The exchange catalog shell.
+    /// The exchange market shell.
     Exchange,
     /// Numeric game placeholder redirect.
     Game,
@@ -82,6 +82,8 @@ pub enum PublicSurface {
     DeviceStatus,
     /// Revoke an editor's refresh chain from the editor itself (A2).
     DeviceRevoke,
+    /// Mint the device token a shard handshake carries, bound to this device's key (`R-DELEGATED-KEYS`).
+    DevicePlacementToken,
     /// Approve an editor from a signed-in browser (A2).
     DeviceApprove,
     /// Account, storage, sessions and erasure, as one page with tabs (A3).
@@ -116,24 +118,35 @@ pub enum PublicSurface {
     PublishTicket,
     /// Reserve storage for a batch of objects (A7).
     UploadReserve,
-    /// The asset catalog read API (D1).
-    Catalog,
-    /// The browsable catalog of published assets.
-    Catalogue,
+    /// Publish one head: compare-and-swap on the previous manifest hash (R-MANIFEST-PUBLISH).
+    PublishManifest,
+    /// One game's current head, which is the name -> manifest hash a launcher reads.
+    GameManifest,
+    /// The asset market read API (D1).
+    Market,
+    /// The browsable market of published assets.
+    MarketPage,
     /// One asset's page.
     AssetPage,
     /// Save or unsave one asset.
     Favourite,
-    /// Wear one of the platform's garments from its catalog page.
+    /// Wear one of the platform's garments from its market page.
     WearAsset,
-    /// Every visible published experience, one page at a time.
-    Experiences,
-    /// One experience's page, its documents and its launch form.
-    ExperiencePage,
-    /// Mint one launch code from an experience page.
-    ExperiencePlay,
+    /// Every visible published game, one page at a time.
+    Games,
+    /// Claim a name, posted from the form on the list page: the publish path's first step.
+    ///
+    /// It is its own path rather than a second verb on `/games`, because two surfaces on one path would make
+    /// one address mean a public read and a session write at once, and the register cannot describe both.
+    ClaimGame,
+    /// Claim a name over JSON for an editor or a script: the same step, one content type.
+    CreateGame,
+    /// One game's page, its documents and its launch form, addressed by its number. The name after it is cosmetic.
+    GamePage,
+    /// Mint one launch code from a game's page.
+    GamePlay,
     /// Finish a launch after signing in: the same attempt, a fresh code (G5).
-    ExperiencePlayResume,
+    GamePlayResume,
     /// The friends list and the form that sends a request.
     Friends,
     /// Incoming friend requests, which is the same page.
@@ -152,7 +165,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 69] = [
+    pub const ALL: [Self; 74] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -189,6 +202,7 @@ impl PublicSurface {
         Self::DeviceRefresh,
         Self::DeviceStatus,
         Self::DeviceRevoke,
+        Self::DevicePlacementToken,
         Self::DeviceApprove,
         Self::Settings,
         Self::SettingsExport,
@@ -206,15 +220,19 @@ impl PublicSurface {
         Self::CreatorAnalytics,
         Self::PublishTicket,
         Self::UploadReserve,
-        Self::Catalog,
-        Self::Catalogue,
+        Self::PublishManifest,
+        Self::GameManifest,
+        Self::Market,
+        Self::MarketPage,
         Self::AssetPage,
         Self::Favourite,
         Self::WearAsset,
-        Self::Experiences,
-        Self::ExperiencePage,
-        Self::ExperiencePlay,
-        Self::ExperiencePlayResume,
+        Self::Games,
+        Self::ClaimGame,
+        Self::CreateGame,
+        Self::GamePage,
+        Self::GamePlay,
+        Self::GamePlayResume,
         Self::Friends,
         Self::FriendRequests,
         Self::FriendRequest,
@@ -264,6 +282,7 @@ impl PublicSurface {
             Self::DeviceRefresh => "/v1/editor/device/refresh",
             Self::DeviceStatus => "/v1/editor/device/status",
             Self::DeviceRevoke => "/v1/editor/device/revoke",
+            Self::DevicePlacementToken => "/v1/editor/device/placement-token",
             Self::DeviceApprove => "/auth/device",
             Self::Settings => "/settings",
             Self::SettingsExport => "/settings/export",
@@ -281,15 +300,19 @@ impl PublicSurface {
             Self::CreatorAnalytics => "/creators/{handle}/analytics",
             Self::PublishTicket => "/v1/publish/ticket",
             Self::UploadReserve => "/v1/upload/reserve",
-            Self::Catalog => "/v1/catalog",
-            Self::Catalogue => "/catalog",
-            Self::AssetPage => "/catalog/{id}",
-            Self::WearAsset => "/catalog/{id}/wear",
-            Self::Favourite => "/catalog/favourite",
-            Self::Experiences => "/experiences",
-            Self::ExperiencePage => "/experiences/{handle}",
-            Self::ExperiencePlay => "/experiences/{handle}/play",
-            Self::ExperiencePlayResume => "/experiences/{handle}/play/resume",
+            Self::PublishManifest => "/v1/publish/manifest",
+            Self::GameManifest => "/v1/games/{handle}/manifest",
+            Self::Market => "/v1/market",
+            Self::MarketPage => "/market",
+            Self::AssetPage => "/market/{id}",
+            Self::WearAsset => "/market/{id}/wear",
+            Self::Favourite => "/market/favourite",
+            Self::Games => "/games",
+            Self::ClaimGame => "/claim",
+            Self::CreateGame => "/v1/games",
+            Self::GamePage => "/games/{number}/{handle}",
+            Self::GamePlay => "/games/{number}/{handle}/play",
+            Self::GamePlayResume => "/games/{number}/{handle}/play/resume",
             Self::Friends => "/friends",
             Self::FriendRequests => "/friends/requests",
             Self::FriendRequest => "/friends/request",
@@ -336,7 +359,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 69);
+        assert_eq!(PublicSurface::ALL.len(), 74);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

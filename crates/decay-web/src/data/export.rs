@@ -152,7 +152,7 @@ SELECT jsonb_build_object(
         ON o.id = CASE WHEN f.follower = $1 THEN f.followed ELSE f.follower END
      WHERE f.follower = $1 OR f.followed = $1
   ), '[]'::jsonb),
-  'experiences', COALESCE((
+  'games', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
       'id', e.id,
       'handle', e.handle,
@@ -162,26 +162,26 @@ SELECT jsonb_build_object(
       'asset_id', e.asset_id,
       'look_hash', e.look_hash
     ) ORDER BY e.created_at, e.id)
-      FROM experience e
+      FROM game e
      WHERE e.account_id = $1
   ), '[]'::jsonb),
   'storage_objects', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
-      'experience_id', o.experience_id,
+      'game_id', o.game_id,
       'hash', o.hash,
       'bytes', o.bytes,
       'refcount', o.refcount,
       'committed_at', o.committed_at,
       'reclaim_after', o.reclaim_after
-    ) ORDER BY o.committed_at, o.experience_id, o.hash)
+    ) ORDER BY o.committed_at, o.game_id, o.hash)
       FROM storage_object o
-      JOIN experience e ON e.id = o.experience_id
+      JOIN game e ON e.id = o.game_id
      WHERE e.account_id = $1
   ), '[]'::jsonb),
   'storage_reservations', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
       'id', r.id,
-      'experience_id', r.experience_id,
+      'game_id', r.game_id,
       'hash', r.hash,
       'bytes', r.bytes,
       'window_start', r.window_start,

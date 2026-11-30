@@ -3,7 +3,7 @@
 `.textfield` already had the design the reference sketches: a gradient edge drawn with
 `background-clip: padding-box/border-box`, a fill two steps above the canvas, a brightening edge on
 hover and a brighter one on focus. It was applied by class, so a `<select>` in the editor and the
-catalogue looked like a different product, and the edges were literal hexes rather than tokens.
+market looked like a different product, and the edges were literal hexes rather than tokens.
 
 This retokenises those hexes and puts the same treatment on the elements themselves - `select` and
 every typed input - so a page cannot opt out by forgetting a class. It also adds the two pieces the
@@ -49,7 +49,7 @@ def stack(fill_top, fill_bottom, edge_top, edge_bottom, chevron):
 
 CONTROL = """
 /* ---- One control, by element ------------------------------------------------------------------------------------
- * A select is not a different object from a typed field. The editor's wardrobe, the catalogue's filters and the
+ * A select is not a different object from a typed field. The editor's wardrobe, the market's filters and the
  * sign-in card show the same fill, the same gradient edge and the same two steps of brightening, because the rule is
  * on the element and a page cannot forget to ask for it. The chevron is two gradients rather than an SVG, so no
  * literal colour and no extra element ride along with it. */

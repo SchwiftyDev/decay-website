@@ -1,8 +1,8 @@
-//! Publish tickets (A7): the start of an upload, bound to one account and one experience.
+//! Publish tickets (A7): the start of an upload, bound to one account and one game.
 //!
-//! The ticket is a web-local MAC, never a platform signing key. It names the account, the experience, the byte ceiling
+//! The ticket is a web-local MAC, never a platform signing key. It names the account, the game, the byte ceiling
 //! and an expiry; the reservation endpoint verifies it before touching the ledger, and the stamp means a captured ticket
-//! cannot be re-pointed at another experience or extended. The ticket authorises the start, not the bytes: the publish
+//! cannot be re-pointed at another game or extended. The ticket authorises the start, not the bytes: the publish
 //! worker still enforces the cap and the hash while it streams.
 //!
 //! @requirements F-09, F-23
@@ -27,8 +27,8 @@ pub const PLATFORM_STORAGE_CAP: i64 = 8 * 1024 * 1_048_576;
 pub struct Ticket {
     /// The account the upload belongs to.
     pub account: Uuid,
-    /// The experience it may write.
-    pub experience: Uuid,
+    /// The game it may write.
+    pub game: Uuid,
     /// Total bytes this ticket starts.
     pub max_bytes: i64,
     /// Unique ticket identity.
@@ -50,18 +50,12 @@ impl TicketSigner {
         Self { key }
     }
 
-    /// Mint a ticket for one account and experience, returning the opaque value and the claims.
+    /// Mint a ticket for one account and game, returning the opaque value and the claims.
     #[must_use]
-    pub fn mint(
-        &self,
-        account: Uuid,
-        experience: Uuid,
-        max_bytes: i64,
-        now: i64,
-    ) -> (String, Ticket) {
+    pub fn mint(&self, account: Uuid, game: Uuid, max_bytes: i64, now: i64) -> (String, Ticket) {
         let ticket = Ticket {
             account,
-            experience,
+            game,
             max_bytes,
             jti: Uuid::new_v4(),
             exp: now.saturating_add(TICKET_TTL_SECS),
@@ -112,7 +106,7 @@ impl std::fmt::Debug for TicketSigner {
 
 /// One published head: the manifest a launcher fetches, the document a shard loads, where those bytes live, and the
 /// creator key that signed the manifest. Hashes are 64 lowercase hex and the signature is 128 hex - Ed25519 over the
-/// manifest bytes - which is the shape `experience_manifest` enforces, so a value that reaches this struct was bounded by
+/// manifest bytes - which is the shape `game_manifest` enforces, so a value that reaches this struct was bounded by
 /// the database as well as by the route.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ManifestHead {
@@ -157,9 +151,9 @@ pub enum HeadOutcome {
     Conflict(Option<ManifestHead>),
 }
 
-/// The published head per experience, and the compare-and-swap that writes it.
+/// The published head per game, and the compare-and-swap that writes it.
 ///
-/// One table for the head and one append-only table for every hash the experience has ever published. The second exists
+/// One table for the head and one append-only table for every hash the game has ever published. The second exists
 /// for retention rather than for history: a head move does not release the previous bundle's objects, so a shard still
 /// running the old manifest keeps its bytes, and `docs/capacity.md`'s neighbouring row is not the only place that promise
 /// is kept.
@@ -175,8 +169,8 @@ impl Manifests {
         Self { pool }
     }
 
-    /// The current head, or `None` when the experience has never been published.
-    pub async fn head(&self, experience: Uuid) -> Result<Option<ManifestHead>> {
+    /// The current head, or `None` when the game has never been published.
+    pub async fn head(&self, game: Uuid) -> Result<Option<ManifestHead>> {
         type Row = (
             String,
             String,
@@ -188,9 +182,9 @@ impl Manifests {
         );
         let row: Option<Row> = sqlx::query_as(
             "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
-             FROM experience_manifest WHERE experience_id = $1",
+             FROM game_manifest WHERE game_id = $1",
         )
-        .bind(experience)
+        .bind(game)
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.map(
@@ -216,7 +210,7 @@ impl Manifests {
     /// first became the head.
     pub async fn publish(
         &self,
-        experience: Uuid,
+        game: Uuid,
         head: &ManifestHead,
         hosting: &HostingFacts,
     ) -> Result<HeadOutcome> {
@@ -232,9 +226,9 @@ impl Manifests {
         let mut transaction = self.pool.begin().await?;
         let current: Option<Row> = sqlx::query_as(
             "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
-             FROM experience_manifest WHERE experience_id = $1 FOR UPDATE",
+             FROM game_manifest WHERE game_id = $1 FOR UPDATE",
         )
-        .bind(experience)
+        .bind(game)
         .fetch_optional(&mut *transaction)
         .await?;
 
@@ -258,11 +252,11 @@ impl Manifests {
         }
 
         sqlx::query(
-            "INSERT INTO experience_manifest \
-                 (experience_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at, \
+            "INSERT INTO game_manifest \
+                 (game_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at, \
                   host, listing, directory) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
-             ON CONFLICT (experience_id) DO UPDATE SET \
+             ON CONFLICT (game_id) DO UPDATE SET \
                  manifest_hash = EXCLUDED.manifest_hash, \
                  document_hash = EXCLUDED.document_hash, \
                  previous_hash = EXCLUDED.previous_hash, \
@@ -272,10 +266,10 @@ impl Manifests {
                  host          = EXCLUDED.host, \
                  listing       = EXCLUDED.listing, \
                  directory     = EXCLUDED.directory, \
-                 published_at  = CASE WHEN experience_manifest.manifest_hash = EXCLUDED.manifest_hash \
-                                      THEN experience_manifest.published_at ELSE EXCLUDED.published_at END",
+                 published_at  = CASE WHEN game_manifest.manifest_hash = EXCLUDED.manifest_hash \
+                                      THEN game_manifest.published_at ELSE EXCLUDED.published_at END",
         )
-        .bind(experience)
+        .bind(game)
         .bind(&head.manifest)
         .bind(&head.document)
         .bind(&head.previous)
@@ -291,10 +285,10 @@ impl Manifests {
 
         if stored.as_deref() != Some(head.manifest.as_str()) {
             sqlx::query(
-                "INSERT INTO experience_manifest_history \
-                     (experience_id, manifest_hash, document_hash, published_at) VALUES ($1, $2, $3, $4)",
+                "INSERT INTO game_manifest_history \
+                     (game_id, manifest_hash, document_hash, published_at) VALUES ($1, $2, $3, $4)",
             )
-            .bind(experience)
+            .bind(game)
             .bind(&head.manifest)
             .bind(&head.document)
             .bind(head.published_at)
@@ -305,9 +299,9 @@ impl Manifests {
         // echoing what the caller wrote would report a `published_at` the table does not hold.
         let stored: Row = sqlx::query_as(
             "SELECT manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at \
-             FROM experience_manifest WHERE experience_id = $1",
+             FROM game_manifest WHERE game_id = $1",
         )
-        .bind(experience)
+        .bind(game)
         .fetch_one(&mut *transaction)
         .await?;
         transaction.commit().await?;
@@ -336,8 +330,8 @@ mod tests {
     fn f23_a_ticket_round_trips_and_expires() {
         let signer = signer();
         let account = Uuid::new_v4();
-        let experience = Uuid::new_v4();
-        let (value, ticket) = signer.mint(account, experience, 1_000, 5_000);
+        let game = Uuid::new_v4();
+        let (value, ticket) = signer.mint(account, game, 1_000, 5_000);
         assert_eq!(
             signer.open(&value, 5_001),
             Some(ticket.clone()),
@@ -345,7 +339,7 @@ mod tests {
         );
         assert!(signer.open(&value, 5_000 + TICKET_TTL_SECS).is_none());
         assert_eq!(ticket.account, account);
-        assert_eq!(ticket.experience, experience);
+        assert_eq!(ticket.game, game);
     }
 
     #[test]

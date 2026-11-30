@@ -1,6 +1,6 @@
 //! Externalized strings, locale negotiation and pseudo-localization.
 //!
-//! User-visible copy never lives in Rust or HTML. Catalogs are compiled into
+//! User-visible copy never lives in Rust or HTML. Markets are compiled into
 //! the binary, so a missing file is a build error rather than a 500. Pseudo
 //! locale expansion is generated in-process for CI screenshots and overflow
 //! checks; it is never enabled in production.
@@ -80,20 +80,20 @@ impl Direction {
 }
 
 #[derive(Deserialize)]
-struct CatalogFile {
+struct MarketFile {
     messages: BTreeMap<String, String>,
 }
 
-/// Loaded message catalogs.
+/// Loaded message markets.
 #[derive(Debug)]
 pub struct I18n {
     default: Locale,
     pseudo_enabled: bool,
-    catalogs: BTreeMap<Locale, BTreeMap<String, String>>,
+    markets: BTreeMap<Locale, BTreeMap<String, String>>,
 }
 
 impl I18n {
-    /// Build from compiled-in catalogs.
+    /// Build from compiled-in markets.
     pub fn builtin(default_tag: &str, pseudo_enabled: bool) -> Result<Self> {
         let default = Locale::from_tag(default_tag)
             .ok_or_else(|| Error::Config(format!("unsupported default locale: {default_tag}")))?;
@@ -102,20 +102,20 @@ impl I18n {
                 "pseudo locale cannot be the production default".to_owned(),
             ));
         }
-        let english: CatalogFile = toml::from_str(include_str!("../../i18n/en.toml"))
-            .map_err(|error| Error::Config(format!("invalid en catalog: {error}")))?;
+        let english: MarketFile = toml::from_str(include_str!("../../i18n/en.toml"))
+            .map_err(|error| Error::Config(format!("invalid en market: {error}")))?;
         let pseudo: BTreeMap<String, String> = english
             .messages
             .iter()
             .map(|(key, value)| (key.clone(), pseudoize(value)))
             .collect();
-        let mut catalogs = BTreeMap::new();
-        catalogs.insert(Locale::En, english.messages);
-        catalogs.insert(Locale::Pseudo, pseudo);
+        let mut markets = BTreeMap::new();
+        markets.insert(Locale::En, english.messages);
+        markets.insert(Locale::Pseudo, pseudo);
         Ok(Self {
             default,
             pseudo_enabled,
-            catalogs,
+            markets,
         })
     }
 
@@ -173,11 +173,11 @@ impl I18n {
     /// Look up a message. Missing keys are visible in development and logged.
     #[must_use]
     pub fn t<'a>(&'a self, locale: Locale, key: &str) -> Cow<'a, str> {
-        let catalog = self
-            .catalogs
+        let market = self
+            .markets
             .get(&locale)
-            .or_else(|| self.catalogs.get(&self.default));
-        if let Some(message) = catalog.and_then(|messages| messages.get(key)) {
+            .or_else(|| self.markets.get(&self.default));
+        if let Some(message) = market.and_then(|messages| messages.get(key)) {
             Cow::Borrowed(message)
         } else {
             tracing::warn!(locale = locale.tag(), key, "missing translation");
@@ -201,10 +201,10 @@ impl I18n {
         message
     }
 
-    /// All message keys in a catalog. Used by translation and traceability CI.
+    /// All message keys in a market. Used by translation and traceability CI.
     #[must_use]
     pub fn keys(&self, locale: Locale) -> Vec<&str> {
-        self.catalogs
+        self.markets
             .get(&locale)
             .map(|messages| messages.keys().map(String::as_str).collect())
             .unwrap_or_default()
@@ -278,7 +278,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn f14_locale_negotiation_and_pseudo_catalog() {
+    fn f14_locale_negotiation_and_pseudo_market() {
         let i18n = I18n::builtin("en", false).unwrap();
         assert_eq!(
             i18n.negotiate(Some("fr-FR,fr;q=0.9,en-US;q=0.5")),

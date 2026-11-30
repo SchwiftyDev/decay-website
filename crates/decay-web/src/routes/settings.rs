@@ -23,8 +23,8 @@ use crate::auth::password::{
 };
 use crate::auth::session::{Session, SessionToken, clear_session_cookie, clear_viewer_hint_cookie};
 use crate::data::accounts::Accounts;
-use crate::data::catalog::PgCatalog;
 use crate::data::export::{EXPORT_VERSION, export_account};
+use crate::data::market::PgMarket;
 use crate::data::storage::Storage;
 use crate::error::AppError;
 use crate::render::civil_date;
@@ -593,7 +593,7 @@ pub async fn change_password_endpoint(
 }
 
 /// Check the parts of a change that do not need a store. Returning a key rather than a sentence keeps the copy in
-/// the catalog.
+/// the market.
 fn validate_change(
     policy: &PasswordPolicy,
     new_password: &str,
@@ -671,7 +671,7 @@ async fn usage_of(
             return Err(AppError::Unavailable.into_response());
         }
     };
-    let published = match PgCatalog::new(db.pool().clone()).usage(account).await {
+    let published = match PgMarket::new(db.pool().clone()).usage(account).await {
         Ok(published) => published,
         Err(error) => {
             tracing::error!(error = %error, "asset usage could not be read for settings");
@@ -681,8 +681,8 @@ async fn usage_of(
     Ok(SettingsUsage {
         assets: published.assets,
         asset_bytes: published.bytes,
-        experiences: stored.account_experiences,
-        objects: stored.experience_objects,
+        games: stored.account_games,
+        objects: stored.game_objects,
         committed: stored.account_committed,
         reserved: stored.account_reserved,
     })

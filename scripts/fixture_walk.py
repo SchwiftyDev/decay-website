@@ -41,13 +41,16 @@ SEEDABLE = {"empty": "empty", "one": "one", "full": "full"}
 # the CSRF check is never reached. The token is a forgery on purpose: what is being measured
 # is that the handler refuses it with 403 rather than redirecting.
 POST_BODIES = {
+    # The claim form posts the name and a token; a token-only body is a 422 from the extractor and
+    # never reaches the CSRF check, which is the mistake this table exists to stop repeating.
+    "claim": "csrf_token=forged&handle=nobody",
     "friends/request": "csrf_token=forged&handle=nobody",
     "friends/accept": "csrf_token=forged&account=00000000-0000-0000-0000-000000000000",
     "friends/remove": "csrf_token=forged&account=00000000-0000-0000-0000-000000000000",
     "settings/signout-all": "csrf_token=forged",
     # The field is `asset`, not `id`: a body with the wrong name is a 422 from the extractor and
     # never reaches the CSRF check, which is exactly what happened on the first attempt.
-    "catalog/favourite": "csrf_token=forged&asset=00000000-0000-0000-0000-000000000000",
+    "market/favourite": "csrf_token=forged&asset=00000000-0000-0000-0000-000000000000",
     # `number`, not `handle` or `id`: FollowForm names the profile's public number.
     "users/follow": "csrf_token=forged&number=1",
     "users/unfollow": "csrf_token=forged&number=1",
@@ -99,7 +102,7 @@ def main() -> int:
     parser.add_argument("--states", default="empty,one,full,unauthorised",
                         help="which states to walk; a public surface has no unauthorised state")
     parser.add_argument("--clean-each", action="store_true",
-                        help="clear the fixtures before each state, so a global surface such as /catalog can be empty")
+                        help="clear the fixtures before each state, so a global surface such as /market can be empty")
     parser.add_argument("--allow-redirect", action="store_true",
                         help="record a 3xx as the answer, for routes that only redirect such as /users/me")
     parser.add_argument("--refused-posts", default="",

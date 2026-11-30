@@ -1,10 +1,10 @@
-//! `/search` (F-25): one query over games, catalog items and people.
+//! `/search` (F-25): one query over games, market items and people.
 //!
-//! The search box in the header has always posted here, and the handler behind it was the catalog's
-//! page read — so a search could not find a published experience or an account, and the only way to
-//! see a body was to have narrowed the catalog to that kind first. The box asks one question, so it
+//! The search box in the header has always posted here, and the handler behind it was the market's
+//! page read — so a search could not find a published game or an account, and the only way to
+//! see a body was to have narrowed the market to that kind first. The box asks one question, so it
 //! gets one answer: every kind of thing this site holds, ranked together, each result linking to the
-//! page that owns it. The catalog keeps its own kind filter, which is browsing rather than searching.
+//! page that owns it. The market keeps its own kind filter, which is browsing rather than searching.
 //!
 //! With no query the page is the form and a sentence, which is also the honest page when the site has
 //! nothing to find.
@@ -20,8 +20,8 @@ use crate::app::AppState;
 use crate::data::search;
 use crate::error::AppError;
 use crate::render::PAGE_CACHE;
-use crate::routes::catalog::viewer_account;
 use crate::routes::device::locale;
+use crate::routes::market::viewer_account;
 use crate::templates::{SearchHit, SearchView, search_page};
 
 /// The query string the page accepts.

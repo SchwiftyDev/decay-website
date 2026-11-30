@@ -17,8 +17,8 @@ UA = {
 }
 SEEDS = [
     "/", "/home", "/about", "/news", "/help", "/privacy", "/terms", "/cookies",
-    "/login", "/signup", "/catalog", "/search", "/search?q=body", "/character",
-    "/friends", "/settings", "/experiences", "/users/1/decay",
+    "/login", "/signup", "/market", "/search", "/search?q=body", "/character",
+    "/friends", "/settings", "/games", "/users/1/decay",
     "/auth/discord/start", "/404-page-that-does-not-exist",
 ]
 LINK = re.compile(rb'(?:href|src|action)="([^"#]+)"')

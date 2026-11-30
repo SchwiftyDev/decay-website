@@ -101,10 +101,39 @@ pub struct Settings {
     /// Sign-in providers other than a password.
     #[serde(default)]
     pub auth: Option<AuthConfig>,
+    /// Where a launcher asks for a seat, when this deployment places through a host authority.
+    ///
+    /// Absent means the origin names no authority and the launcher must know its own destination (a LAN game, a
+    /// shard a person runs by hand). Present means the exchange hands every launch the endpoint to ask, which is the
+    /// whole of "a creator hosts their world and the site only says where it is": the origin holds no seat, mints no
+    /// ticket, and the creator's gateway does both.
+    #[serde(default)]
+    pub authority: Option<AuthorityConfig>,
     /// Development-only fault injection: exact request paths that answer 503. Empty in every
     /// deployment, and production refuses to load a configuration that sets it.
     #[serde(default)]
     pub fault_paths: Vec<String>,
+}
+
+/// The host authority a launcher is told to ask (`R-AUTHORITY`).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuthorityConfig {
+    /// What kind of authority it is. Only `gateway` can be named here: `local` is the game hosting itself, which the
+    /// site cannot describe for a machine it has never seen, and `origin` is a deployment where the site itself places,
+    /// which would put metered CPU in the trust path this whole design avoids.
+    pub kind: AuthorityKind,
+    /// `a.b.c.d:port`, the one spelling `protocol/join_file.h` accepts on the other side. No scheme, no path, no name:
+    /// a name would be a second resolver, and the launcher has none.
+    pub url: String,
+}
+
+/// The authority kinds a deployment may name today.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AuthorityKind {
+    /// A creator's gateway: it decides placement and mints the ticket.
+    Gateway,
 }
 
 /// External sign-in providers.
@@ -198,6 +227,54 @@ impl DatabaseConfig {
     }
 }
 
+/// Whether this deployment sits behind the router Worker (`R-EDGE-SIGNATURE`).
+///
+/// The mode is the setting, not the presence of a key. A self-hosted origin has no Worker to sign with, and that
+/// has to be said rather than inferred from an empty variable: otherwise one absence means "no edge yet" on a
+/// laptop and "the door is open" on a server, and the operator of the second cannot tell which they got.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeMode {
+    /// Enforce when a key is configured; serve unsigned requests when none is, and say so at boot.
+    #[default]
+    Auto,
+    /// An edge signs this origin's requests, so a missing key is a misconfiguration rather than a choice.
+    Required,
+    /// There is no edge in front of this origin; every request is trusted.
+    Off,
+}
+
+impl EdgeMode {
+    /// The spelling the environment and the boot line use.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Required => "required",
+            Self::Off => "off",
+        }
+    }
+}
+
+/// The resolved edge posture, after the mode and the key have been read together.
+pub enum EdgePolicy {
+    /// No edge in front of this origin; unsigned dynamic requests are served.
+    Off,
+    /// Every dynamic request must carry a signature made with this key.
+    Enforce(LocalKey),
+}
+
+impl std::fmt::Debug for EdgePolicy {
+    /// Names the posture without printing the key: the enum reaches logs and test failures, and a secret in a
+    /// log line is a secret that has left the file `R-SECRETS-LOCAL` keeps it in.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Off => formatter.write_str("Off"),
+            Self::Enforce(_) => formatter.write_str("Enforce(<key>)"),
+        }
+    }
+}
+
 /// Sessions, CSRF and request limits.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -212,10 +289,13 @@ pub struct SecurityConfig {
     pub csrf_ttl_secs: i64,
     /// Web-local CSRF signing key. This is never a platform signing key.
     pub csrf_key: Option<SecretString>,
-    /// Shared secret the router Worker signs dynamic requests with (P2). Absent disables the check outside
-    /// production, where the origin is the only door and there is nothing to refuse.
+    /// Shared secret the router Worker signs dynamic requests with (P2).
     #[serde(default)]
     pub edge_hmac_key: Option<SecretString>,
+    /// How this deployment relates to its edge. `auto` follows the key; `required` refuses to start without one;
+    /// `off` says there is no edge even if a key is present. See [`EdgeMode`].
+    #[serde(default)]
+    pub edge_mode: EdgeMode,
     /// Shared secret a shard signs presence batches with (A5). Absent disables ingestion; writes answer 503 rather
     /// than accepting unauthenticated claims.
     #[serde(default)]
@@ -245,6 +325,28 @@ impl SecurityConfig {
             .as_ref()
             .map(|secret| LocalKey::parse_encoded(secret.expose_secret()))
             .transpose()
+    }
+
+    /// The resolved edge posture: the mode decides, and the key is only what it enforces with.
+    ///
+    /// `required` without a key is an error here rather than a surprise at the first request, because the mode is
+    /// a statement that something signs this origin's traffic and an unenforced one is the state the ruling exists
+    /// to end. `off` wins over a configured key, so "there is no edge here" cannot be overwritten by a leftover
+    /// secret in the environment.
+    pub fn edge_policy(&self) -> Result<EdgePolicy> {
+        let key = self.edge_key()?;
+        match (self.edge_mode, key) {
+            // Both spellings of "no edge": `off` says it even when a key exists, and `auto` without one follows
+            // the absence. `required` is the only mode that refuses (below), which is the whole point of it.
+            (EdgeMode::Off, _) | (EdgeMode::Auto, None) => Ok(EdgePolicy::Off),
+            (_, Some(key)) => Ok(EdgePolicy::Enforce(key)),
+            (EdgeMode::Required, None) => Err(Error::Config(
+                "security.edge_mode = required needs security.edge_hmac_key (or DECAY_EDGE_HMAC_KEY): the \
+                 mode says an edge signs this origin's requests, so a missing key is a misconfiguration, not \
+                 'there is no edge' (say security.edge_mode = \"off\" for that)"
+                    .to_owned(),
+            )),
+        }
     }
 
     /// Parse the edge signature secret. Empty is absent, not a zero key.
@@ -359,6 +461,7 @@ impl Settings {
             "DECAY_LOG_FORMAT",
             "DECAY_STATIC_DIR",
             "DECAY_EDGE_HMAC_KEY",
+            "DECAY_EDGE_MODE",
             "DECAY_PRESENCE_KEY",
             "DECAY_PUBLISH_KEY",
             "DECAY_FAULT_PATHS",
@@ -421,6 +524,18 @@ impl Settings {
         if let Some(value) = non_empty(env, "DECAY_EDGE_HMAC_KEY") {
             self.security.edge_hmac_key = Some(value.to_owned().into());
         }
+        if let Some(value) = non_empty(env, "DECAY_EDGE_MODE") {
+            self.security.edge_mode = match value {
+                "auto" => EdgeMode::Auto,
+                "required" => EdgeMode::Required,
+                "off" => EdgeMode::Off,
+                other => {
+                    return Err(Error::Config(format!(
+                        "DECAY_EDGE_MODE must be auto, required or off, got {other}"
+                    )));
+                }
+            };
+        }
         if let Some(value) = non_empty(env, "DECAY_PRESENCE_KEY") {
             self.security.presence_hmac_key = Some(value.to_owned().into());
         }
@@ -446,6 +561,7 @@ impl Settings {
             )));
         }
         self.validate_server()?;
+        self.validate_authority()?;
         self.validate_database()?;
         self.validate_security()?;
         self.validate_features(now_unix)?;
@@ -515,6 +631,19 @@ impl Settings {
                     "server.trusted_proxies must not contain 0.0.0.0/0 or ::/0".to_owned(),
                 ));
             }
+        }
+        Ok(())
+    }
+
+    fn validate_authority(&self) -> Result<()> {
+        let Some(authority) = self.authority.as_ref() else {
+            return Ok(());
+        };
+        if !is_ipv4_endpoint(&authority.url) {
+            return Err(Error::Config(format!(
+                "authority.url must be an IPv4 literal with a port, got {}",
+                authority.url
+            )));
         }
         Ok(())
     }
@@ -596,7 +725,9 @@ impl Settings {
             ));
         }
         let _ = security.csrf_key()?;
-        let _ = security.edge_key()?;
+        // The posture, not the key: `required` without a key is refused in every environment, and `off` with one
+        // is the operator's answer rather than a parse failure.
+        let _ = security.edge_policy()?;
         let _ = security.presence_key()?;
         let _ = security.publish_key()?;
         Ok(())
@@ -656,10 +787,15 @@ impl Settings {
                 "production requires security.csrf_key (or DECAY_CSRF_KEY)".to_owned(),
             ));
         }
-        if self.security.edge_key()?.is_none() {
+        // A production origin behind the Worker enforces; a self-hosted one says so with `off` and is trusted by
+        // construction. What production does not accept is leaving the question unanswered: `auto` with no key
+        // means "not yet" on a laptop and would mean "trust everything" here.
+        let edge = self.security.edge_policy()?;
+        if matches!(edge, EdgePolicy::Off) && self.security.edge_mode != EdgeMode::Off {
             return Err(Error::Config(
-                "production requires security.edge_hmac_key (or DECAY_EDGE_HMAC_KEY): the origin must refuse \
-                 requests that did not come through the router Worker"
+                "production requires an edge posture: security.edge_hmac_key (or DECAY_EDGE_HMAC_KEY) so the \
+                 origin refuses requests that did not come through the router Worker, or an explicit \
+                 security.edge_mode = \"off\" saying this origin has no edge in front of it"
                     .to_owned(),
             ));
         }
@@ -711,6 +847,24 @@ fn non_empty<'a>(env: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str
         .map(String::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty())
+}
+
+/// `a.b.c.d:port`, the one spelling `protocol/join_file.h` accepts: a literal with a port, no scheme, no path, no name.
+///
+/// Written here rather than reusing the URL parser because a URL accepts `gateway.example:40841` and an empty port,
+/// and a configuration this role boots with has to be one the launcher's own parser will take - a typo that starts the
+/// site and is refused by every launcher is the failure mode that takes an afternoon to find.
+fn is_ipv4_endpoint(text: &str) -> bool {
+    let Some((host, port)) = text.rsplit_once(':') else {
+        return false;
+    };
+    if port.is_empty() || port.len() > 5 || !port.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(port) = port.parse::<u16>() else {
+        return false;
+    };
+    port != 0 && host.parse::<std::net::Ipv4Addr>().is_ok()
 }
 
 fn looks_like_platform_key_material(key: &str) -> bool {
@@ -814,6 +968,61 @@ mod tests {
     }
 
     #[test]
+    fn authority_is_a_literal_endpoint_or_absent() {
+        let mut settings: Settings =
+            toml::from_str(&development_toml()).expect("development config parses");
+        settings
+            .validate_at(1_700_000_000)
+            .expect("a deployment with no authority is legal");
+        assert!(settings.authority.is_none());
+
+        settings.authority = Some(AuthorityConfig {
+            kind: AuthorityKind::Gateway,
+            url: "203.0.113.7:40841".to_owned(),
+        });
+        settings
+            .validate_authority()
+            .expect("an IPv4 literal with a port is the spelling the join file takes");
+
+        for bad in [
+            "gateway.example:40841",
+            "203.0.113.7",
+            "203.0.113.7:0",
+            "203.0.113.7:70000",
+            "http://203.0.113.7:40841",
+            "203.0.113.7:4084a",
+            "203.0.113.7:40841/v1",
+        ] {
+            settings.authority = Some(AuthorityConfig {
+                kind: AuthorityKind::Gateway,
+                url: bad.to_owned(),
+            });
+            let error = settings
+                .validate_authority()
+                .expect_err(&format!("accepted {bad}"))
+                .to_string();
+            assert!(
+                error.contains("IPv4 literal with a port"),
+                "unexpected: {error}"
+            );
+        }
+
+        // The kinds are a closed set. `local` describes a game hosting itself, which this role cannot name for a
+        // machine it has never seen, and `origin` would put metered CPU in the trust path the design avoids.
+        for refused in ["local", "origin", "relay", "Gateway"] {
+            let text = format!("kind = \"{refused}\"\nurl = \"203.0.113.7:40841\"\n");
+            assert!(
+                toml::from_str::<AuthorityConfig>(&text).is_err(),
+                "the authority kind {refused} parsed"
+            );
+        }
+        let parsed: AuthorityConfig =
+            toml::from_str("kind = \"gateway\"\nurl = \"203.0.113.7:40841\"\n")
+                .expect("gateway is the kind a deployment may name");
+        assert_eq!(parsed.kind, AuthorityKind::Gateway);
+    }
+
+    #[test]
     fn environment_overrides_are_explicit() {
         let mut settings: Settings =
             toml::from_str(&development_toml()).expect("development config parses");
@@ -824,6 +1033,110 @@ mod tests {
         );
         settings.apply_env(&env).unwrap();
         assert_eq!(settings.server.base_url, "http://127.0.0.1:7777");
+    }
+
+    #[test]
+    fn edge_mode_decides_and_absence_is_not_a_mode() {
+        // Default is `auto`: no key, no edge, and the origin serves unsigned requests.
+        let mut settings: Settings =
+            toml::from_str(&development_toml()).expect("development config parses");
+        assert_eq!(settings.security.edge_mode, EdgeMode::Auto);
+        assert!(matches!(
+            settings.security.edge_policy().unwrap(),
+            EdgePolicy::Off
+        ));
+        settings.validate_at(1_700_000_000).unwrap();
+
+        // `required` says something signs this origin, so a missing key is an error in every environment,
+        // including a laptop: otherwise the same absence means "not yet" here and "open door" on a server.
+        settings.security.edge_mode = EdgeMode::Required;
+        let error = settings.security.edge_policy().unwrap_err().to_string();
+        assert!(error.contains("edge_hmac_key"), "unexpected: {error}");
+        assert!(settings.validate_at(1_700_000_000).is_err());
+
+        let key = LocalKey::generate().expect("key").encode();
+        settings.security.edge_hmac_key = Some(key.clone().into());
+        assert!(matches!(
+            settings.security.edge_policy().unwrap(),
+            EdgePolicy::Enforce(_)
+        ));
+        settings.validate_at(1_700_000_000).unwrap();
+
+        // `auto` follows the key.
+        settings.security.edge_mode = EdgeMode::Auto;
+        assert!(matches!(
+            settings.security.edge_policy().unwrap(),
+            EdgePolicy::Enforce(_)
+        ));
+
+        // `off` wins over a leftover secret: the operator said there is no edge, and one cannot be inferred
+        // back into existence by an environment variable nobody removed.
+        settings.security.edge_mode = EdgeMode::Off;
+        assert!(matches!(
+            settings.security.edge_policy().unwrap(),
+            EdgePolicy::Off
+        ));
+        settings.validate_at(1_700_000_000).unwrap();
+
+        // The environment spelling is allowlisted (`apply_env` rejects every `DECAY_*` it does not know) and
+        // the values are the three modes, not a boolean.
+        let mut settings: Settings =
+            toml::from_str(&development_toml()).expect("development config parses");
+        let mut env = BTreeMap::new();
+        env.insert("DECAY_EDGE_MODE".to_owned(), "required".to_owned());
+        env.insert("DECAY_EDGE_HMAC_KEY".to_owned(), key);
+        settings
+            .apply_env(&env)
+            .expect("DECAY_EDGE_MODE is allowlisted");
+        assert_eq!(settings.security.edge_mode, EdgeMode::Required);
+        env.insert("DECAY_EDGE_MODE".to_owned(), "sometimes".to_owned());
+        let error = settings.apply_env(&env).unwrap_err().to_string();
+        assert!(
+            error.contains("auto, required or off"),
+            "unexpected: {error}"
+        );
+    }
+
+    #[test]
+    fn self_hosted_production_is_an_explicit_choice() {
+        let build = |mode: EdgeMode, key: Option<String>| {
+            let mut settings: Settings = toml::from_str(
+                &production_toml().replace("url = \"\"", "url = \"postgres://example/db\""),
+            )
+            .expect("production config parses");
+            settings.security.csrf_key = Some(LocalKey::generate().expect("key").encode().into());
+            settings.security.edge_mode = mode;
+            settings.security.edge_hmac_key = key.map(Into::into);
+            settings
+        };
+
+        // A self-hosted origin has no Worker to sign with; it deploys by saying so.
+        build(EdgeMode::Off, None)
+            .validate_at(1_700_000_000)
+            .expect("production with an explicit off is a deployment");
+
+        // Silence is what production refuses: neither a key nor a statement.
+        let error = build(EdgeMode::Auto, None)
+            .validate_at(1_700_000_000)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("edge_hmac_key"), "unexpected: {error}");
+        assert!(error.contains("edge_mode"), "unexpected: {error}");
+
+        let error = build(EdgeMode::Required, None)
+            .validate_at(1_700_000_000)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("required"), "unexpected: {error}");
+
+        // Behind the Worker, `auto` with a key is enforcement without needing a second setting.
+        let key = LocalKey::generate().expect("key").encode();
+        build(EdgeMode::Auto, Some(key.clone()))
+            .validate_at(1_700_000_000)
+            .expect("production with an edge key enforces");
+        build(EdgeMode::Required, Some(key))
+            .validate_at(1_700_000_000)
+            .expect("production with a required edge key enforces");
     }
 
     #[test]

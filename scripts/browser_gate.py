@@ -77,9 +77,9 @@ DEFAULT_PAGES = (
     "/home",
     "/login",
     "/signup",
-    "/catalog",
+    "/market",
     "/search",
-    "/experiences",
+    "/games",
     "/character",
     "/discover/favourites",
     # `/welcome` is not here on purpose: it answers an anonymous visitor with a 303 to
@@ -87,9 +87,9 @@ DEFAULT_PAGES = (
 )
 
 # Pages that only render meaningfully with a session. `{handle}` is filled from the fixture.
-# `/creators/{handle}/analytics` and `/experiences/{handle}` are absent: measured, both answer
+# `/creators/{handle}/analytics` and `/games/{handle}` are absent: measured, both answer
 # 404 for a freshly seeded account, because the first wants published analytics and the second
-# takes the experience's own handle rather than the account's. A page list is a claim about
+# takes the game's own handle rather than the account's. A page list is a claim about
 # what renders, so it names only pages a fixture can actually produce.
 SIGNED_IN_PAGES = (
     "/friends",
@@ -690,7 +690,7 @@ def settled(browser: Browser, path: str, tries: int = 2) -> str | None:
         landed = browser.navigate(path)
         # Poll rather than sample once. On a loaded machine a navigation reports complete while the
         # renderer still hands back an empty document for a moment, and two instant reads called a
-        # perfectly good page "empty" (`/character` and `/experiences` after a five-lane run).
+        # perfectly good page "empty" (`/character` and `/games` after a five-lane run).
         for _ in range(20):
             state = browser.evaluate("({size: document.documentElement.outerHTML.length})")
             if isinstance(state, dict) and (state.get("size") or 0) > 2_000:
@@ -729,9 +729,9 @@ def pages_from_register(state: str) -> list[str]:
         if "<!doctype html" not in head:
             continue
         if "{" in row["path"]:
-            # A captured address for `/catalog/{id}` embeds the id of whichever fixture was seeded
+            # A captured address for `/market/{id}` embeds the id of whichever fixture was seeded
             # at capture time, so it is a 404 against any other seed — measured: the anonymous
-            # register set failed on `/catalog/c45f...` with an empty document for exactly this
+            # register set failed on `/market/c45f...` with an empty document for exactly this
             # reason. Only addresses that do not name a fixture row are reusable across seeds.
             continue
         sent = re.search(r"captured from (\S+)", row.get("reason", ""))
@@ -1059,7 +1059,7 @@ def visual(browser: Browser, pages: list[str], record: bool) -> list[str]:
             # A real page at 1280x900 is at least 60 KB of PNG here; an unpainted frame
             # compresses to about 6 KB. Size alone decides "has not painted": two pages in a
             # row can legitimately render identically (`/search` with no query shows the
-            # catalogue), and treating that as blank was rejecting a correct capture.
+            # market), and treating that as blank was rejecting a correct capture.
             if len(data) >= 40_000:
                 break
         if len(data) < 40_000:

@@ -19,15 +19,15 @@ use uuid::Uuid;
 use crate::app::AppState;
 use crate::error::AppError;
 use crate::http::ApiJson;
-use crate::ids::ExperienceId;
+use crate::ids::GameId;
 use crate::play::{self, Consume, LaunchCode, Origin};
 use crate::routes::device::current_session_checked;
 
 /// What the page posts: which game to launch.
 #[derive(Debug, Deserialize)]
 pub struct PlayRequest {
-    /// The experience's id, as the catalogue page knows it.
-    pub experience: String,
+    /// The game's id, as the market page knows it.
+    pub game: String,
 }
 
 /// What the page receives. The code is also in the link, and both are shown so a visitor without a launcher can copy it.
@@ -57,8 +57,8 @@ pub struct ExchangeRequest {
 /// An accepted exchange. The launcher turns this into a join ticket for its shard.
 #[derive(Debug, Serialize)]
 pub struct ExchangeResponse {
-    /// The experience to open.
-    pub experience: String,
+    /// The game to open.
+    pub game: String,
     /// The launch identity the consumed row keeps.
     pub jti: String,
     /// A first refresh token, present only when this exchange bound the device. Same shape as a sign-in's, so the
@@ -77,6 +77,38 @@ pub struct ExchangeResponse {
     /// The profile display name, when the account has one and no handle exists.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// Where the launcher asks for a seat, when this deployment places through a host authority
+    /// (`R-AUTHORITY`, `[authority]` in the settings).
+    ///
+    /// Absent is the honest answer for a deployment that names no authority: the origin has not placed the player
+    /// and cannot pretend to, so the launcher falls back to the destination its own configuration knows. Present is
+    /// the endpoint - the creator's gateway - and the launcher mints a device token for it and writes the join file;
+    /// the origin still holds no seat and mints no ticket.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub authority: Option<AuthorityBody>,
+}
+
+/// A host authority, as the launcher reads it: the same two words the settings name.
+#[derive(Debug, Serialize)]
+pub struct AuthorityBody {
+    /// `gateway` today. The launcher refuses a kind it does not know rather than guessing at an address's meaning.
+    pub kind: &'static str,
+    /// `a.b.c.d:port`.
+    pub url: String,
+}
+
+/// The authority this deployment names, if any. Read from settings rather than from the request: which host a
+/// player is sent to is the deployment's fact, never the page's.
+fn authority_body(state: &AppState) -> Option<AuthorityBody> {
+    state.settings.authority.as_ref().map(|authority| {
+        let kind = match authority.kind {
+            crate::config::AuthorityKind::Gateway => "gateway",
+        };
+        AuthorityBody {
+            kind,
+            url: authority.url.clone(),
+        }
+    })
 }
 
 /// A named refusal, so a launcher can tell "wrong account" from "expired".
@@ -102,24 +134,24 @@ pub async fn play_endpoint(
             return AppError::Unavailable.into_response();
         }
     };
-    let Ok(experience) = Uuid::parse_str(body.experience.trim()) else {
+    let Ok(game) = Uuid::parse_str(body.game.trim()) else {
         return AppError::BadRequest.into_response();
     };
-    // A launch code is a promise that something can be opened. A UUID that names no offered experience is refused
+    // A launch code is a promise that something can be opened. A UUID that names no offered game is refused
     // here rather than after the browser has already handed it to a launcher. Only `visible` is offered; `hidden` is a
     // takedown in progress and `removed` does not exist.
     if let Some(db) = state.db.as_ref() {
         let playable = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS(SELECT 1 FROM experience WHERE id = $1 AND moderation = 'visible')",
+            "SELECT EXISTS(SELECT 1 FROM game WHERE id = $1 AND moderation = 'visible')",
         )
-        .bind(experience)
+        .bind(game)
         .fetch_one(db.pool())
         .await;
         match playable {
             Ok(true) => {}
             Ok(false) => return AppError::NotFound.into_response(),
             Err(error) => {
-                tracing::error!(error = %error, "experience could not be read for launch");
+                tracing::error!(error = %error, "game could not be read for launch");
                 return AppError::Unavailable.into_response();
             }
         }
@@ -128,9 +160,12 @@ pub async fn play_endpoint(
         tracing::error!("server.base_url is not a usable launch origin");
         return AppError::Unavailable.into_response();
     };
+    if let Some(refusal) = admit_launch(&state, &session.subject).await {
+        return refusal;
+    }
     match play::mint(
         state.launch_codes.as_ref(),
-        ExperienceId::new(experience),
+        GameId::new(game),
         session.subject,
         &origin,
         state.now(),
@@ -197,6 +232,18 @@ pub async fn exchange_endpoint(
     let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
         return AppError::Unavailable.into_response();
     };
+    // The account the chain names is known before a code is spent, so the quota can answer without costing the
+    // launcher its code. Six seconds is one token of ten a minute: the shortest honest wait.
+    if !state.exchange_quota.admit(&account, now) {
+        if let Some(metrics) = &state.metrics {
+            metrics.rate_limited();
+        }
+        tracing::warn!("exchange quota refused a launcher");
+        return AppError::TooManyRequests {
+            retry_after_secs: 6,
+        }
+        .into_response();
+    }
     match state
         .launch_codes
         .consume(&code, &origin, &account, now)
@@ -214,13 +261,14 @@ pub async fn exchange_endpoint(
             }
             no_store(
                 Json(ExchangeResponse {
-                    experience: intent.experience.into_inner().to_string(),
+                    game: intent.game.into_inner().to_string(),
                     jti: intent.jti.to_string(),
                     refresh_token: None,
                     chain: None,
                     account: None,
                     handle: None,
                     display_name: None,
+                    authority: authority_body(&state),
                 })
                 .into_response(),
             )
@@ -245,6 +293,34 @@ pub async fn exchange_endpoint(
     }
 }
 
+/// One account may hold [`play::MAX_LIVE_TICKETS`] unspent codes. Answering 429 rather than minting a fourth is the
+/// difference between a script and an outage, and it is per account rather than per address because a hundred
+/// players behind one school NAT are a hundred accounts.
+pub(crate) async fn admit_launch(
+    state: &AppState,
+    account: &crate::ids::Pseudonym,
+) -> Option<Response> {
+    match play::admit_new_launch(state.launch_codes.as_ref(), account, state.now()).await {
+        Ok(true) => None,
+        Ok(false) => {
+            if let Some(metrics) = &state.metrics {
+                metrics.rate_limited();
+            }
+            tracing::warn!("launch quota refused a fourth live ticket");
+            Some(
+                AppError::TooManyRequests {
+                    retry_after_secs: u64::try_from(play::TICKET_TTL_SECS).unwrap_or(60),
+                }
+                .into_response(),
+            )
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "live launch codes could not be counted");
+            Some(AppError::Unavailable.into_response())
+        }
+    }
+}
+
 /// Redeem a code for a launcher that has no chain yet, and hand it one.
 ///
 /// This is the whole of "pressing Play is the sign-in". The code was minted behind a signed-in session, belongs to one
@@ -254,6 +330,10 @@ pub async fn exchange_endpoint(
 /// can be revoked from settings like any other, and it dies on the same ninety-day cap.
 ///
 /// The refusal words match the chain path on purpose, so a launcher has one vocabulary for one exchange.
+///
+/// This path is deliberately outside [`ExchangeQuota`]: the account is not known until the code is spent, and
+/// refusing afterwards would burn a launch that already succeeded. It does not need the bucket — a bind needs a
+/// code, a code comes from a mint, and the mint path caps an account at [`play::MAX_LIVE_TICKETS`] live ones.
 async fn bind_and_exchange(state: &AppState, code: &LaunchCode, now: i64) -> Response {
     let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
         return AppError::Unavailable.into_response();
@@ -309,13 +389,14 @@ async fn bind_and_exchange(state: &AppState, code: &LaunchCode, now: i64) -> Res
     };
     no_store(
         Json(ExchangeResponse {
-            experience: intent.experience.into_inner().to_string(),
+            game: intent.game.into_inner().to_string(),
             jti: intent.jti.to_string(),
             refresh_token: Some(refresh.expose().to_owned()),
             chain: Some(chain.to_string()),
             account: Some(intent.account.as_str().to_owned()),
             handle,
             display_name,
+            authority: authority_body(state),
         })
         .into_response(),
     )
@@ -480,7 +561,38 @@ mod tests {
     }
 
     #[test]
-    fn f08_a_body_that_is_not_an_experience_id_is_not_guessed_at() {
+    fn f08_the_exchange_names_an_authority_only_when_the_deployment_does() {
+        // The body the launcher reads: `kind` is a word it can refuse, `url` is the join file's spelling, and the
+        // field is absent rather than empty when the site places through nothing - an empty string would be an
+        // address the launcher would try to parse.
+        let named = serde_json::to_value(AuthorityBody {
+            kind: "gateway",
+            url: "203.0.113.7:40841".to_owned(),
+        })
+        .expect("json");
+        assert_eq!(named["kind"], "gateway");
+        assert_eq!(named["url"], "203.0.113.7:40841");
+
+        let none: Option<AuthorityBody> = None;
+        let body = ExchangeResponse {
+            game: "00000000-0000-0000-0000-000000000000".to_owned(),
+            jti: "j".to_owned(),
+            refresh_token: None,
+            chain: None,
+            account: None,
+            handle: None,
+            display_name: None,
+            authority: none,
+        };
+        let json = serde_json::to_value(&body).expect("json");
+        assert!(
+            json.get("authority").is_none(),
+            "an unnamed authority was serialized"
+        );
+    }
+
+    #[test]
+    fn f08_a_body_that_is_not_an_game_id_is_not_guessed_at() {
         assert!(Uuid::parse_str("moon").is_err());
         assert!(Uuid::parse_str("").is_err());
         assert!(Uuid::parse_str("00000000-0000-0000-0000-000000000000").is_ok());

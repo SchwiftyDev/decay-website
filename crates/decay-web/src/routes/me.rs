@@ -31,8 +31,8 @@ pub struct MeView {
     pub committed: i64,
     /// Bytes an upload has claimed.
     pub reserved: i64,
-    /// How many experiences the account has.
-    pub experiences: i64,
+    /// How many games the account has.
+    pub games: i64,
     /// Live editor refresh chains.
     pub editors: i64,
 }
@@ -64,7 +64,7 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
         display_name: None,
         committed: 0,
         reserved: 0,
-        experiences: 0,
+        games: 0,
         editors: i64::try_from(editors).unwrap_or(i64::MAX),
     };
     if let Some(db) = state.db.as_ref() {
@@ -86,7 +86,7 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
             Ok(usage) => {
                 view.committed = usage.account_committed;
                 view.reserved = usage.account_reserved;
-                view.experiences = usage.account_experiences;
+                view.games = usage.account_games;
             }
             Err(error) => {
                 tracing::error!(error = %error, "account usage could not be read for /v1/me");

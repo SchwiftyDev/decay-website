@@ -2,3 +2,4 @@ class	requirement	owner	gates
 public	none	website/platform	check_pages
 session	signed-in session cookie	website/accounts	check_pages
 admin	admin capability	website/admin	check_pages
+capability	a MAC'd capability in the body, never a cookie	website/platform	check_pages

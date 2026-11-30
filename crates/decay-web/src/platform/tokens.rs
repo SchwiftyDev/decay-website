@@ -13,13 +13,13 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 use thiserror::Error;
 
-use crate::ids::{ExperienceId, Pseudonym};
+use crate::ids::{GameId, Pseudonym};
 
 /// A request for a short-lived token. Sent outbound; never trusted inbound.
 #[derive(Clone, Debug)]
 pub struct TokenRequest {
-    /// Experience the token can launch.
-    pub experience: ExperienceId,
+    /// Game the token can launch.
+    pub game: GameId,
     /// Public requester pseudonym.
     pub requested_by: Pseudonym,
     /// Correlation nonce minted on this side.
@@ -130,7 +130,7 @@ mod tests {
     async fn f22_token_requests_are_outbound_only() {
         let broker = RecordingBroker::default();
         let request = TokenRequest {
-            experience: ExperienceId::new(Uuid::nil()),
+            game: GameId::new(Uuid::nil()),
             requested_by: Pseudonym::parse("decay_fan").unwrap(),
             nonce: "n".repeat(32),
         };
@@ -141,7 +141,7 @@ mod tests {
         assert!(
             UnavailableDirectory
                 .request_token(TokenRequest {
-                    experience: ExperienceId::new(Uuid::nil()),
+                    game: GameId::new(Uuid::nil()),
                     requested_by: Pseudonym::parse("decay_fan").unwrap(),
                     nonce: "n".repeat(32),
                 })

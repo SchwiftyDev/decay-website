@@ -70,7 +70,7 @@ impl Fake {
                     reachable: true,
                     accounts: Some(6),
                     sessions: Some(0),
-                    experiences: Some(1),
+                    games: Some(1),
                     error: None,
                 },
                 backups: BackupsRow {

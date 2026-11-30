@@ -198,9 +198,9 @@ directives = ["W24", "W33"]
 status = "foundation"
 tier = "D"
 target_tier = "C"
-modules = ["http/rate_limit.rs", "http/overload.rs"]
-tests = ["f17_burst_is_allowed_then_limited", "f17_buckets_refill_over_time", "f17_overload_sheds_instead_of_queueing"]
-notes = "Limit keys tolerate shared NAT; challenge options must stay accessible. The attack harness is pre-launch."
+modules = ["http/rate_limit.rs", "http/overload.rs", "play.rs"]
+tests = ["f17_burst_is_allowed_then_limited", "f17_buckets_refill_over_time", "f17_overload_sheds_instead_of_queueing", "f17_exchange_quota_is_keyed_by_account_not_by_address", "f17_an_account_holds_three_live_tickets_and_spent_or_dead_ones_do_not_count"]
+notes = "Limit keys tolerate shared NAT; challenge options must stay accessible. Launch and exchange quotas are keyed by account rather than address. The attack harness is pre-launch."
 
 [[requirement]]
 id = "F-18"
@@ -249,9 +249,15 @@ directives = ["W21"]
 status = "foundation"
 tier = "D"
 target_tier = "C"
-modules = ["content/egress.rs"]
-tests = ["f21_egress_denies_private_networks", "f21_egress_requires_https"]
-notes = "DNS rebinding must be re-checked at connect time inside the credential-free proxy; this module is the policy seam, not the proxy."
+modules = ["content/egress.rs", "servers.rs"]
+tests = [
+    "f21_egress_denies_private_networks",
+    "f21_egress_requires_https",
+    "f21_a_resolved_answer_must_be_public_and_one_private_answer_poisons_the_set",
+    "f21_a_url_is_a_name_not_an_address",
+    "f21_the_in_flight_budget_refuses_rather_than_queues",
+]
+notes = "The policy refuses an IP literal and a private name; `resolve_public` refuses the address a name resolves to and hands the answer to `resolve_to_addrs`, so a second answer cannot rebind. In-flight fetches are capped and refuse rather than queue, and `fetch_within` takes the page's budget. `servers.rs` reads a directory page into the three facts a Servers table may show."
 
 [[requirement]]
 id = "F-22"

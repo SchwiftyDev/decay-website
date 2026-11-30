@@ -20,7 +20,7 @@ EDGE = ROOT / "deploy" / "cloudflare" / "edge"
 STATIC = ROOT / "static"
 DYNAMIC = dynamic_prefixes()
 SKIP_REF = ("http://", "https://", "mailto:", "tel:", "#", "data:", "javascript:")
-# Retired chrome vocabulary. "experience" is deliberately absent: `/experiences` is a live surface again, and a ban
+# Retired chrome vocabulary. "game" is deliberately absent: `/games` is a live surface again, and a ban
 # on a word the product uses would fail the gate for a correct page. The chrome bans below are explicit instead.
 RETIRED = ("creator", "connection")
 # Legal documents define their own terms; the UI vocabulary ban does not apply.

@@ -45,8 +45,8 @@ async fn database() -> Option<PgPool> {
     Some(pool)
 }
 
-/// A throwaway account and one experience of it, so two test runs can share a database.
-async fn owned_experience(pool: &PgPool) -> Uuid {
+/// A throwaway account and one game of it, so two test runs can share a database.
+async fn owned_game(pool: &PgPool) -> Uuid {
     let accounts = Accounts::new(pool.clone());
     let suffix = Uuid::new_v4().simple().to_string();
     let hash = hash_password("correct horse battery staple").expect("hash");
@@ -70,18 +70,16 @@ async fn owned_experience(pool: &PgPool) -> Uuid {
     let CreateOutcome::Created(account) = outcome else {
         panic!("a fresh handle was taken");
     };
-    let experience = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
-    )
-    .bind(experience)
-    .bind(account)
-    .bind(format!("e{}", &suffix[..10]))
-    .bind(1_000_i64)
-    .execute(pool)
-    .await
-    .expect("create experience");
-    experience
+    let game = Uuid::new_v4();
+    sqlx::query("INSERT INTO game (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)")
+        .bind(game)
+        .bind(account)
+        .bind(format!("e{}", &suffix[..10]))
+        .bind(1_000_i64)
+        .execute(pool)
+        .await
+        .expect("create game");
+    game
 }
 
 fn head(manifest: &str, previous: Option<&str>, published_at: i64) -> ManifestHead {
@@ -102,17 +100,17 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
         println!("SKIP publish_manifest: TEST_POSTGRES_URL is unset");
         return;
     };
-    let experience = owned_experience(&pool).await;
+    let game = owned_game(&pool).await;
     let store = Manifests::new(pool.clone());
 
     assert!(
-        store.head(experience).await.expect("head").is_none(),
-        "an experience that has never published has no head"
+        store.head(game).await.expect("head").is_none(),
+        "a game that has never published has no head"
     );
 
     let first = head("a", None, 2_000);
     let HeadOutcome::Published(written) = store
-        .publish(experience, &first, &HostingFacts::default())
+        .publish(game, &first, &HostingFacts::default())
         .await
         .expect("publish")
     else {
@@ -122,7 +120,7 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
 
     let second = head("b", Some("a"), 2_100);
     let HeadOutcome::Published(written) = store
-        .publish(experience, &second, &HostingFacts::default())
+        .publish(game, &second, &HostingFacts::default())
         .await
         .expect("publish")
     else {
@@ -135,7 +133,7 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
     // needs the hash it is rebasing onto.
     let stale = head("c", Some("a"), 2_200);
     match store
-        .publish(experience, &stale, &HostingFacts::default())
+        .publish(game, &stale, &HostingFacts::default())
         .await
         .expect("publish")
     {
@@ -151,7 +149,7 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
         ..second.clone()
     };
     let HeadOutcome::Published(written) = store
-        .publish(experience, &same, &HostingFacts::default())
+        .publish(game, &same, &HostingFacts::default())
         .await
         .expect("publish")
     else {
@@ -162,19 +160,18 @@ async fn a_publish_swaps_the_head_and_a_stale_publish_conflicts() {
         "the head keeps the moment its hash first became the head"
     );
 
-    let history: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM experience_manifest_history WHERE experience_id = $1",
-    )
-    .bind(experience)
-    .fetch_one(&pool)
-    .await
-    .expect("history");
-    assert_eq!(history, 2, "one row per hash the experience has held");
+    let history: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM game_manifest_history WHERE game_id = $1")
+            .bind(game)
+            .fetch_one(&pool)
+            .await
+            .expect("history");
+    assert_eq!(history, 2, "one row per hash the game has held");
 
     let recorded: Vec<(String,)> = sqlx::query_as(
-        "SELECT manifest_hash FROM experience_manifest_history WHERE experience_id = $1 ORDER BY published_at",
+        "SELECT manifest_hash FROM game_manifest_history WHERE game_id = $1 ORDER BY published_at",
     )
-    .bind(experience)
+    .bind(game)
     .fetch_all(&pool)
     .await
     .expect("history rows");
@@ -194,11 +191,11 @@ async fn a_published_hash_survives_the_sweep_and_an_unreferenced_one_does_not() 
         println!("SKIP publish_manifest: TEST_POSTGRES_URL is unset");
         return;
     };
-    let experience = owned_experience(&pool).await;
+    let game = owned_game(&pool).await;
     let store = Manifests::new(pool.clone());
     let published = head("a", None, 2_000);
     store
-        .publish(experience, &published, &HostingFacts::default())
+        .publish(game, &published, &HostingFacts::default())
         .await
         .expect("publish");
 
@@ -209,10 +206,10 @@ async fn a_published_hash_survives_the_sweep_and_an_unreferenced_one_does_not() 
     for hash in [&published.document, &control] {
         sqlx::query(
             "INSERT INTO storage_object \
-                 (experience_id, hash, bytes, refcount, committed_at, reclaim_after) \
+                 (game_id, hash, bytes, refcount, committed_at, reclaim_after) \
              VALUES ($1, $2, $3, 0, $4, $5)",
         )
-        .bind(experience)
+        .bind(game)
         .bind(hash)
         .bind(1024_i64)
         .bind(now - 10)
@@ -228,8 +225,8 @@ async fn a_published_hash_survives_the_sweep_and_an_unreferenced_one_does_not() 
         .expect("sweep");
 
     let survivors: Vec<(String,)> =
-        sqlx::query_as("SELECT hash FROM storage_object WHERE experience_id = $1")
-            .bind(experience)
+        sqlx::query_as("SELECT hash FROM storage_object WHERE game_id = $1")
+            .bind(game)
             .fetch_all(&pool)
             .await
             .expect("survivors");
@@ -247,15 +244,15 @@ async fn a_history_row_cannot_be_rewritten_and_the_bounds_are_the_database_s() {
         println!("SKIP publish_manifest: TEST_POSTGRES_URL is unset");
         return;
     };
-    let experience = owned_experience(&pool).await;
+    let game = owned_game(&pool).await;
     let store = Manifests::new(pool.clone());
     let first = head("a", None, 2_000);
     store
-        .publish(experience, &first, &HostingFacts::default())
+        .publish(game, &first, &HostingFacts::default())
         .await
         .expect("publish");
 
-    let rewritten = sqlx::query("UPDATE experience_manifest_history SET manifest_hash = $1")
+    let rewritten = sqlx::query("UPDATE game_manifest_history SET manifest_hash = $1")
         .bind("b".repeat(64))
         .execute(&pool)
         .await;
@@ -266,15 +263,15 @@ async fn a_history_row_cannot_be_rewritten_and_the_bounds_are_the_database_s() {
 
     // The route checks these shapes too; the table is the second refusal, so a future caller that skips the route still
     // cannot record a manifest nobody can fetch or a signature that is not a whole one. Each attempt needs its own
-    // experience: a primary-key conflict would be answered by `DO NOTHING` before the CHECK ever ran.
-    let short_experience = owned_experience(&pool).await;
+    // game: a primary-key conflict would be answered by `DO NOTHING` before the CHECK ever ran.
+    let short_game = owned_game(&pool).await;
     let short = sqlx::query(
-        "INSERT INTO experience_manifest \
-             (experience_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at) \
+        "INSERT INTO game_manifest \
+             (game_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at) \
          VALUES ($1, $2, $3, NULL, $4, $5, $6, $7) \
-         ON CONFLICT (experience_id) DO NOTHING",
+         ON CONFLICT (game_id) DO NOTHING",
     )
-    .bind(short_experience)
+    .bind(short_game)
     .bind("c".repeat(64))
     .bind("d".repeat(64))
     .bind(vec!["https://mirror.example".to_owned()])
@@ -285,14 +282,14 @@ async fn a_history_row_cannot_be_rewritten_and_the_bounds_are_the_database_s() {
     .await;
     assert!(short.is_err(), "a signature must be 128 hex, not 127");
 
-    let unmirrored_experience = owned_experience(&pool).await;
+    let unmirrored_game = owned_game(&pool).await;
     let unmirrored = sqlx::query(
-        "INSERT INTO experience_manifest \
-             (experience_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at) \
+        "INSERT INTO game_manifest \
+             (game_id, manifest_hash, document_hash, previous_hash, mirrors, signer, signature, published_at) \
          VALUES ($1, $2, $3, NULL, $4, $5, $6, $7) \
-         ON CONFLICT (experience_id) DO NOTHING",
+         ON CONFLICT (game_id) DO NOTHING",
     )
-    .bind(unmirrored_experience)
+    .bind(unmirrored_game)
     .bind("c".repeat(64))
     .bind("d".repeat(64))
     .bind(Vec::<String>::new())

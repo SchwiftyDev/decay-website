@@ -25,7 +25,7 @@ of its subject proves nothing.
 `--check` also severs one row inside the scratch copy and requires the manifest
 to disagree, so the comparison is shown to have teeth in the same run.
 
-`--closure` walks `asset_dependency` from every published experience with a
+`--closure` walks `asset_dependency` from every published game with a
 recursive CTE, resolves each reached asset to a version whose content object
 exists, and compares the whole reached set between the two databases. It then
 deletes one dependency edge inside the scratch copy and requires the closure to
@@ -46,6 +46,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -246,7 +247,7 @@ INSERT INTO asset_dependency (asset_id, depends_on, mode, version_range, created
   ('22222222-2222-4222-8222-222222222221', '22222222-2222-4222-8222-222222222222', 'linked', '*', 0),
   ('22222222-2222-4222-8222-222222222222', '22222222-2222-4222-8222-222222222223', 'linked', '*', 0)
 ON CONFLICT DO NOTHING;
-INSERT INTO experience (id, account_id, handle, moderation, created_at, published_at, asset_id)
+INSERT INTO game (id, account_id, handle, moderation, created_at, published_at, asset_id)
 VALUES ('33333333-3333-4333-8333-333333333333', '11111111-1111-4111-8111-111111111111', 'drill-exp', 'visible', 0, 1, '22222222-2222-4222-8222-222222222221')
 ON CONFLICT DO NOTHING;
 """
@@ -317,16 +318,16 @@ def sever_one_row(target: Target, database: str, counts: dict[str, int]) -> str 
 
 
 def closure(target: Target) -> tuple[set[str], set[str], int]:
-    """Every asset reachable from a published experience, and the edges walked."""
+    """Every asset reachable from a published game, and the edges walked."""
     roots = target.lines(
-        "SELECT DISTINCT asset_id::text FROM experience WHERE published_at IS NOT NULL AND asset_id IS NOT NULL"
+        "SELECT DISTINCT asset_id::text FROM game WHERE published_at IS NOT NULL AND asset_id IS NOT NULL"
     )
     if not roots:
         return set(), set(), 0
     reached = target.lines(
         """
         WITH RECURSIVE walk(asset_id, depth) AS (
-          SELECT asset_id, 0 FROM experience WHERE published_at IS NOT NULL AND asset_id IS NOT NULL
+          SELECT asset_id, 0 FROM game WHERE published_at IS NOT NULL AND asset_id IS NOT NULL
           UNION
           SELECT d.depends_on, w.depth + 1
             FROM asset_dependency d JOIN walk w ON d.asset_id = w.asset_id
@@ -338,7 +339,7 @@ def closure(target: Target) -> tuple[set[str], set[str], int]:
     unresolved = target.lines(
         """
         WITH RECURSIVE walk(asset_id, depth) AS (
-          SELECT asset_id, 0 FROM experience WHERE published_at IS NOT NULL AND asset_id IS NOT NULL
+          SELECT asset_id, 0 FROM game WHERE published_at IS NOT NULL AND asset_id IS NOT NULL
           UNION
           SELECT d.depends_on, w.depth + 1
             FROM asset_dependency d JOIN walk w ON d.asset_id = w.asset_id
@@ -354,11 +355,43 @@ def closure(target: Target) -> tuple[set[str], set[str], int]:
     return set(reached), set(unresolved), edges
 
 
+def sealed_dump(args: argparse.Namespace, name: str) -> Path | None:
+    """The dump an operator named with `--archive`, decrypted with `--key`.
+
+    A backup that is encrypted at rest is verified the way it will be restored: the drill refuses an archive it cannot
+    open rather than reporting a pass on the machine that still holds the key. The plaintext lands in `tmp/drill/`, which
+    is ignored, and the archive itself is never modified.
+    """
+    if not args.archive:
+        return None
+    archive = Path(args.archive).resolve()
+    if not archive.is_file():
+        raise Drill(f"{archive} does not exist; --archive names the sealed backup to drill")
+    key = Path(args.key).resolve() if args.key else None
+    if key is None or not key.is_file():
+        raise Drill("a sealed backup needs --key naming the file it was encrypted with")
+    tool_path = os.environ.get("GPG") or shutil.which("gpg")
+    if not tool_path:
+        raise Drill("no gpg on PATH: a sealed backup cannot be opened without it (set GPG to a gpg binary)")
+    destination = SITE / "tmp" / "drill" / f"{name}.dump"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(
+        [tool_path, "--batch", "--yes", "--quiet", "--decrypt", "--passphrase-file", str(key),
+         "--output", str(destination), str(archive)],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise Drill(f"{archive.name} could not be decrypted with {key}: {(result.stderr or '').strip()[:300]}")
+    print(f"restore drill: opened {archive.name} with {key.name} -> {destination.name} ({destination.stat().st_size} bytes)")
+    return destination
+
+
 def run_check(target: Target, args: argparse.Namespace) -> int:
-    dump = Path(args.dump).resolve() if args.dump else SITE / "tmp" / "drill" / "restore-drill.dump"
+    sealed = sealed_dump(args, "restore-drill")
+    dump = sealed or (Path(args.dump).resolve() if args.dump else SITE / "tmp" / "drill" / "restore-drill.dump")
     if args.dump and not dump.is_file():
         raise Drill(f"{dump} does not exist; --dump drills an existing backup, omit it to take a fresh one")
-    if args.dump:
+    if args.dump or sealed:
         print(f"restore drill: using {dump.name} ({dump.stat().st_size} bytes)")
     else:
         if dump.is_file():
@@ -422,8 +455,9 @@ def run_check(target: Target, args: argparse.Namespace) -> int:
 
 
 def run_closure(target: Target, args: argparse.Namespace) -> int:
-    dump = Path(args.dump).resolve() if args.dump else SITE / "tmp" / "drill" / "closure-drill.dump"
-    if not args.dump:
+    sealed = sealed_dump(args, "closure-drill")
+    dump = sealed or (Path(args.dump).resolve() if args.dump else SITE / "tmp" / "drill" / "closure-drill.dump")
+    if not args.dump and not sealed:
         if dump.is_file():
             dump.unlink()
         take_dump(target, dump)
@@ -438,7 +472,7 @@ def run_closure(target: Target, args: argparse.Namespace) -> int:
         if not source_reached:
             if args.no_seed:
                 print(
-                    "EMPTY restore_drill: no published experience names an asset, so there is no closure to compare; "
+                    "EMPTY restore_drill: no published game names an asset, so there is no closure to compare; "
                     "publish one (or point --dump at a backup that has one) before this row can close"
                 )
                 return 3
@@ -545,12 +579,17 @@ def main(argv: list[str]) -> int:
     mode.add_argument("--closure", action="store_true", help="F15 row 21: resolve a published manifest's whole closure")
     parser.add_argument("--url", default=DEFAULT_URL, help="the live cluster (default: the machine's data/pgsql cluster)")
     parser.add_argument("--dump", default=None, help="drill an existing dump instead of taking a fresh one")
+    parser.add_argument("--archive", default=None, help="drill a gpg-sealed backup (the form `data.bat backup` writes)")
+    parser.add_argument("--key", default=None, help="the key file a sealed archive was encrypted with")
     parser.add_argument("--keep", action="store_true", help="leave the scratch database behind for inspection")
     parser.add_argument(
         "--no-seed", action="store_true", dest="no_seed",
         help="refuse to seed a closure in the scratch copy when the live database has no published chain",
     )
     args = parser.parse_args(argv)
+    if args.dump and args.archive:
+        print("FAIL restore_drill: --dump names a plain dump and --archive a sealed one; choose one")
+        return 2
 
     try:
         target = Target(args.url)

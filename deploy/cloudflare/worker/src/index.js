@@ -29,8 +29,10 @@ const DYNAMIC_PREFIXES = [
   "/home",
   // The root is the origin's permanent redirect to `/home`, for the same reason.
   "/",
-  // The product pages read the catalog, saved assets, the look record or the friendship table.
+  // The product pages read the market, saved assets, the look record or the friendship table.
+  "/market",
   "/catalog",
+  "/games",
   "/experiences",
   "/listings",
   "/recent",

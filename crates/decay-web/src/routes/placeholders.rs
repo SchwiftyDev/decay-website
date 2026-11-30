@@ -1,7 +1,7 @@
 //! Paths whose real page does not exist yet.
 //!
 //! A numeric game path used to redirect to `/games/{id}/placeholder-game-name`, which named a game nobody published.
-//! There is no game page until the catalogue serves one (D10), so the path answers a real 404 with the site's own
+//! There is no game page until the market serves one (D10), so the path answers a real 404 with the site's own
 //! error page: a missing page is a fact, and a fabricated name is not.
 //!
 //! User profiles are not here: `/users/...` is rendered from the account row in [`crate::routes::profile`].

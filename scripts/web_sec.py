@@ -229,8 +229,27 @@ def sessions_check() -> int:
         return 1
 
     mounted = mounts()
-    session_rows = [row for row in read(ROUTES) if row["class"].strip() == "session"]
+    rows = read(ROUTES)
+    session_rows = [row for row in rows if row["class"].strip() == "session"]
+    # A capability route is the third kind of write: it requires a value the caller holds (a MAC'd ticket, a signed batch)
+    # rather than an ambient session. The class exists because the alternative spellings are both lies - calling it
+    # `session` says a handler reads a cookie it never reads, and calling it `public` says nothing is required. What proves
+    # the claim is the exemption table: the variant is listed there with a mechanism, which is a sentence a reviewer can
+    # disagree with rather than a marker a handler can match by accident.
+    capability_rows = [row for row in rows if row["class"].strip() == "capability"]
+    exempt = {row["variant"].strip(): row for row in read(CSRF_EXEMPT)} if CSRF_EXEMPT.is_file() else {}
     problems: list[str] = []
+
+    for row in capability_rows:
+        name = row["variant"].strip()
+        entry = exempt.get(name)
+        if entry is None:
+            problems.append(f"{name}: classed capability but {CSRF_EXEMPT.name} names no mechanism")
+        elif len(entry["mechanism"].strip()) < 20:
+            problems.append(f"{name}: the capability's mechanism is too short to say what the caller must hold")
+        key = (row["listener"].strip(), name)
+        if not mounted.get(key):
+            problems.append(f"{name}: capability surface has no parsed mount in routes/mod.rs")
 
     for row in session_rows:
         key = (row["listener"].strip(), row["variant"].strip())
@@ -249,7 +268,10 @@ def sessions_check() -> int:
                 )
 
     if problems:
-        print(f"FAIL web_sec: {len(problems)} of {len(session_rows)} session surface(s) unproven")
+        print(
+            f"FAIL web_sec: {len(problems)} of {len(session_rows) + len(capability_rows)} "
+            "session or capability surface(s) unproven"
+        )
         for problem in problems[:12]:
             print(f"  {problem}")
         if len(problems) > 12:
@@ -257,7 +279,8 @@ def sessions_check() -> int:
         return 1
 
     print(
-        f"PASS web_sec: {len(session_rows)} session surface(s), every mount parsed and every handler reads a session"
+        f"PASS web_sec: {len(session_rows)} session surface(s), every mount parsed and every handler reads a session; "
+        f"{len(capability_rows)} capability surface(s), each naming its mechanism"
     )
     return 0
 

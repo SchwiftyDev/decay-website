@@ -11,16 +11,16 @@ pub mod analytics;
 pub mod analytics_bundle;
 pub mod avatar;
 pub mod budget;
-pub mod catalog;
-pub mod catalogue;
 pub mod db;
-pub mod experiences;
 pub mod export;
 pub mod favourites;
 pub mod follows;
 pub mod friends;
+pub mod games;
 pub mod idempotency;
 pub mod inventory;
+pub mod market;
+pub mod market_browse;
 pub mod outbox;
 pub mod presence;
 pub mod publish;
@@ -33,7 +33,7 @@ pub use accounts::{
     RecoveryCode, RecoveryCodeHash, account_key, check_handle, generate_recovery_codes,
 };
 pub use analytics::{
-    AnalyticsStore, Daily, K_ANONYMITY, MAX_DAYS, MemoryAnalytics, OwnedExperience, PgAnalytics,
+    AnalyticsStore, Daily, K_ANONYMITY, MAX_DAYS, MemoryAnalytics, OwnedGame, PgAnalytics,
     public_days,
 };
 pub use analytics_bundle::{
@@ -45,21 +45,20 @@ pub use avatar::{
     Preset, PresetOutcome, PresetVisibility, REVISIONS_KEPT, SaveOutcome, SavedAvatar, Side,
 };
 pub use budget::{Budget, BudgetTable, Line, REQUIRED_METRICS, Verdict, window_for};
-pub use catalog::{
-    Asset, AssetVersion, Catalog, CatalogCursor, CatalogError, CatalogPage, CatalogQuery,
-    ContentObject, ContentObjects, Custody, License, NewAsset, PgCatalog, check_slug,
-};
-pub use catalogue::{Catalogue, Entry, Moderation};
 pub use db::Db;
-pub use experiences::{
-    ExperienceCard, ExperienceCursor, ExperienceDetail, ExperienceDocument, OwnerExperience,
-    PgExperiences, handle_ok, playable, visible_to,
-};
 pub use favourites::Favourites;
 pub use follows::Follows;
 pub use friends::{AcceptOutcome, Friend, Friends, LIST_LIMIT, RequestOutcome};
+pub use games::{
+    GameCard, GameCursor, GameDetail, GameDocument, OwnerGame, PgGames, handle_ok, playable,
+    visible_to,
+};
 pub use idempotency::{
     BeginOutcome, IdempotencyStore, MemoryIdempotency, PgIdempotency, StoredResponse,
+};
+pub use market::{
+    Asset, AssetVersion, ContentObject, ContentObjects, Custody, License, Market, MarketCursor,
+    MarketError, MarketPage, MarketQuery, NewAsset, PgMarket, check_slug,
 };
 pub use outbox::{MemoryOutbox, NewOutboxEvent, OutboxEvent, OutboxStore, PgOutbox};
 pub use presence::{

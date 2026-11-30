@@ -3,7 +3,7 @@
 
 `wrangler deploy` uploads the Worker, but the patterns that send a path to it
 are zone configuration, not deployment files. A prefix that is not routed falls
-through to Pages and answers its 404, which is how `/catalog` shipped broken
+through to Pages and answers its 404, which is how `/market` shipped broken
 once. The canonical list is `http::edge::DYNAMIC_PREFIXES`, so this script reads
 that file rather than keeping a second copy that can drift.
 

@@ -18,6 +18,7 @@ use maud::{DOCTYPE, Markup, PreEscaped, html};
 use crate::assets::AssetUrls;
 use crate::http::viewer::current;
 use crate::i18n::{Direction, I18n, Locale};
+use crate::servers::{Section, State};
 
 use self::icons::{IconName, icon};
 
@@ -76,7 +77,7 @@ pub fn layout(
 pub(super) fn topbar(locale: Locale, i18n: &I18n) -> Markup {
     let brand_label = i18n.t(locale, "nav.home");
     let primary_label = i18n.t(locale, "nav.primary_label");
-    let catalog = i18n.t(locale, "nav.catalog");
+    let market = i18n.t(locale, "nav.market");
     let search_label = i18n.t(locale, "nav.search_label");
     let search_placeholder = i18n.t(locale, "nav.search_placeholder");
     let clear_search = i18n.t(locale, "nav.search_clear");
@@ -89,7 +90,7 @@ pub(super) fn topbar(locale: Locale, i18n: &I18n) -> Markup {
                         (PreEscaped(brand::WORDMARK))
                     }
                     nav class="primary" aria-label=(primary_label) {
-                        a class="primary__link" href="/catalog" { (catalog) }
+                        a class="primary__link" href="/market" { (market) }
                     }
                 }
                 form class="search" role="search" action="/search" method="get" data-search="" {
@@ -160,16 +161,16 @@ fn rail_primary(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Mark
                 current_path == Some("/home"),
             ))
             (rail_link(
-                &i18n.t(locale, "nav.catalog"),
-                "/catalog",
+                &i18n.t(locale, "nav.market"),
+                "/market",
                 IconName::ListBullets,
-                current_path.is_some_and(|path| path.starts_with("/catalog")),
+                current_path.is_some_and(|path| path.starts_with("/market")),
             ))
             (rail_link(
-                &i18n.t(locale, "rail.experiences"),
-                "/experiences",
+                &i18n.t(locale, "rail.games"),
+                "/games",
                 IconName::GameController,
-                current_path.is_some_and(|path| path.starts_with("/experiences")),
+                current_path.is_some_and(|path| path.starts_with("/games")),
             ))
             (rail_link(
                 &i18n.t(locale, "rail.profile"),
@@ -218,9 +219,9 @@ fn rail_yours(locale: Locale, i18n: &I18n, current_path: Option<&str>) -> Markup
                 ))
                 (rail_link(
                     &i18n.t(locale, "rail.your_games"),
-                    "/experiences",
+                    "/games",
                     IconName::Code,
-                    current_path.is_some_and(|path| path.starts_with("/experiences")),
+                    current_path.is_some_and(|path| path.starts_with("/games")),
                 ))
                 // Friends replaced the old Connections page; the static rail lists it last under You.
                 (rail_link(
@@ -334,7 +335,7 @@ fn section_heading(id: &str, href: &str, label: &str) -> Markup {
 #[derive(Clone, Debug, Default)]
 pub struct HomeView {
     /// Assets the signed-in person saved; empty when nobody is signed in.
-    pub favourites: Vec<CatalogCard>,
+    pub favourites: Vec<MarketCard>,
     /// The signed-in person's friends, already capped.
     pub friends: Vec<FriendRow>,
     /// Whether there is a session, which decides between "no friends yet" and "sign in".
@@ -342,10 +343,10 @@ pub struct HomeView {
     /// Whether a request is waiting, which the friends header shows as a link.
     pub has_requests: bool,
     /// The newest published assets, which the Recent rail shows.
-    pub assets: Vec<CatalogCard>,
-    /// The published experiences. This is the first thing the page shows, because a platform whose
-    /// product is games should not open with its support card and its catalog.
-    pub experiences: Vec<ExperienceCardView>,
+    pub assets: Vec<MarketCard>,
+    /// The published games. This is the first thing the page shows, because a platform whose
+    /// product is games should not open with its support card and its market.
+    pub games: Vec<GameCardView>,
 }
 
 // The rail's identity is these values; a struct would be a second name for the four that already have names.
@@ -357,7 +358,7 @@ fn asset_rail(
     next_key: &str,
     href: &str,
     empty_key: &str,
-    cards: &[CatalogCard],
+    cards: &[MarketCard],
     locale: Locale,
     i18n: &I18n,
 ) -> Markup {
@@ -396,8 +397,8 @@ fn asset_rail(
                 ul class="carousel__rail" id=(&rail_id) data-carousel-rail="" tabindex="0" aria-labelledby=(&heading_id) {
                     @for card in cards.iter().take(HOME_RAIL_LIMIT) {
                         li class="carousel__item" {
-                            div class="catalog__card" {
-                                (catalog_card_body(card, locale, i18n))
+                            div class="market__card" {
+                                (market_card_body(card, locale, i18n))
                             }
                         }
                     }
@@ -589,19 +590,19 @@ fn support_section(locale: Locale, i18n: &I18n) -> Markup {
 /// written beside it, so the snapshot the edge falls back to and the page the origin serves cannot describe different
 /// products.
 #[must_use]
-fn experiences_section(locale: Locale, i18n: &I18n, cards: &[ExperienceCardView]) -> Markup {
-    let heading = i18n.t(locale, "home.experiences.heading");
+fn games_section(locale: Locale, i18n: &I18n, cards: &[GameCardView]) -> Markup {
+    let heading = i18n.t(locale, "home.games.heading");
     html! {
-        section class="catalog home-experiences" aria-labelledby="experiences-heading" {
-            (section_heading("experiences-heading", "/experiences", &heading))
+        section class="market home-games" aria-labelledby="games-heading" {
+            (section_heading("games-heading", "/games", &heading))
             @if cards.is_empty() {
-                p class="catalog__empty" { (i18n.t(locale, "home.experiences.empty")) }
+                p class="market__empty" { (i18n.t(locale, "home.games.empty")) }
             } @else {
-                ul class="catalog__grid" {
+                ul class="market__grid" {
                     @for card in cards {
-                        li class="catalog__card" {
-                            a class="catalog__link" href=(&card.href) { (&card.handle) }
-                            p class="catalog__meta" {
+                        li class="market__card" {
+                            a class="market__link" href=(&card.href) { (&card.handle) }
+                            p class="market__meta" {
                                 @if let Some(owner) = &card.owner {
                                     @if let Some(href) = &owner.href {
                                         a href=(href) { (&owner.name) }
@@ -609,11 +610,11 @@ fn experiences_section(locale: Locale, i18n: &I18n, cards: &[ExperienceCardView]
                                         (&owner.name)
                                     }
                                 } @else {
-                                    (i18n.t(locale, "catalog.owner_unknown"))
+                                    (i18n.t(locale, "market.owner_unknown"))
                                 }
                             }
-                            p class="catalog__meta" {
-                                (i18n.format(locale, "experiences.documents_value", &[
+                            p class="market__meta" {
+                                (i18n.format(locale, "games.documents_value", &[
                                     ("count", &card.documents.to_string()),
                                     ("bytes", &card.bytes),
                                 ]))
@@ -632,7 +633,7 @@ pub fn home_body(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
     html! {
         h1 class="visually-hidden" { (i18n.t(locale, "shell.home.heading")) }
         div class="home-sections" {
-            (experiences_section(locale, i18n, &view.experiences))
+            (games_section(locale, i18n, &view.games))
             (support_section(locale, i18n))
             (asset_rail(
                 "favourites",
@@ -651,7 +652,7 @@ pub fn home_body(locale: Locale, i18n: &I18n, view: &HomeView) -> Markup {
                 "home.recent.heading",
                 "home.recent.previous",
                 "home.recent.next",
-                "/catalog?sort=recent",
+                "/market?sort=recent",
                 "home.empty.assets",
                 &view.assets,
                 locale,
@@ -1349,7 +1350,7 @@ pub struct ProfileActions {
 pub struct ProfileAsset {
     /// The public name.
     pub title: String,
-    /// The asset's catalog page.
+    /// The asset's market page.
     pub href: String,
     /// The kind registry entry.
     pub kind: String,
@@ -1364,13 +1365,13 @@ pub struct ProfileAsset {
 pub struct ProfileDesign {
     /// The owner's published assets, in slug order.
     pub assets: Vec<ProfileAsset>,
-    /// The owner's visible experiences, in handle order.
-    pub experiences: Vec<ProfileExperience>,
+    /// The owner's visible games, in handle order.
+    pub games: Vec<ProfileGame>,
 }
 
-/// One of the owner's experiences, as their profile lists it.
+/// One of the owner's games, as their profile lists it.
 #[derive(Clone, Debug)]
-pub struct ProfileExperience {
+pub struct ProfileGame {
     /// The public name.
     pub handle: String,
     /// The page's address.
@@ -1767,7 +1768,7 @@ fn profile_field_prompt(locale: Locale, i18n: &I18n, field: &str, value: &str) -
 
 /// A user profile rendered from the account row; the self profile swaps the friend
 /// actions for an edit button.
-/// The design tab: the owner's experiences, then their assets, or the sentence explaining that there are none.
+/// The design tab: the owner's games, then their assets, or the sentence explaining that there are none.
 fn profile_design_panel(
     locale: Locale,
     i18n: &I18n,
@@ -1779,49 +1780,49 @@ fn profile_design_panel(
     }
     html! {
         div class="profile__panel" {
-            @if !design.experiences.is_empty() {
-                section aria-labelledby="profile-experiences-heading" {
-                    h2 class="section-heading" id="profile-experiences-heading" {
-                        (i18n.t(locale, "profile.experiences"))
+            @if !design.games.is_empty() {
+                section aria-labelledby="profile-games-heading" {
+                    h2 class="section-heading" id="profile-games-heading" {
+                        (i18n.t(locale, "profile.games"))
                     }
-                    ul class="catalog__grid" {
-                        @for experience in &design.experiences {
-                            li class="catalog__card" {
-                                a class="catalog__link" href=(&experience.href) {
-                                    (&experience.handle)
+                    ul class="market__grid" {
+                        @for game in &design.games {
+                            li class="market__card" {
+                                a class="market__link" href=(&game.href) {
+                                    (&game.handle)
                                 }
-                                p class="catalog__meta" {
-                                    @if let Some(day) = &experience.published {
-                                        (i18n.format(locale, "experiences.published_on", &[("day", day)]))
+                                p class="market__meta" {
+                                    @if let Some(day) = &game.published {
+                                        (i18n.format(locale, "games.published_on", &[("day", day)]))
                                     } @else {
-                                        (i18n.t(locale, "experiences.unpublished"))
+                                        (i18n.t(locale, "games.unpublished"))
                                     }
                                 }
-                                p class="catalog__meta" {
-                                    (i18n.format(locale, "profile.experience_documents", &[("count", &experience.documents.to_string())]))
+                                p class="market__meta" {
+                                    (i18n.format(locale, "profile.game_documents", &[("count", &game.documents.to_string())]))
                                 }
                             }
                         }
                     }
                 }
             }
-            @if design.assets.is_empty() && design.experiences.is_empty() {
-                p class="catalog__empty" { (i18n.t(locale, "profile.design_empty")) }
+            @if design.assets.is_empty() && design.games.is_empty() {
+                p class="market__empty" { (i18n.t(locale, "profile.design_empty")) }
             } @else if !design.assets.is_empty() {
-                ul class="catalog__grid" {
+                ul class="market__grid" {
                     @for asset in &design.assets {
-                        li class="catalog__card" {
-                            a class="catalog__link" href=(&asset.href) {
-                                span class="catalog__title" { (&asset.title) }
-                                span class="catalog__kind" { (&asset.kind) }
+                        li class="market__card" {
+                            a class="market__link" href=(&asset.href) {
+                                span class="market__title" { (&asset.title) }
+                                span class="market__kind" { (&asset.kind) }
                             }
-                            p class="catalog__meta" {
+                            p class="market__meta" {
                                 span {
-                                    (i18n.format(locale, "catalog.version", &[("version", &asset.version.to_string())]))
+                                    (i18n.format(locale, "market.version", &[("version", &asset.version.to_string())]))
                                 }
                                 @if let Some(price) = asset.price {
                                     span {
-                                        (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
+                                        (i18n.format(locale, "market.price", &[("price", &price.to_string())]))
                                     }
                                 }
                             }
@@ -1949,7 +1950,7 @@ pub fn error_page(
     layout(locale, i18n, assets, title_key, current_path, content)
 }
 
-/// The facts one catalogue entry gives a page. Nothing else is shown, so no number here is invented.
+/// The facts one market entry gives a page. Nothing else is shown, so no number here is invented.
 #[derive(Clone, Copy, Debug)]
 pub struct GameFacts<'a> {
     /// The URL key, also the page's heading.
@@ -1966,14 +1967,9 @@ pub struct GameFacts<'a> {
     pub offered: bool,
 }
 
-/// One game's page, built only from catalogue facts: no counts, no ratings, no player numbers.
+/// One game's page, built only from market facts: no counts, no ratings, no player numbers.
 #[must_use]
-pub fn experience_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    game: &GameFacts<'_>,
-) -> Markup {
+pub fn game_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, game: &GameFacts<'_>) -> Markup {
     let path = format!("/games/{}", game.name);
     let tick = i18n.format(
         locale,
@@ -2050,8 +2046,8 @@ pub struct SettingsUsage {
     pub assets: i64,
     /// Bytes their current versions hold.
     pub asset_bytes: i64,
-    /// Experiences the account owns.
-    pub experiences: i64,
+    /// Games the account owns.
+    pub games: i64,
     /// Stored documents across them.
     pub objects: i64,
     /// Committed bytes.
@@ -2102,7 +2098,7 @@ pub struct AnalyticsDay {
 /// Everything the owner's dashboard renders.
 #[derive(Clone, Debug)]
 pub struct AnalyticsView {
-    /// The experience handle.
+    /// The game handle.
     pub handle: String,
     /// Players in play sessions right now.
     pub players_now: i64,
@@ -2277,8 +2273,8 @@ fn settings_usage(locale: Locale, i18n: &I18n, view: &SettingsView) -> Markup {
                         ],
                     ))
                 }
-                dt { (i18n.t(locale, "settings.usage_experiences")) }
-                dd { (view.usage.experiences) }
+                dt { (i18n.t(locale, "settings.usage_games")) }
+                dd { (view.usage.games) }
                 dt { (i18n.t(locale, "settings.usage_objects")) }
                 dd { (view.usage.objects) }
                 dt { (i18n.t(locale, "settings.usage_reserved")) }
@@ -2589,7 +2585,7 @@ fn account_chip(locale: Locale, i18n: &I18n) -> Markup {
     html! {
         div class="topbar__account" {
             @if viewer.signed_in() {
-                a class="topbar__link" href="/catalog" { (i18n.t(locale, "nav.catalog")) }
+                a class="topbar__link" href="/market" { (i18n.t(locale, "nav.market")) }
                 div class="settings-menu" {
                     button
                         class="icon-button"
@@ -3002,20 +2998,20 @@ pub fn notice_page(
     layout(locale, i18n, assets, title_key, None, content)
 }
 
-use crate::data::catalog::{Custody, License, Moderation};
+use crate::data::market::{Custody, License, Moderation};
 
 /// A link to an account, when the account still exists.
 #[derive(Clone, Debug)]
-pub struct CatalogOwner {
+pub struct MarketOwner {
     /// What the person sees.
     pub name: String,
     /// The profile, when the account still has a handle to reach it by.
     pub href: Option<String>,
 }
 
-/// One asset as the catalog list shows it.
+/// One asset as the market list shows it.
 #[derive(Clone, Debug)]
-pub struct CatalogCard {
+pub struct MarketCard {
     /// The asset's page.
     pub href: String,
     /// The public name.
@@ -3023,7 +3019,7 @@ pub struct CatalogCard {
     /// The kind registry entry.
     pub kind: String,
     /// Who made it, when they still exist.
-    pub owner: Option<CatalogOwner>,
+    pub owner: Option<MarketOwner>,
     /// What a buyer may do with it.
     pub license: License,
     /// The current version pointer.
@@ -3032,9 +3028,9 @@ pub struct CatalogCard {
     pub price: Option<i64>,
 }
 
-/// Everything the catalog list renders.
+/// Everything the market list renders.
 #[derive(Clone, Debug, Default)]
-pub struct CatalogPageView {
+pub struct MarketPageView {
     /// The one kind being shown, when the reader narrowed the list.
     pub kind: Option<String>,
     /// The search the reader typed, when the list is a search result.
@@ -3042,7 +3038,7 @@ pub struct CatalogPageView {
     /// The kinds that have a visible asset, so the filter is built from data.
     pub kinds: Vec<String>,
     /// One page of assets.
-    pub cards: Vec<CatalogCard>,
+    pub cards: Vec<MarketCard>,
     /// The next page's address, when there is one.
     pub next: Option<String>,
     /// True when the list is newest-first rather than in slug order.
@@ -3109,7 +3105,7 @@ pub struct AssetView {
     /// The asset's identity, which the favourite form carries.
     pub id: String,
     /// Who made it, when they still exist.
-    pub owner: Option<CatalogOwner>,
+    pub owner: Option<MarketOwner>,
     /// What a buyer may do with it.
     pub license: License,
     /// Who holds it when the creator is gone.
@@ -3153,38 +3149,38 @@ pub struct AssetWear {
 
 fn kind_href(kind: &str) -> String {
     format!(
-        "/catalog?kind={}",
+        "/market?kind={}",
         url::form_urlencoded::byte_serialize(kind.as_bytes()).collect::<String>()
     )
 }
 
-fn catalog_card(card: &CatalogCard, locale: Locale, i18n: &I18n) -> Markup {
+fn market_card(card: &MarketCard, locale: Locale, i18n: &I18n) -> Markup {
     html! {
-        li class="catalog__card" {
-            (catalog_card_body(card, locale, i18n))
+        li class="market__card" {
+            (market_card_body(card, locale, i18n))
         }
     }
 }
 
-fn catalog_card_body(card: &CatalogCard, locale: Locale, i18n: &I18n) -> Markup {
+fn market_card_body(card: &MarketCard, locale: Locale, i18n: &I18n) -> Markup {
     html! {
         {
-            a class="catalog__link" href=(&card.href) {
-                span class="catalog__title" { (&card.title) }
-                span class="catalog__kind" { (&card.kind) }
+            a class="market__link" href=(&card.href) {
+                span class="market__title" { (&card.title) }
+                span class="market__kind" { (&card.kind) }
             }
-            p class="catalog__meta" {
+            p class="market__meta" {
                 @if let Some(owner) = &card.owner {
                     @if let Some(href) = &owner.href {
-                        a class="catalog__owner" href=(href) { (&owner.name) }
+                        a class="market__owner" href=(href) { (&owner.name) }
                     } @else {
-                        span class="catalog__owner" { (&owner.name) }
+                        span class="market__owner" { (&owner.name) }
                     }
                 }
                 span { (i18n.t(locale, license_key(card.license))) }
-                span { (i18n.format(locale, "catalog.version", &[("version", &card.version.to_string())])) }
+                span { (i18n.format(locale, "market.version", &[("version", &card.version.to_string())])) }
                 @if let Some(price) = card.price {
-                    span { (i18n.format(locale, "catalog.price", &[("price", &price.to_string())])) }
+                    span { (i18n.format(locale, "market.price", &[("price", &price.to_string())])) }
                 }
             }
         }
@@ -3193,50 +3189,50 @@ fn catalog_card_body(card: &CatalogCard, locale: Locale, i18n: &I18n) -> Markup 
 
 fn license_key(license: License) -> &'static str {
     match license {
-        License::Personal => "catalog.license.personal",
-        License::Commercial => "catalog.license.commercial",
-        License::CreativeCommons => "catalog.license.creative_commons",
+        License::Personal => "market.license.personal",
+        License::Commercial => "market.license.commercial",
+        License::CreativeCommons => "market.license.creative_commons",
     }
 }
 
 fn custodian_key(custody: Custody) -> &'static str {
     match custody {
-        Custody::Creator => "catalog.custody.creator",
-        Custody::Platform => "catalog.custody.platform",
+        Custody::Creator => "market.custody.creator",
+        Custody::Platform => "market.custody.platform",
     }
 }
 
 fn moderation_key(moderation: Moderation) -> &'static str {
     match moderation {
-        Moderation::Visible => "catalog.moderation.visible",
-        Moderation::Hidden => "catalog.moderation.hidden",
-        Moderation::Removed => "catalog.moderation.removed",
+        Moderation::Visible => "market.moderation.visible",
+        Moderation::Hidden => "market.moderation.hidden",
+        Moderation::Removed => "market.moderation.removed",
     }
 }
 
-/// The catalog: every visible asset, one page at a time.
+/// The market: every visible asset, one page at a time.
 #[must_use]
-pub fn catalog_page(
+pub fn market_page(
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
-    view: &CatalogPageView,
+    view: &MarketPageView,
 ) -> Markup {
-    let heading = i18n.t(locale, "catalog.heading");
-    let lede = i18n.t(locale, "catalog.lede");
+    let heading = i18n.t(locale, "market.heading");
+    let lede = i18n.t(locale, "market.lede");
     let content = html! {
         header class="page-head" {
             div {
                 h1 class="page-title" { (&heading) }
                 p class="page-lede" { (&lede) }
             }
-            form class="search" role="search" action="/catalog" method="get" {
-                label class="visually-hidden" for="catalog-search" {
-                    (i18n.t(locale, "catalog.search_label"))
+            form class="search" role="search" action="/market" method="get" {
+                label class="visually-hidden" for="market-search" {
+                    (i18n.t(locale, "market.search_label"))
                 }
                 input
                     class="search__input"
-                    id="catalog-search"
+                    id="market-search"
                     type="search"
                     name="q"
                     value=(view.query.as_deref().unwrap_or_default())
@@ -3244,18 +3240,18 @@ pub fn catalog_page(
                     autocomplete="off"
                     spellcheck="false";
                 button class="search__submit" type="submit" {
-                    (i18n.t(locale, "catalog.search_submit"))
+                    (i18n.t(locale, "market.search_submit"))
                 }
             }
         }
         @if !view.kinds.is_empty() {
-            nav class="catalog__kinds" aria-label=(i18n.t(locale, "catalog.kinds_label")) {
-                a class="catalog__kind-link" href="/catalog" {
-                    (i18n.t(locale, "catalog.all_kinds"))
+            nav class="market__kinds" aria-label=(i18n.t(locale, "market.kinds_label")) {
+                a class="market__kind-link" href="/market" {
+                    (i18n.t(locale, "market.all_kinds"))
                 }
                 @for kind in &view.kinds {
                     a
-                        class="catalog__kind-link"
+                        class="market__kind-link"
                         href=(kind_href(kind))
                         aria-current=(if view.kind.as_deref() == Some(kind.as_str()) { "page" } else { "false" }) {
                         (kind)
@@ -3264,38 +3260,38 @@ pub fn catalog_page(
             }
         }
         @if let Some(query) = &view.query {
-            p class="catalog__filter" {
-                (i18n.format(locale, "catalog.search_results", &[("query", query)]))
+            p class="market__filter" {
+                (i18n.format(locale, "market.search_results", &[("query", query)]))
                 " "
-                a href="/catalog" { (i18n.t(locale, "catalog.search_clear")) }
+                a href="/market" { (i18n.t(locale, "market.search_clear")) }
             }
         }
         @if view.recent {
-            p class="catalog__filter" {
-                (i18n.t(locale, "catalog.sort_recent"))
+            p class="market__filter" {
+                (i18n.t(locale, "market.sort_recent"))
                 " "
-                a href="/catalog" { (i18n.t(locale, "catalog.sort_all")) }
+                a href="/market" { (i18n.t(locale, "market.sort_all")) }
             }
         }
         @if let Some(kind) = &view.kind {
-            p class="catalog__filter" {
-                (i18n.format(locale, "catalog.kind_filter", &[("kind", kind)]))
+            p class="market__filter" {
+                (i18n.format(locale, "market.kind_filter", &[("kind", kind)]))
                 " "
-                a href="/catalog" { (i18n.t(locale, "catalog.show_all")) }
+                a href="/market" { (i18n.t(locale, "market.show_all")) }
             }
         }
         @if view.cards.is_empty() {
-            p class="catalog__empty" { (i18n.t(locale, "catalog.empty")) }
+            p class="market__empty" { (i18n.t(locale, "market.empty")) }
         } @else {
-            ul class="catalog__grid" {
+            ul class="market__grid" {
                 @for card in &view.cards {
-                    (catalog_card(card, locale, i18n))
+                    (market_card(card, locale, i18n))
                 }
             }
         }
         @if let Some(next) = &view.next {
-            nav class="pagination" aria-label=(i18n.t(locale, "catalog.pages")) {
-                a class="pagination__next" href=(next) { (i18n.t(locale, "catalog.next")) }
+            nav class="pagination" aria-label=(i18n.t(locale, "market.pages")) {
+                a class="pagination__next" href=(next) { (i18n.t(locale, "market.next")) }
             }
         }
     };
@@ -3303,8 +3299,8 @@ pub fn catalog_page(
         locale,
         i18n,
         assets,
-        "catalog.title",
-        Some("/catalog"),
+        "market.title",
+        Some("/market"),
         content,
     )
 }
@@ -3322,7 +3318,7 @@ fn asset_wear_lines(
     let channel_line = view.channel.as_ref().map(|channel| {
         i18n.format(
             locale,
-            "catalog.channel",
+            "market.channel",
             &[(
                 "channel",
                 i18n.t(locale, &format!("character.slot.{channel}"))
@@ -3333,7 +3329,7 @@ fn asset_wear_lines(
     let worn_line = view.worn_by_viewer.as_ref().map(|worn| {
         let mut line = i18n.format(
             locale,
-            "catalog.worn_already",
+            "market.worn_already",
             &[(
                 "channel",
                 i18n.t(locale, &format!("character.slot.{}", worn.channel))
@@ -3342,7 +3338,7 @@ fn asset_wear_lines(
         );
         if worn.adjusted {
             line.push(' ');
-            line.push_str(&i18n.t(locale, "catalog.worn_adjusted"));
+            line.push_str(&i18n.t(locale, "market.worn_adjusted"));
         }
         line
     });
@@ -3352,16 +3348,16 @@ fn asset_wear_lines(
 /// One asset: its facts, its licence, and every version it has published.
 #[must_use]
 pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetView) -> Markup {
-    let versions_label = i18n.t(locale, "catalog.versions");
+    let versions_label = i18n.t(locale, "market.versions");
     let (channel_line, worn_line) = asset_wear_lines(locale, i18n, view);
     let content = html! {
         header class="page-head" {
             div {
                 h1 class="page-title" { (&view.title) }
                 p class="page-lede" {
-                    span class="catalog__kind" { (&view.kind) }
+                    span class="market__kind" { (&view.kind) }
                     " "
-                    code class="catalog__slug" { (&view.slug) }
+                    code class="market__slug" { (&view.slug) }
                 }
             }
         }
@@ -3374,23 +3370,23 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
             }
         }
         @if let Some(favourite) = &view.favourite {
-            form class="asset__favourite" method="post" action="/catalog/favourite" {
+            form class="asset__favourite" method="post" action="/market/favourite" {
                 input type="hidden" name="csrf_token" value=(&favourite.csrf);
                 input type="hidden" name="asset" value=(&view.id);
                 button class="button" type="submit" {
                     @if favourite.is_favourite {
-                        (i18n.t(locale, "catalog.unfavourite"))
+                        (i18n.t(locale, "market.unfavourite"))
                     } @else {
-                        (i18n.t(locale, "catalog.favourite"))
+                        (i18n.t(locale, "market.favourite"))
                     }
                 }
             }
         }
         @if let Some(wear) = &view.wear {
-            form class="asset__wear" method="post" action=(format!("/catalog/{}/wear", view.id)) {
+            form class="asset__wear" method="post" action=(format!("/market/{}/wear", view.id)) {
                 input type="hidden" name="csrf_token" value=(wear);
                 button class="button button--primary" type="submit" {
-                    (i18n.t(locale, "catalog.wear"))
+                    (i18n.t(locale, "market.wear"))
                 }
             }
         }
@@ -3401,25 +3397,25 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
             p class="form-message" role="status" {
                 (i18n.t(locale, moderation_key(view.moderation)))
                 ": "
-                (i18n.t(locale, "catalog.hidden_note"))
+                (i18n.t(locale, "market.hidden_note"))
             }
         }
         @if view.custody == Custody::Platform {
-            p class="page-lede" { (i18n.t(locale, "catalog.platform_note")) }
+            p class="page-lede" { (i18n.t(locale, "market.platform_note")) }
         }
         (asset_facts(locale, i18n, view))
         section class="asset__versions" aria-labelledby="asset-versions-heading" {
             h2 class="section-heading" id="asset-versions-heading" { (&versions_label) }
             @if view.versions.is_empty() {
-                p class="catalog__empty" { (i18n.t(locale, "catalog.versions_empty")) }
+                p class="market__empty" { (i18n.t(locale, "market.versions_empty")) }
             } @else {
                 table class="table" {
                     thead {
                         tr {
-                            th scope="col" { (i18n.t(locale, "catalog.version_number")) }
-                            th scope="col" { (i18n.t(locale, "catalog.hash")) }
-                            th scope="col" { (i18n.t(locale, "catalog.bytes_label")) }
-                            th scope="col" { (i18n.t(locale, "catalog.published")) }
+                            th scope="col" { (i18n.t(locale, "market.version_number")) }
+                            th scope="col" { (i18n.t(locale, "market.hash")) }
+                            th scope="col" { (i18n.t(locale, "market.bytes_label")) }
+                            th scope="col" { (i18n.t(locale, "market.published")) }
                         }
                     }
                     tbody {
@@ -3428,7 +3424,7 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
                                 td { (format!("v{}", row.version)) }
                                 td { code class="asset__hash" { (&row.hash) } }
                                 td {
-                                    (i18n.format(locale, "catalog.bytes", &[("bytes", &row.bytes)]))
+                                    (i18n.format(locale, "market.bytes", &[("bytes", &row.bytes)]))
                                 }
                                 td { (&row.published) }
                             }
@@ -3447,14 +3443,14 @@ pub fn asset_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &AssetV
             (asset_dependencies_section(locale, i18n, &view.dependencies))
         }
     };
-    layout(locale, i18n, assets, "catalog.asset.title", None, content)
+    layout(locale, i18n, assets, "market.asset.title", None, content)
 }
 
 fn asset_facts(locale: Locale, i18n: &I18n, view: &AssetView) -> Markup {
-    let facts_label = i18n.t(locale, "catalog.facts_label");
+    let facts_label = i18n.t(locale, "market.facts_label");
     html! {
         dl class="asset__facts" aria-label=(&facts_label) {
-            dt { (i18n.t(locale, "catalog.owner")) }
+            dt { (i18n.t(locale, "market.owner")) }
             dd {
                 @if let Some(owner) = &view.owner {
                     @if let Some(href) = &owner.href {
@@ -3463,24 +3459,24 @@ fn asset_facts(locale: Locale, i18n: &I18n, view: &AssetView) -> Markup {
                         (&owner.name)
                     }
                 } @else {
-                    (i18n.t(locale, "catalog.owner_unknown"))
+                    (i18n.t(locale, "market.owner_unknown"))
                 }
             }
-            dt { (i18n.t(locale, "catalog.license")) }
+            dt { (i18n.t(locale, "market.license")) }
             dd { (i18n.t(locale, license_key(view.license))) }
-            dt { (i18n.t(locale, "catalog.price_label")) }
+            dt { (i18n.t(locale, "market.price_label")) }
             dd {
                 @if let Some(price) = view.price {
-                    (i18n.format(locale, "catalog.price", &[("price", &price.to_string())]))
+                    (i18n.format(locale, "market.price", &[("price", &price.to_string())]))
                 } @else {
-                    (i18n.t(locale, "catalog.free"))
+                    (i18n.t(locale, "market.free"))
                 }
             }
-            dt { (i18n.t(locale, "catalog.custody.creator")) }
+            dt { (i18n.t(locale, "market.custody.creator")) }
             dd { (i18n.t(locale, custodian_key(view.custody))) }
-            dt { (i18n.t(locale, "catalog.created")) }
+            dt { (i18n.t(locale, "market.created")) }
             dd { (&view.created) }
-            dt { (i18n.t(locale, "catalog.updated")) }
+            dt { (i18n.t(locale, "market.updated")) }
             dd { (&view.updated) }
         }
     }
@@ -3490,17 +3486,17 @@ fn asset_contract_section(locale: Locale, i18n: &I18n, contract: &AssetKindContr
     html! {
         section class="asset__contract" aria-labelledby="asset-contract-heading" {
             h2 class="section-heading" id="asset-contract-heading" {
-                (i18n.t(locale, "catalog.contract"))
+                (i18n.t(locale, "market.contract"))
             }
             dl class="asset__facts" {
-                dt { (i18n.t(locale, "catalog.manifest_schema")) }
+                dt { (i18n.t(locale, "market.manifest_schema")) }
                 dd { code { (&contract.manifest_schema) } }
-                dt { (i18n.t(locale, "catalog.validation_profile")) }
+                dt { (i18n.t(locale, "market.validation_profile")) }
                 dd { code { (&contract.validation_profile) } }
-                dt { (i18n.t(locale, "catalog.runtime_policy")) }
+                dt { (i18n.t(locale, "market.runtime_policy")) }
                 dd { code { (&contract.runtime_policy) } }
                 @if !contract.capabilities.is_empty() {
-                    dt { (i18n.t(locale, "catalog.capabilities")) }
+                    dt { (i18n.t(locale, "market.capabilities")) }
                     dd {
                         ul class="asset__tags" {
                             @for capability in &contract.capabilities {
@@ -3518,7 +3514,7 @@ fn asset_fit_section(locale: Locale, i18n: &I18n, fit: &[String]) -> Markup {
     html! {
         section class="asset__fit" aria-labelledby="asset-fit-heading" {
             h2 class="section-heading" id="asset-fit-heading" {
-                (i18n.t(locale, "catalog.fit_channels"))
+                (i18n.t(locale, "market.fit_channels"))
             }
             ul class="asset__tags" {
                 @for channel in fit {
@@ -3537,19 +3533,19 @@ fn asset_dependencies_section(
     html! {
         section class="asset__dependencies" aria-labelledby="asset-dependencies-heading" {
             h2 class="section-heading" id="asset-dependencies-heading" {
-                (i18n.t(locale, "catalog.dependencies"))
+                (i18n.t(locale, "market.dependencies"))
             }
-            ul class="catalog__grid" {
+            ul class="market__grid" {
                 @for dependency in dependencies {
-                    li class="catalog__card" {
-                        a class="catalog__link" href=(&dependency.href) {
+                    li class="market__card" {
+                        a class="market__link" href=(&dependency.href) {
                             (&dependency.title)
                         }
-                        p class="catalog__meta" {
+                        p class="market__meta" {
                             @if dependency.linked {
-                                (i18n.t(locale, "catalog.dependency_linked"))
+                                (i18n.t(locale, "market.dependency_linked"))
                             } @else {
-                                (i18n.t(locale, "catalog.dependency_fork"))
+                                (i18n.t(locale, "market.dependency_fork"))
                             }
                             span { (&dependency.version_range) }
                         }
@@ -3566,7 +3562,7 @@ pub struct FavouritesView {
     /// Whether a session exists.
     pub signed_in: bool,
     /// The saved assets, newest save first.
-    pub cards: Vec<CatalogCard>,
+    pub cards: Vec<MarketCard>,
 }
 
 /// The account's saved assets, or the sentence explaining why there are none.
@@ -3587,17 +3583,17 @@ pub fn favourites_page(
             }
         }
         @if !view.signed_in {
-            p class="catalog__empty" {
+            p class="market__empty" {
                 (i18n.t(locale, "favourites.signed_out"))
                 " "
                 a href="/login" { (i18n.t(locale, "profile.sign_in_action")) }
             }
         } @else if view.cards.is_empty() {
-            p class="catalog__empty" { (i18n.t(locale, "favourites.empty")) }
+            p class="market__empty" { (i18n.t(locale, "favourites.empty")) }
         } @else {
-            ul class="catalog__grid" {
+            ul class="market__grid" {
                 @for card in &view.cards {
-                    (catalog_card(card, locale, i18n))
+                    (market_card(card, locale, i18n))
                 }
             }
         }
@@ -3663,22 +3659,22 @@ pub fn search_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &Searc
         }
         @if let Some(query) = &view.query {
             @if view.hits.is_empty() {
-                p class="catalog__empty" {
+                p class="market__empty" {
                     (i18n.format(locale, "search.empty", &[("query", query)]))
                 }
             } @else {
-                p class="catalog__meta" {
+                p class="market__meta" {
                     (i18n.format(locale, "search.count", &[
                         ("count", &view.hits.len().to_string()),
                         ("query", query),
                     ]))
                 }
-                ul class="catalog__grid" {
+                ul class="market__grid" {
                     @for hit in &view.hits {
-                        li class="catalog__card" {
-                            a class="catalog__link" href=(&hit.href) { (&hit.title) }
-                            p class="catalog__meta" { (i18n.t(locale, &hit.label)) }
-                            p class="catalog__meta" { (&hit.meta) }
+                        li class="market__card" {
+                            a class="market__link" href=(&hit.href) { (&hit.title) }
+                            p class="market__meta" { (i18n.t(locale, &hit.label)) }
+                            p class="market__meta" { (&hit.meta) }
                         }
                     }
                 }
@@ -3695,15 +3691,15 @@ pub fn search_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &Searc
     )
 }
 
-/// One visible experience as the list shows it.
+/// One visible game as the list shows it.
 #[derive(Clone, Debug)]
-pub struct ExperienceCardView {
+pub struct GameCardView {
     /// The page's address.
     pub href: String,
     /// The public name.
     pub handle: String,
     /// The creator, when the row has one.
-    pub owner: Option<CatalogOwner>,
+    pub owner: Option<MarketOwner>,
     /// First publish, `YYYY-MM-DD`, when it has one.
     pub published: Option<String>,
     /// Live stored documents.
@@ -3712,18 +3708,31 @@ pub struct ExperienceCardView {
     pub bytes: String,
 }
 
-/// Everything `/experiences` renders.
-#[derive(Clone, Debug, Default)]
-pub struct ExperiencesView {
-    /// The page's experiences, in handle order.
-    pub cards: Vec<ExperienceCardView>,
-    /// The next page, when there is one.
-    pub next: Option<String>,
+/// The claim form on the games list: a creator's first step, rendered where the names are.
+#[derive(Clone, Debug)]
+pub struct ClaimView {
+    /// Session-bound CSRF token.
+    pub csrf: String,
+    /// The name as it was typed, kept so a refusal does not empty the box.
+    pub handle: String,
+    /// The refusal, as an i18n key, when the last attempt did not claim the name.
+    pub refusal: Option<&'static str>,
 }
 
-/// One stored document, as an experience's page lists it.
+/// Everything `/games` renders.
+#[derive(Clone, Debug, Default)]
+pub struct GamesView {
+    /// The page's games, in handle order.
+    pub cards: Vec<GameCardView>,
+    /// The next page, when there is one.
+    pub next: Option<String>,
+    /// The claim form, when the visitor is a signed-in account that can claim a name.
+    pub claim: Option<ClaimView>,
+}
+
+/// One stored document, as a game's page lists it.
 #[derive(Clone, Debug)]
-pub struct ExperienceDocumentRow {
+pub struct GameDocumentRow {
     /// The content hash.
     pub hash: String,
     /// Its size, already formatted.
@@ -3732,14 +3741,16 @@ pub struct ExperienceDocumentRow {
     pub committed: String,
 }
 
-/// Everything one experience's page renders.
+/// Everything one game's page renders.
 #[derive(Clone, Debug)]
-pub struct ExperienceDetailView {
-    /// The public name.
+pub struct GameDetailView {
+    /// The game's public number, which its links are indexed by.
+    pub number: i64,
+    /// The public name, which is cosmetic.
     pub handle: String,
     /// The creator.
-    pub owner: Option<CatalogOwner>,
-    /// True when this is a hidden experience its creator is looking at.
+    pub owner: Option<MarketOwner>,
+    /// True when this is a hidden game its creator is looking at.
     pub hidden: bool,
     /// First publish, when it has one.
     pub published: Option<String>,
@@ -3748,17 +3759,21 @@ pub struct ExperienceDetailView {
     /// Bytes every live document holds, already formatted.
     pub bytes: String,
     /// The newest documents.
-    pub documents: Vec<ExperienceDocumentRow>,
-    /// Whether the launcher may be offered this experience.
+    pub documents: Vec<GameDocumentRow>,
+    /// Whether the launcher may be offered this game.
     pub playable: bool,
     /// The session-bound CSRF token for the launch form.
     pub csrf: Option<String>,
+    /// The Servers section: five states, decided by [`crate::servers::section`] rather than here.
+    pub servers: Section,
 }
 
 /// What the launch handoff page shows.
 #[derive(Clone, Debug)]
 pub struct PlayHandoffView {
-    /// The experience being opened.
+    /// The game's public number.
+    pub number: i64,
+    /// The game being opened.
     pub handle: String,
     /// The single-use code.
     pub code: String,
@@ -3773,7 +3788,9 @@ pub struct PlayHandoffView {
 
 /// A launch the page already asked for, and what became of it.
 pub struct PlayStatusView {
-    /// The experience the launch was for.
+    /// The game's public number.
+    pub number: i64,
+    /// The game the launch was for.
     pub handle: String,
     /// The attempt being asked about.
     pub attempt: String,
@@ -3784,29 +3801,51 @@ pub struct PlayStatusView {
     pub resume_href: Option<String>,
 }
 
-/// Every visible experience, one page at a time.
+/// Every visible game, one page at a time.
 #[must_use]
-pub fn experiences_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    view: &ExperiencesView,
-) -> Markup {
+pub fn games_page(locale: Locale, i18n: &I18n, assets: &AssetUrls, view: &GamesView) -> Markup {
     let content = html! {
         header class="page-head" {
             div {
-                h1 class="page-title" { (i18n.t(locale, "experiences.heading")) }
-                p class="page-lede" { (i18n.t(locale, "experiences.lede")) }
+                h1 class="page-title" { (i18n.t(locale, "games.heading")) }
+                p class="page-lede" { (i18n.t(locale, "games.lede")) }
+            }
+        }
+        @if let Some(claim) = &view.claim {
+            // The creator path's first step, on the page that lists what the step produces. A form rather than a
+            // button that opens something: the site has no JavaScript, and the act is one field and one press.
+            section class="market__claim" aria-labelledby="claim-heading" {
+                h2 class="section-heading" id="claim-heading" { (i18n.t(locale, "games.claim_heading")) }
+                p class="market__filter" { (i18n.t(locale, "games.claim_lede")) }
+                @if let Some(refusal) = claim.refusal {
+                    p class="form-message" role="alert" { (i18n.t(locale, refusal)) }
+                }
+                form class="market__claim-form" method="post" action="/claim" {
+                    input type="hidden" name="csrf_token" value=(&claim.csrf);
+                    label for="claim-handle" { (i18n.t(locale, "games.claim_label")) }
+                    input
+                        id="claim-handle"
+                        type="text"
+                        name="handle"
+                        value=(&claim.handle)
+                        autocomplete="off"
+                        spellcheck="false"
+                        required=""
+                        minlength="3"
+                        maxlength="32"
+                        pattern="[a-z0-9][a-z0-9_-]{2,31}";
+                    button class="button" type="submit" { (i18n.t(locale, "games.claim_action")) }
+                }
             }
         }
         @if view.cards.is_empty() {
-            p class="catalog__empty" { (i18n.t(locale, "experiences.empty")) }
+            p class="market__empty" { (i18n.t(locale, "games.empty")) }
         } @else {
-            ul class="catalog__grid" {
+            ul class="market__grid" {
                 @for card in &view.cards {
-                    li class="catalog__card" {
-                        a class="catalog__link" href=(&card.href) { (&card.handle) }
-                        p class="catalog__meta" {
+                    li class="market__card" {
+                        a class="market__link" href=(&card.href) { (&card.handle) }
+                        p class="market__meta" {
                             @if let Some(owner) = &card.owner {
                                 @if let Some(href) = &owner.href {
                                     a href=(href) { (&owner.name) }
@@ -3814,18 +3853,18 @@ pub fn experiences_page(
                                     (&owner.name)
                                 }
                             } @else {
-                                (i18n.t(locale, "catalog.owner_unknown"))
+                                (i18n.t(locale, "market.owner_unknown"))
                             }
                         }
-                        p class="catalog__meta" {
+                        p class="market__meta" {
                             @if let Some(day) = &card.published {
-                                (i18n.format(locale, "experiences.published_on", &[("day", day)]))
+                                (i18n.format(locale, "games.published_on", &[("day", day)]))
                             } @else {
-                                (i18n.t(locale, "experiences.unpublished"))
+                                (i18n.t(locale, "games.unpublished"))
                             }
                         }
-                        p class="catalog__meta" {
-                            (i18n.format(locale, "experiences.documents_value", &[
+                        p class="market__meta" {
+                            (i18n.format(locale, "games.documents_value", &[
                                 ("count", &card.documents.to_string()),
                                 ("bytes", &card.bytes),
                             ]))
@@ -3835,30 +3874,22 @@ pub fn experiences_page(
             }
         }
         @if let Some(next) = &view.next {
-            nav class="pagination" aria-label=(i18n.t(locale, "experiences.pages")) {
-                a class="pagination__next" href=(next) { (i18n.t(locale, "catalog.next")) }
+            nav class="pagination" aria-label=(i18n.t(locale, "games.pages")) {
+                a class="pagination__next" href=(next) { (i18n.t(locale, "market.next")) }
             }
         }
     };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "experiences.title",
-        Some("/experiences"),
-        content,
-    )
+    layout(locale, i18n, assets, "games.title", Some("/games"), content)
 }
 
-/// One experience: its facts, its documents, and the way into the launcher.
+/// One game: its facts, its documents, and the way into the launcher.
 #[must_use]
-pub fn experience_detail_page(
+pub fn game_detail_page(
     locale: Locale,
     i18n: &I18n,
     assets: &AssetUrls,
-    view: &ExperienceDetailView,
+    view: &GameDetailView,
 ) -> Markup {
-    let documents_label = i18n.t(locale, "experiences.documents");
     let content = html! {
         header class="page-head" {
             div {
@@ -3871,16 +3902,16 @@ pub fn experience_detail_page(
                             (&owner.name)
                         }
                     } @else {
-                        (i18n.t(locale, "catalog.owner_unknown"))
+                        (i18n.t(locale, "market.owner_unknown"))
                     }
                 }
             }
         }
         @if view.hidden {
-            p class="form-message" role="status" { (i18n.t(locale, "experiences.hidden_note")) }
+            p class="form-message" role="status" { (i18n.t(locale, "games.hidden_note")) }
         }
-        dl class="asset__facts" aria-label=(i18n.t(locale, "experiences.facts_label")) {
-            dt { (i18n.t(locale, "experiences.owner")) }
+        dl class="asset__facts" aria-label=(i18n.t(locale, "games.facts_label")) {
+            dt { (i18n.t(locale, "games.owner")) }
             dd {
                 @if let Some(owner) = &view.owner {
                     @if let Some(href) = &owner.href {
@@ -3889,22 +3920,22 @@ pub fn experience_detail_page(
                         (&owner.name)
                     }
                 } @else {
-                    (i18n.t(locale, "catalog.owner_unknown"))
+                    (i18n.t(locale, "market.owner_unknown"))
                 }
             }
-            dt { (i18n.t(locale, "experiences.created")) }
+            dt { (i18n.t(locale, "games.created")) }
             dd { (&view.created) }
-            dt { (i18n.t(locale, "experiences.published")) }
+            dt { (i18n.t(locale, "games.published")) }
             dd {
                 @if let Some(day) = &view.published {
                     (&day)
                 } @else {
-                    (i18n.t(locale, "experiences.unpublished"))
+                    (i18n.t(locale, "games.unpublished"))
                 }
             }
-            dt { (i18n.t(locale, "experiences.documents")) }
+            dt { (i18n.t(locale, "games.documents")) }
             dd {
-                (i18n.format(locale, "experiences.documents_value", &[
+                (i18n.format(locale, "games.documents_value", &[
                     ("count", &view.documents.len().to_string()),
                     ("bytes", &view.bytes),
                 ]))
@@ -3912,27 +3943,39 @@ pub fn experience_detail_page(
         }
         @if view.playable {
             @if let Some(csrf) = &view.csrf {
-                form class="asset__play" method="post" action=(format!("/experiences/{}/play", view.handle)) {
+                form class="asset__play" method="post" action=(format!("/games/{}/{}/play", view.number, view.handle)) {
                     input type="hidden" name="csrf_token" value=(csrf);
-                    button class="button" type="submit" { (i18n.t(locale, "experiences.play")) }
+                    button class="button" type="submit" { (i18n.t(locale, "games.play")) }
                 }
             } @else {
-                p class="catalog__empty" {
-                    (i18n.t(locale, "experiences.play_signed_out"))
+                p class="market__empty" {
+                    (i18n.t(locale, "games.play_signed_out"))
                 }
             }
         }
-        section class="asset__versions" aria-labelledby="experience-documents-heading" {
-            h2 class="section-heading" id="experience-documents-heading" { (&documents_label) }
+        (servers_section(locale, i18n, &view.servers))
+        (documents_section(locale, i18n, view))
+    };
+    layout(locale, i18n, assets, "games.page_title", None, content)
+}
+
+/// The stored documents, newest first as the query returned them.
+#[must_use]
+pub fn documents_section(locale: Locale, i18n: &I18n, view: &GameDetailView) -> Markup {
+    html! {
+        section class="asset__versions" aria-labelledby="game-documents-heading" {
+            h2 class="section-heading" id="game-documents-heading" {
+                (i18n.t(locale, "games.documents"))
+            }
             @if view.documents.is_empty() {
-                p class="catalog__empty" { (i18n.t(locale, "experiences.documents_empty")) }
+                p class="market__empty" { (i18n.t(locale, "games.documents_empty")) }
             } @else {
                 table class="table" {
                     thead {
                         tr {
-                            th scope="col" { (i18n.t(locale, "catalog.hash")) }
-                            th scope="col" { (i18n.t(locale, "catalog.bytes_label")) }
-                            th scope="col" { (i18n.t(locale, "experiences.document_committed")) }
+                            th scope="col" { (i18n.t(locale, "market.hash")) }
+                            th scope="col" { (i18n.t(locale, "market.bytes_label")) }
+                            th scope="col" { (i18n.t(locale, "games.document_committed")) }
                         }
                     }
                     tbody {
@@ -3940,7 +3983,7 @@ pub fn experience_detail_page(
                             tr {
                                 td { code class="asset__hash" { (&row.hash) } }
                                 td {
-                                    (i18n.format(locale, "catalog.bytes", &[("bytes", &row.bytes)]))
+                                    (i18n.format(locale, "market.bytes", &[("bytes", &row.bytes)]))
                                 }
                                 td { (&row.committed) }
                             }
@@ -3949,15 +3992,59 @@ pub fn experience_detail_page(
                 }
             }
         }
-    };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "experiences.page_title",
-        None,
-        content,
-    )
+    }
+}
+
+/// The Servers section. Four of the five states are one sentence; the fifth is the table.
+///
+/// What it never renders is the point: no address, no shard id, no other player's name. The row carries region,
+/// occupancy and age because those are the three a player can act on, and `R-LISTED` says the list shows exactly
+/// that and nothing that would let one player find another's machine.
+#[must_use]
+pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section) -> Markup {
+    html! {
+        section class="asset__versions" aria-labelledby="game-servers-heading" {
+            h2 class="section-heading" id="game-servers-heading" { (i18n.t(locale, "servers.heading")) }
+            @if section.state == State::Rows {
+                table class="table" {
+                    thead {
+                        tr {
+                            th scope="col" { (i18n.t(locale, "servers.region")) }
+                            th scope="col" { (i18n.t(locale, "servers.players")) }
+                            th scope="col" { (i18n.t(locale, "servers.reported")) }
+                        }
+                    }
+                    tbody {
+                        @for row in &section.rows {
+                            tr {
+                                td { (&row.region) }
+                                td {
+                                    (i18n.format(locale, "servers.players_value", &[
+                                        ("occupied", &row.occupied.to_string()),
+                                        ("capacity", &row.capacity.to_string()),
+                                    ]))
+                                }
+                                td {
+                                    (i18n.format(locale, "servers.reported_ago", &[
+                                        ("seconds", &(row.age_ms / 1000).to_string()),
+                                    ]))
+                                }
+                            }
+                        }
+                    }
+                }
+            } @else {
+                // `did-not-answer` and `none-online` are different sentences, and the machine word in the attribute is
+                // there so a drill can tell which one it got without matching prose.
+                p class="market__empty" role="status" data-reason=(section.reason.unwrap_or("")) {
+                    (i18n.t(locale, section.sentence_key()))
+                }
+            }
+            @if section.state == State::Rows {
+                p class="market__meta" { (i18n.t(locale, "servers.online_note")) }
+            }
+        }
+    }
 }
 
 /// The single-use code, its link and its window. Nothing else is on the page.
@@ -3971,37 +4058,30 @@ pub fn play_handoff_page(
     let content = html! {
         header class="page-head" {
             div {
-                h1 class="page-title" { (i18n.t(locale, "experiences.play_title")) }
-                p class="page-lede" { (i18n.t(locale, "experiences.play_lede")) }
+                h1 class="page-title" { (i18n.t(locale, "games.play_title")) }
+                p class="page-lede" { (i18n.t(locale, "games.play_lede")) }
             }
         }
         dl class="asset__facts" {
-            dt { (i18n.t(locale, "experiences.play_code")) }
+            dt { (i18n.t(locale, "games.play_code")) }
             dd { code class="play__code" { (&view.code) } }
-            dt { (i18n.t(locale, "experiences.play_link")) }
+            dt { (i18n.t(locale, "games.play_link")) }
             dd { a href=(&view.deep_link) { (&view.deep_link) } }
         }
-        p class="catalog__meta" {
-            (i18n.format(locale, "experiences.play_expires", &[("seconds", &view.expires_in.to_string())]))
+        p class="market__meta" {
+            (i18n.format(locale, "games.play_expires", &[("seconds", &view.expires_in.to_string())]))
         }
-        p class="catalog__meta" { (i18n.t(locale, "experiences.play_hint")) }
-        p class="catalog__meta" {
-            a href=(format!("/experiences/{}/play?attempt={}", view.handle, view.attempt)) {
-                (i18n.t(locale, "experiences.play_check_again"))
+        p class="market__meta" { (i18n.t(locale, "games.play_hint")) }
+        p class="market__meta" {
+            a href=(format!("/games/{}/{}/play?attempt={}", view.number, view.handle, view.attempt)) {
+                (i18n.t(locale, "games.play_check_again"))
             }
         }
-        p class="catalog__meta" {
-            a href=(format!("/experiences/{}", view.handle)) { (&view.handle) }
+        p class="market__meta" {
+            a href=(format!("/games/{}/{}", view.number, view.handle)) { (&view.handle) }
         }
     };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "experiences.play_title",
-        None,
-        content,
-    )
+    layout(locale, i18n, assets, "games.play_title", None, content)
 }
 
 /// The page a click lands on to find out what became of it. A plain GET, so it can be pressed again: every
@@ -4016,7 +4096,7 @@ pub fn play_status_page(
     let content = html! {
         header class="page-head" {
             div {
-                h1 class="page-title" { (i18n.t(locale, "experiences.play_title")) }
+                h1 class="page-title" { (i18n.t(locale, "games.play_title")) }
                 // The sentence is the page. There is no spinner here on purpose: a spinner that never stops
                 // is what "I clicked and nothing happened" looked like.
                 p class="page-lede" { (i18n.t(locale, view.sentence)) }
@@ -4025,33 +4105,27 @@ pub fn play_status_page(
         // The one state with an action. Signing in here keeps the attempt: the code is re-minted behind the same
         // id, so the page the player returns to is still watching the launch they started.
         @if let Some(resume) = view.resume_href.as_ref() {
-            p class="catalog__meta" {
-                a class="button" href=(resume) { (i18n.t(locale, "experiences.play_signin_action")) }
+            p class="market__meta" {
+                a class="button" href=(resume) { (i18n.t(locale, "games.play_signin_action")) }
             }
         }
-        p class="catalog__meta" {
-            a href=(format!("/experiences/{}/play?attempt={}", view.handle, view.attempt)) {
-                (i18n.t(locale, "experiences.play_check_again"))
+        p class="market__meta" {
+            a href=(format!("/games/{}/{}/play?attempt={}", view.number, view.handle, view.attempt)) {
+                (i18n.t(locale, "games.play_check_again"))
             }
         }
-        p class="catalog__meta" {
-            a href=(format!("/experiences/{}", view.handle)) { (&view.handle) }
+        p class="market__meta" {
+            a href=(format!("/games/{}/{}", view.number, view.handle)) { (&view.handle) }
         }
     };
-    layout(
-        locale,
-        i18n,
-        assets,
-        "experiences.play_title",
-        None,
-        content,
-    )
+    layout(locale, i18n, assets, "games.play_title", None, content)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::assets::AssetStore;
+    use crate::servers::{Answer, Hosting, Page, Row, Visibility, section};
     use std::fs;
 
     fn fixture() -> (tempfile::TempDir, AssetStore) {
@@ -4076,6 +4150,94 @@ mod tests {
         // Signed out, the topbar offers the way in.
         assert!(page.contains("class=\"topbar__link\" href=\"/login\""));
         assert!(page.contains("href=\"/signup\""));
+    }
+
+    fn detail(servers: Section) -> GameDetailView {
+        GameDetailView {
+            number: 1,
+            handle: "falling-cube".to_owned(),
+            owner: None,
+            hidden: false,
+            published: None,
+            created: "2026-11-01".to_owned(),
+            bytes: "0".to_owned(),
+            documents: Vec::new(),
+            playable: false,
+            csrf: None,
+            servers,
+        }
+    }
+
+    #[test]
+    fn the_game_page_renders_one_honest_sentence_per_servers_state() {
+        let (_directory, store) = fixture();
+        let assets = AssetUrls::from_store(&store).unwrap();
+        let i18n = I18n::builtin("en", false).unwrap();
+        let page_for = |servers: Section| {
+            game_detail_page(Locale::En, &i18n, &assets, &detail(servers)).into_string()
+        };
+
+        let client = page_for(section(
+            Hosting::Client,
+            Visibility::Listed,
+            Answer::NoDirectory,
+        ));
+        assert!(client.contains("Play on this PC"));
+        assert!(!client.contains("No servers online"));
+
+        let none = page_for(section(
+            Hosting::Dedicated,
+            Visibility::Listed,
+            Answer::Page(Page::default()),
+        ));
+        assert!(none.contains("No servers online"));
+
+        // The fifth state is the one this whole module exists for: a fetch that did not answer must not read as an
+        // empty world, and the machine word in the attribute is what a drill asserts instead of prose.
+        let silent = page_for(section(
+            Hosting::Dedicated,
+            Visibility::Listed,
+            Answer::Unanswered("timeout"),
+        ));
+        assert!(silent.contains("did not answer"));
+        assert!(!silent.contains("No servers online"));
+        assert!(silent.contains("data-reason=\"timeout\""));
+        assert_ne!(silent, none);
+
+        let unpublished = page_for(section(
+            Hosting::Dedicated,
+            Visibility::Listed,
+            Answer::NoDirectory,
+        ));
+        assert!(unpublished.contains("has not published a directory"));
+        assert!(!unpublished.contains("did not answer"));
+
+        let hidden = page_for(section(
+            Hosting::Client,
+            Visibility::Unlisted,
+            Answer::NoDirectory,
+        ));
+        assert!(hidden.contains("Servers are hidden"));
+        assert!(!hidden.contains("Play on this PC"));
+
+        let rows = page_for(section(
+            Hosting::Dedicated,
+            Visibility::Listed,
+            Answer::Page(Page {
+                rows: vec![Row {
+                    region: "eu".to_owned(),
+                    occupied: 2,
+                    capacity: 8,
+                    age_ms: 3_000,
+                }],
+                live: 1,
+                next_cursor: None,
+            }),
+        ));
+        assert!(rows.contains("<td>eu</td>"));
+        assert!(rows.contains("2 of 8"));
+        assert!(rows.contains("3 s ago"));
+        assert!(rows.contains("reported by the host"));
     }
 
     #[test]
@@ -4133,7 +4295,7 @@ mod tests {
         assert!(page.contains("<main id=\"main\""));
         assert!(page.contains("<div class=\"main__inner\">"));
         assert!(page.contains("aria-current=\"page\""));
-        assert!(page.contains("class=\"primary__link\" href=\"/catalog\""));
+        assert!(page.contains("class=\"primary__link\" href=\"/market\""));
         assert!(page.contains("class=\"brand\" href=\"/home\""));
         assert!(page.contains("class=\"rail__link\" href=\"/home\" aria-current=\"page\""));
         assert_account_links(&page);
@@ -4173,7 +4335,7 @@ mod tests {
                 < page.find("id=\"recent-heading\"").unwrap()
         );
         assert!(page.contains(" id=\"recent-heading\""));
-        assert!(page.contains("class=\"section-heading__link\" href=\"/catalog?sort=recent\""));
+        assert!(page.contains("class=\"section-heading__link\" href=\"/market?sort=recent\""));
         assert!(!page.contains("recommended-heading"));
         assert!(!page.contains("class=\"game-card\""));
         assert!(!page.contains("class=\"carousel__rail\""));
@@ -4196,24 +4358,26 @@ mod tests {
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
         let view = PlayStatusView {
+            number: 1,
             handle: "moon".to_owned(),
             attempt: "attempt-id-0123456789".to_owned(),
-            sentence: "experiences.play_refused",
+            sentence: "games.play_refused",
             resume_href: None,
         };
         let page = play_status_page(Locale::En, &i18n, &assets, &view).into_string();
         // The sentence is the page: no spinner, no placeholder, and nothing a person has to look up.
         assert!(page.contains("Decay could not start the game"));
-        assert!(!page.contains("[experiences."), "every key resolved");
+        assert!(!page.contains("[games."), "every key resolved");
         // Pressing again is the whole interaction, and it is a link: a GET cannot mint a second code.
-        assert!(page.contains("href=\"/experiences/moon/play?attempt=attempt-id-0123456789\""));
+        assert!(page.contains("href=\"/games/1/moon/play?attempt=attempt-id-0123456789\""));
         assert!(page.contains("Check what happened"));
 
         // The state nobody can explain says so, instead of pretending the launch is still coming.
         let unknown = PlayStatusView {
+            number: 1,
             handle: "moon".to_owned(),
             attempt: "attempt-id-0123456789".to_owned(),
-            sentence: "experiences.play_unknown",
+            sentence: "games.play_unknown",
             resume_href: None,
         };
         let page = play_status_page(Locale::En, &i18n, &assets, &unknown).into_string();
@@ -4227,18 +4391,15 @@ mod tests {
         // The sign-in continuation: the one state where the page can do something the player could not, and the
         // link must carry the attempt or the launch it is continuing is lost.
         let signed_out = PlayStatusView {
+            number: 1,
             handle: "moon".to_owned(),
             attempt: "attempt-id-0123456789".to_owned(),
-            sentence: "experiences.play_signin",
-            resume_href: Some(
-                "/experiences/moon/play/resume?attempt=attempt-id-0123456789".to_owned(),
-            ),
+            sentence: "games.play_signin",
+            resume_href: Some("/games/1/moon/play/resume?attempt=attempt-id-0123456789".to_owned()),
         };
         let page = play_status_page(Locale::En, &i18n, &assets, &signed_out).into_string();
         assert!(page.contains("Sign in and open Decay"));
-        assert!(
-            page.contains("href=\"/experiences/moon/play/resume?attempt=attempt-id-0123456789\"")
-        );
+        assert!(page.contains("href=\"/games/1/moon/play/resume?attempt=attempt-id-0123456789\""));
     }
 
     #[test]
@@ -4825,7 +4986,7 @@ mod tests {
             usage: SettingsUsage {
                 assets: 4,
                 asset_bytes: 8_192,
-                experiences: 2,
+                games: 2,
                 objects: 17,
                 committed: 40_960,
                 reserved: 1_024,
@@ -4975,23 +5136,23 @@ mod tests {
     }
 
     #[test]
-    fn catalog_pages_name_their_owners_and_versions() {
+    fn market_pages_name_their_owners_and_versions() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
-        let list = catalog_page(
+        let list = market_page(
             Locale::En,
             &i18n,
             &assets,
-            &CatalogPageView {
+            &MarketPageView {
                 kind: Some("hair".to_owned()),
                 query: Some("wool".to_owned()),
                 kinds: vec!["hair".to_owned(), "shirt".to_owned()],
-                cards: vec![CatalogCard {
-                    href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+                cards: vec![MarketCard {
+                    href: "/market/00000000-0000-0000-0000-000000000000".to_owned(),
                     title: "Wool Cap".to_owned(),
                     kind: "hair".to_owned(),
-                    owner: Some(CatalogOwner {
+                    owner: Some(MarketOwner {
                         name: "Moon".to_owned(),
                         href: Some("/users/1/moon".to_owned()),
                     }),
@@ -4999,7 +5160,7 @@ mod tests {
                     version: 3,
                     price: Some(250),
                 }],
-                next: Some("/catalog?cursor=wool-cap:x".to_owned()),
+                next: Some("/market?cursor=wool-cap:x".to_owned()),
                 recent: false,
             },
         )
@@ -5008,10 +5169,10 @@ mod tests {
         assert!(list.contains("Results for \u{201c}wool\u{201d}"));
         assert!(list.contains("name=\"q\" value=\"wool\""));
         assert!(
-            list.contains("href=\"/catalog?kind=hair\" aria-current=\"page\""),
+            list.contains("href=\"/market?kind=hair\" aria-current=\"page\""),
             "the kinds come from the assets that exist and the current one is marked"
         );
-        assert!(list.contains("href=\"/catalog?kind=shirt\""));
+        assert!(list.contains("href=\"/market?kind=shirt\""));
         assert!(list.contains(">All<"));
         assert!(list.contains("Wool Cap"));
         assert!(list.contains("href=\"/users/1/moon\""));
@@ -5020,7 +5181,7 @@ mod tests {
         assert!(list.contains("Next page"));
 
         let empty =
-            catalog_page(Locale::En, &i18n, &assets, &CatalogPageView::default()).into_string();
+            market_page(Locale::En, &i18n, &assets, &MarketPageView::default()).into_string();
         assert!(empty.contains("Nothing is published yet."));
     }
 
@@ -5130,7 +5291,7 @@ mod tests {
                 fit: vec!["height".to_owned(), "width".to_owned()],
                 dependencies: vec![AssetDependencyRow {
                     title: "Base Body".to_owned(),
-                    href: "/catalog/11111111-1111-1111-1111-111111111111".to_owned(),
+                    href: "/market/11111111-1111-1111-1111-111111111111".to_owned(),
                     linked: true,
                     version_range: "^1".to_owned(),
                 }],
@@ -5170,10 +5331,10 @@ mod tests {
             &ProfileStats::default(),
             &ProfileActions::default(),
             &ProfileDesign {
-                experiences: Vec::new(),
+                games: Vec::new(),
                 assets: vec![ProfileAsset {
                     title: "Wool Cap".to_owned(),
-                    href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+                    href: "/market/00000000-0000-0000-0000-000000000000".to_owned(),
                     kind: "hair".to_owned(),
                     version: 2,
                     price: Some(75),
@@ -5184,7 +5345,7 @@ mod tests {
         )
         .into_string();
         assert!(page.contains("Wool Cap"));
-        assert!(page.contains("href=\"/catalog/00000000-0000-0000-0000-000000000000\""));
+        assert!(page.contains("href=\"/market/00000000-0000-0000-0000-000000000000\""));
         assert!(page.contains("v2"));
         assert!(page.contains("75 Debucks"));
         assert!(!page.contains("No published assets yet."));
@@ -5196,11 +5357,11 @@ mod tests {
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
         let view = HomeView {
-            assets: vec![CatalogCard {
-                href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+            assets: vec![MarketCard {
+                href: "/market/00000000-0000-0000-0000-000000000000".to_owned(),
                 title: "Wool Cap".to_owned(),
                 kind: "hair".to_owned(),
-                owner: Some(CatalogOwner {
+                owner: Some(MarketOwner {
                     name: "Moon".to_owned(),
                     href: Some("/users/1/moon".to_owned()),
                 }),
@@ -5212,10 +5373,10 @@ mod tests {
         };
         let page = home_page(Locale::En, &i18n, &assets, &view).into_string();
         assert!(page.contains("Wool Cap"));
-        assert!(page.contains("href=\"/catalog/00000000-0000-0000-0000-000000000000\""));
+        assert!(page.contains("href=\"/market/00000000-0000-0000-0000-000000000000\""));
         assert!(
-            page.contains("href=\"/catalog?sort=recent\""),
-            "the Recent heading leads to the newest-first catalog"
+            page.contains("href=\"/market?sort=recent\""),
+            "the Recent heading leads to the newest-first market"
         );
     }
 
@@ -5230,8 +5391,8 @@ mod tests {
             &assets,
             &FavouritesView {
                 signed_in: true,
-                cards: vec![CatalogCard {
-                    href: "/catalog/00000000-0000-0000-0000-000000000000".to_owned(),
+                cards: vec![MarketCard {
+                    href: "/market/00000000-0000-0000-0000-000000000000".to_owned(),
                     title: "Wool Cap".to_owned(),
                     kind: "hair".to_owned(),
                     owner: None,
@@ -5255,7 +5416,7 @@ mod tests {
             },
         )
         .into_string();
-        assert!(empty.contains("No favourites yet. Save one from its catalog page."));
+        assert!(empty.contains("No favourites yet. Save one from its market page."));
 
         let signed_out =
             favourites_page(Locale::En, &i18n, &assets, &FavouritesView::default()).into_string();

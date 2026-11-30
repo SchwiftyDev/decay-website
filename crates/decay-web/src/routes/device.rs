@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::AppState;
 use crate::auth::Approval;
 use crate::auth::device::{DeviceCode, DeviceRequest, Poll, Refresh, UserCode};
+use crate::auth::placement_token;
 use crate::auth::session::{AuthLevel, Session, SessionToken, token_from_cookie_header};
 use crate::data::accounts::Accounts;
 use crate::error::AppError;
@@ -428,6 +429,113 @@ pub async fn status_endpoint(
             handle,
             display_name,
             chain_expires_in,
+        })
+        .into_response(),
+    )
+}
+
+/// What the editor posts to bind this device's key to its account.
+#[derive(Debug, Deserialize)]
+pub struct PlacementTokenRequest {
+    /// The editor's live device chain. Minting spends nothing, so one chain covers every play until the key changes.
+    pub refresh_token: String,
+    /// The device's own Ed25519 public key, 64 hex characters. The game derived it at first launch and keeps the seed.
+    pub client_pubkey: String,
+}
+
+/// What the editor receives. The token is the shard's 128 bytes as 256 hex characters.
+#[derive(Debug, Serialize)]
+pub struct PlacementTokenResponse {
+    /// The bytes the handshake carries.
+    pub token: String,
+    /// Which issuer key signed them. A shard logs the id it resolved, so a mismatch is a number rather than a mystery.
+    pub issuer_kid: u32,
+    /// Seconds until the shard refuses it. The device answers the handshake with its own key, so this is not a session.
+    pub expires_in: i64,
+}
+
+/// Mint the token a shard handshake carries (`R-DELEGATED-KEYS`).
+///
+/// The origin is the only holder of the issuer key, and this is the only route that uses it. What is minted says "this
+/// device is this account"; it names no game, and placement is what decides where the account may play. The
+/// shard verifies the signature and then challenges the device for the private half of `client_pubkey`, which is why a
+/// token copied off the wire is not a login.
+pub async fn placement_token_endpoint(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<PlacementTokenRequest>,
+) -> Response {
+    let issuer = match placement_token::shared_issuer() {
+        Ok(Some(issuer)) => issuer,
+        Ok(None) => {
+            // Not a fault and not a retry: this deployment does not issue signed handshakes, and a launcher that keeps
+            // asking will keep being told the same thing.
+            return no_store(
+                (
+                    StatusCode::NOT_IMPLEMENTED,
+                    Json(StatusBody {
+                        status: "unconfigured",
+                    }),
+                )
+                    .into_response(),
+            );
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "the placement issuer seed is not a 32-byte hex value");
+            return no_store(
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(StatusBody {
+                        status: "misconfigured",
+                    }),
+                )
+                    .into_response(),
+            );
+        }
+    };
+    // Before the store: a key that is not 64 hex characters is the editor's mistake, and answering it costs a parse
+    // rather than a query.
+    let Some(client_pubkey) = placement_token::pubkey_from_hex(&body.client_pubkey) else {
+        return no_store(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(StatusBody {
+                    status: "bad_pubkey",
+                }),
+            )
+                .into_response(),
+        );
+    };
+    let now = state.now();
+    let account = match state
+        .device_flow
+        .account_for_token(body.refresh_token.trim(), now)
+        .await
+    {
+        Ok(Some(account)) => account,
+        Ok(None) => {
+            return no_store(
+                (
+                    StatusCode::UNAUTHORIZED,
+                    Json(StatusBody { status: "expired" }),
+                )
+                    .into_response(),
+            );
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "device chain could not be read for a placement token");
+            return AppError::Unavailable.into_response();
+        }
+    };
+    let minted = issuer.mint(
+        placement_token::user_id_for(account.as_str()),
+        &client_pubkey,
+        now,
+    );
+    no_store(
+        Json(PlacementTokenResponse {
+            token: placement_token::token_hex(&minted),
+            issuer_kid: issuer.kid(),
+            expires_in: placement_token::LIFETIME_SECS,
         })
         .into_response(),
     )

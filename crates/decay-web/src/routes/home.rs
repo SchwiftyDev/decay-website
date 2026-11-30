@@ -12,16 +12,15 @@ use uuid::Uuid;
 use crate::app::AppState;
 use crate::auth::session::{SESSION_COOKIE, Session, has_viewer_hint};
 use crate::data::accounts::Accounts;
-use crate::data::catalog::PgCatalog;
-use crate::data::experiences::PgExperiences;
 use crate::data::favourites::Favourites;
 use crate::data::friends::Friends;
-use crate::routes::catalog::viewer_account;
-use crate::routes::catalog_pages::{card, owners_of};
+use crate::data::games::PgGames;
+use crate::data::market::PgMarket;
 use crate::routes::device::current_session_checked;
+use crate::routes::market::viewer_account;
+use crate::routes::market_pages::{card, owners_of};
 use crate::templates::{
-    CatalogCard, ExperienceCardView, FriendRow, HOME_FRIEND_LIMIT, HOME_RAIL_LIMIT, HomeView,
-    home_page,
+    FriendRow, GameCardView, HOME_FRIEND_LIMIT, HOME_RAIL_LIMIT, HomeView, MarketCard, home_page,
 };
 
 /// Redirect the bare origin to the canonical home path.
@@ -62,7 +61,7 @@ pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Response
 /// The real part of the home page: friends and waiting requests, when somebody is signed in and a database exists.
 async fn home_view(state: &AppState, headers: &HeaderMap) -> HomeView {
     let mut view = HomeView {
-        experiences: recent_experiences(state).await,
+        games: recent_games(state).await,
         assets: recent_assets(state, viewer_account(state, headers).await).await,
         ..HomeView::default()
     };
@@ -95,33 +94,30 @@ async fn home_view(state: &AppState, headers: &HeaderMap) -> HomeView {
     view
 }
 
-/// The newest published experiences, which is what this platform is for.
+/// The newest published games, which is what this platform is for.
 ///
 /// Unlike the friends and favourites rails this needs no session: a published game is public, and
 /// the home page's first section should be the same for a visitor deciding whether to sign up.
-async fn recent_experiences(state: &AppState) -> Vec<ExperienceCardView> {
+async fn recent_games(state: &AppState) -> Vec<GameCardView> {
     let Some(db) = state.db.as_ref() else {
         return Vec::new();
     };
-    match PgExperiences::new(db.pool().clone())
+    match PgGames::new(db.pool().clone())
         .page(None, HOME_RAIL_LIMIT)
         .await
     {
-        Ok(cards) => cards
-            .iter()
-            .map(crate::routes::experiences::card_view)
-            .collect(),
+        Ok(cards) => cards.iter().map(crate::routes::games::card_view).collect(),
         Err(error) => {
-            tracing::error!(error = %error, "experiences could not be read for /home");
+            tracing::error!(error = %error, "games could not be read for /home");
             Vec::new()
         }
     }
 }
 
 /// The newest published assets, which is what the Recent rail can honestly show.
-async fn recent_assets(state: &AppState, viewer: Option<Uuid>) -> Vec<CatalogCard> {
+async fn recent_assets(state: &AppState, viewer: Option<Uuid>) -> Vec<MarketCard> {
     let assets = if let Some(db) = state.db.as_ref() {
-        match PgCatalog::new(db.pool().clone())
+        match PgMarket::new(db.pool().clone())
             .recent(viewer, HOME_RAIL_LIMIT)
             .await
         {
@@ -132,7 +128,7 @@ async fn recent_assets(state: &AppState, viewer: Option<Uuid>) -> Vec<CatalogCar
             }
         }
     } else {
-        state.catalog.recent(viewer, HOME_RAIL_LIMIT)
+        state.market.recent(viewer, HOME_RAIL_LIMIT)
     };
     let owners = owners_of(state, &assets).await;
     assets.iter().map(|asset| card(asset, &owners)).collect()
@@ -143,7 +139,7 @@ async fn favourite_assets(
     state: &AppState,
     db: &crate::data::Db,
     account: Uuid,
-) -> Vec<CatalogCard> {
+) -> Vec<MarketCard> {
     let assets = match Favourites::new(db.pool().clone())
         .list(account, HOME_RAIL_LIMIT)
         .await

@@ -27,20 +27,20 @@ use decay_web::auth::device::{Approval, DeviceRequest, DeviceStore, Poll, Refres
 use decay_web::auth::session::{AuthLevel, AuthMethod, Session, SessionHash, SessionStore};
 use decay_web::auth::{DeviceFlow, PgDeviceStore, PgSessionStore};
 use decay_web::crypto::{LocalKey, hash_password, verify_password};
-use decay_web::data::PgCatalog;
+use decay_web::data::PgMarket;
 use decay_web::data::accounts::{
     AccountRole, Accounts, CreateOutcome, NewAccount, RECOVERY_CODE_COUNT, RecoveryCodeHash,
 };
 use decay_web::data::analytics::{AnalyticsStore, Daily, PgAnalytics};
 use decay_web::data::avatar::{AssetPin, AvatarStore, Look, PgAvatars, SaveOutcome};
-use decay_web::data::experiences::{ExperienceCursor, PgExperiences, playable, visible_to};
 use decay_web::data::export::export_account;
 use decay_web::data::favourites::Favourites;
 use decay_web::data::follows::Follows;
 use decay_web::data::friends::{AcceptOutcome, Friends, RequestOutcome};
+use decay_web::data::games::{GameCursor, PgGames, playable, visible_to};
 use decay_web::data::presence::{Batch, PRESENCE_TTL_SECS, PgPresence, PresenceStore};
 use decay_web::data::storage::Storage;
-use decay_web::ids::{ExperienceId, Pseudonym};
+use decay_web::ids::{GameId, Pseudonym};
 use decay_web::play::{self, Consume, LaunchCodeStore, LaunchTicket, Origin};
 use decay_web::play_pg::PgLaunchCodeStore;
 
@@ -90,10 +90,10 @@ async fn account(accounts: &Accounts, at: i64) -> (Uuid, Pseudonym) {
     (id, Pseudonym::parse(&pseudonym).expect("pseudonym"))
 }
 
-/// F-27: the list offers visible experiences only, one experience's page reads its live documents, and the
+/// F-27: the list offers visible games only, one game's page reads its live documents, and the
 /// moderation rule decides who may see and play it.
 #[tokio::test]
-async fn f27_experiences_list_offer_and_hide_by_moderation() {
+async fn f27_games_list_offer_and_hide_by_moderation() {
     let Some(pool) = database().await else {
         eprintln!("skipped: TEST_POSTGRES_URL is not set");
         return;
@@ -115,7 +115,7 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
     ] {
         let id = Uuid::new_v4();
         sqlx::query(
-            "INSERT INTO experience (id, account_id, handle, moderation, created_at, published_at) \
+            "INSERT INTO game (id, account_id, handle, moderation, created_at, published_at) \
              VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(id)
@@ -126,7 +126,7 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
         .bind((moderation == "visible").then_some(at))
         .execute(&pool)
         .await
-        .expect("experience");
+        .expect("game");
         ids.push(id);
     }
     let visible_id = ids[0];
@@ -139,7 +139,7 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
     ] {
         let hash: String = std::iter::repeat_n(digit, 64).collect();
         sqlx::query(
-            "INSERT INTO storage_object (experience_id, hash, bytes, refcount, committed_at, reclaim_after) \
+            "INSERT INTO storage_object (game_id, hash, bytes, refcount, committed_at, reclaim_after) \
              VALUES ($1, $2, $3, 1, $4, $5)",
         )
         .bind(visible_id)
@@ -152,12 +152,12 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
         .expect("stored object");
     }
 
-    let store = PgExperiences::new(pool.clone());
+    let store = PgGames::new(pool.clone());
     let detail = store
         .find(&visible)
         .await
         .expect("find")
-        .expect("a visible experience is readable");
+        .expect("a visible game is readable");
     assert_eq!(detail.account_id, owner);
     assert_eq!(detail.published_ms, Some(at));
     assert_eq!(detail.bytes, 300, "a released object is not counted");
@@ -171,7 +171,7 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
         .find(&hidden)
         .await
         .expect("find")
-        .expect("a hidden experience still has a page for its owner");
+        .expect("a hidden game still has a page for its owner");
     assert_eq!(hidden_row.moderation, "hidden");
     assert!(!visible_to(&hidden_row.moderation, false));
     assert!(visible_to(&hidden_row.moderation, true));
@@ -181,17 +181,11 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
 
     assert!(
         store.find(&removed).await.expect("find").is_none(),
-        "a removed experience is not found, even for its owner"
+        "a removed game is not found, even for its owner"
     );
-    assert!(
-        store
-            .find("no-such-experience")
-            .await
-            .expect("find")
-            .is_none()
-    );
+    assert!(store.find("no-such-game").await.expect("find").is_none());
 
-    // A profile lists its owner's visible experiences, never a hidden or removed one.
+    // A profile lists its owner's visible games, never a hidden or removed one.
     let listed = store.by_owner(owner, 50).await.expect("by owner");
     let listed_names: Vec<&str> = listed.iter().map(|row| row.handle.as_str()).collect();
     assert!(listed_names.contains(&visible.as_str()));
@@ -207,8 +201,8 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
         "a stranger's profile does not list somebody else's work"
     );
 
-    // The list is visible-only, ascending, and pages through the whole catalogue without repeating a handle.
-    let mut after: Option<ExperienceCursor> = None;
+    // The list is visible-only, ascending, and pages through the whole market without repeating a handle.
+    let mut after: Option<GameCursor> = None;
     let mut seen: Vec<String> = Vec::new();
     for _ in 0..64 {
         let page = store.page(after.as_ref(), 24).await.expect("page");
@@ -225,9 +219,7 @@ async fn f27_experiences_list_offer_and_hide_by_moderation() {
         if !full {
             break;
         }
-        after = page
-            .last()
-            .and_then(|card| ExperienceCursor::new(&card.handle));
+        after = page.last().and_then(|card| GameCursor::new(&card.handle));
     }
     let mut unique = seen.clone();
     unique.sort();
@@ -379,8 +371,8 @@ async fn a_new_accounts_ledger_reads_zero_and_survives_the_round_trip() {
         .expect("usage");
     assert_eq!(usage.account_committed, 0);
     assert_eq!(usage.account_reserved, 0);
-    assert_eq!(usage.account_experiences, 0);
-    assert_eq!(usage.experience_objects, 0);
+    assert_eq!(usage.account_games, 0);
+    assert_eq!(usage.game_objects, 0);
 }
 
 // `GET /v1/character` answers `revision: 0` for an account with no look. A store that compares the expected revision
@@ -737,12 +729,12 @@ async fn the_device_flow_round_trips_through_postgres_and_reuse_revokes_the_chai
 
 async fn consume_ticket(
     launch: &dyn LaunchCodeStore,
-    experience: ExperienceId,
+    game: GameId,
     account: &Pseudonym,
     origin: &Origin,
     at: i64,
 ) -> LaunchTicket {
-    let ticket = play::mint(launch, experience, account.clone(), origin, at)
+    let ticket = play::mint(launch, game, account.clone(), origin, at)
         .await
         .expect("mint");
     assert!(matches!(
@@ -763,27 +755,25 @@ async fn analytics_rollups_are_owner_scoped_and_ordered() {
     };
     let accounts = Accounts::new(pool.clone());
     let (account_id, _) = account(&accounts, 1_000).await;
-    let experience = Uuid::new_v4();
-    let handle = format!("g{}", &experience.to_string()[..12]);
-    sqlx::query(
-        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
-    )
-    .bind(experience)
-    .bind(account_id)
-    .bind(&handle)
-    .bind(1_700_000_000_i64)
-    .execute(&pool)
-    .await
-    .expect("experience");
+    let game = Uuid::new_v4();
+    let handle = format!("g{}", &game.to_string()[..12]);
+    sqlx::query("INSERT INTO game (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)")
+        .bind(game)
+        .bind(account_id)
+        .bind(&handle)
+        .bind(1_700_000_000_i64)
+        .execute(&pool)
+        .await
+        .expect("game");
 
     let store = PgAnalytics::new(pool.clone());
     let owned = store
-        .experience_for_handle(&handle)
+        .game_for_handle(&handle)
         .await
         .expect("lookup")
         .expect("some");
     assert_eq!(owned.account_id, account_id);
-    let identity = ExperienceId::new(experience);
+    let identity = GameId::new(game);
     store
         .record(
             identity,
@@ -815,8 +805,8 @@ async fn analytics_rollups_are_owner_scoped_and_ordered() {
         "the dashboard reads newest first"
     );
 
-    sqlx::query("DELETE FROM experience WHERE id = $1")
-        .bind(experience)
+    sqlx::query("DELETE FROM game WHERE id = $1")
+        .bind(game)
         .execute(&pool)
         .await
         .expect("cleanup");
@@ -834,16 +824,16 @@ async fn presence_requires_a_consumed_ticket_and_arbitrates_by_origin_join() {
     let launch: Arc<dyn LaunchCodeStore> = Arc::new(PgLaunchCodeStore::new(pool.clone()));
     let store = PgPresence::new(pool.clone());
     let origin = Origin::parse("https://d8.ie").expect("origin");
-    let experience = ExperienceId::new(Uuid::new_v4());
+    let game = GameId::new(Uuid::new_v4());
     let now = 1_700_000_000;
     let session = Uuid::new_v4();
 
     let unbound = Batch {
         session,
-        experience,
+        game,
         region: "eu".to_owned(),
         is_editor: false,
-        claims: vec![(Uuid::new_v4(), moon.clone())],
+        claims: vec![(Uuid::new_v4(), Some(moon.clone()))],
     };
     let refused = store.upsert(&unbound, now).await.expect("upsert");
     assert_eq!(refused.accepted, 0);
@@ -853,14 +843,14 @@ async fn presence_requires_a_consumed_ticket_and_arbitrates_by_origin_join() {
         "a made-up jti is not a launch"
     );
 
-    let first = consume_ticket(launch.as_ref(), experience, &moon, &origin, now).await;
+    let first = consume_ticket(launch.as_ref(), game, &moon, &origin, now).await;
 
     let stolen = Batch {
         session,
-        experience,
+        game,
         region: "eu".to_owned(),
         is_editor: false,
-        claims: vec![(first.jti, other.clone())],
+        claims: vec![(first.jti, Some(other.clone()))],
     };
     let refused = store.upsert(&stolen, now + 2).await.expect("upsert");
     assert_eq!(
@@ -870,7 +860,7 @@ async fn presence_requires_a_consumed_ticket_and_arbitrates_by_origin_join() {
     );
 
     let bound = Batch {
-        claims: vec![(first.jti, moon.clone())],
+        claims: vec![(first.jti, Some(moon.clone()))],
         ..stolen
     };
     let accepted = store.upsert(&bound, now + 2).await.expect("upsert");
@@ -883,16 +873,16 @@ async fn presence_requires_a_consumed_ticket_and_arbitrates_by_origin_join() {
         "the origin's consumed time decides who is newest"
     );
 
-    let second = consume_ticket(launch.as_ref(), experience, &moon, &origin, now + 5).await;
+    let second = consume_ticket(launch.as_ref(), game, &moon, &origin, now + 5).await;
     let newer = Batch {
         session: Uuid::new_v4(),
-        claims: vec![(second.jti, moon.clone())],
+        claims: vec![(second.jti, Some(moon.clone()))],
         ..bound.clone()
     };
     let newer_result = store.upsert(&newer, now + 7).await.expect("upsert");
     assert_eq!(newer_result.accepted, 1);
     let older = Batch {
-        claims: vec![(first.jti, moon.clone())],
+        claims: vec![(first.jti, Some(moon.clone()))],
         ..bound
     };
     let late = store.upsert(&older, now + 8).await.expect("upsert");
@@ -939,10 +929,10 @@ async fn launch_codes_are_account_bound_durable_and_single_use() {
     let (_, bob) = account(&accounts, 1_000).await;
     let store: Arc<dyn LaunchCodeStore> = Arc::new(PgLaunchCodeStore::new(pool.clone()));
     let origin = Origin::parse("https://d8.ie").expect("origin");
-    let experience = ExperienceId::new(Uuid::new_v4());
+    let game = GameId::new(Uuid::new_v4());
     let now = 1_700_000_000;
 
-    let ticket = play::mint(store.as_ref(), experience, alice.clone(), &origin, now)
+    let ticket = play::mint(store.as_ref(), game, alice.clone(), &origin, now)
         .await
         .expect("mint");
     assert_eq!(
@@ -961,7 +951,7 @@ async fn launch_codes_are_account_bound_durable_and_single_use() {
         panic!("the rightful account consumes it");
     };
     assert_eq!(intent.account, alice);
-    assert_eq!(intent.experience, experience);
+    assert_eq!(intent.game, game);
     assert_eq!(
         store
             .consume(&ticket.code, &origin, &alice, now + 3)
@@ -983,15 +973,9 @@ async fn launch_codes_are_account_bound_durable_and_single_use() {
         "the exchange records the launch identity the shard will see"
     );
 
-    let expired = play::mint(
-        store.as_ref(),
-        experience,
-        alice.clone(),
-        &origin,
-        now - 120,
-    )
-    .await
-    .expect("mint");
+    let expired = play::mint(store.as_ref(), game, alice.clone(), &origin, now - 120)
+        .await
+        .expect("mint");
     assert_eq!(
         store
             .consume(&expired.code, &origin, &alice, now)
@@ -1109,7 +1093,7 @@ async fn erasing_an_account_removes_its_rows_and_releases_the_provider_subject()
     );
 }
 
-/// Every single-column foreign key in the schema, as `(child, column, parent, parent column)`. Asking the catalogue
+/// Every single-column foreign key in the schema, as `(child, column, parent, parent column)`. Asking the market
 /// rather than a hand-written list is what makes the erasure drill a gate: a table added later with no delete rule is
 /// covered without editing this file.
 async fn foreign_keys(pool: &PgPool) -> Vec<(String, String, String, String)> {
@@ -1239,22 +1223,20 @@ async fn f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans() {
     .await
     .expect("slug history");
 
-    // An experience, its stored object and an uncommitted reservation against it.
-    let experience = Uuid::new_v4();
+    // An game, its stored object and an uncommitted reservation against it.
+    let game = Uuid::new_v4();
+    sqlx::query("INSERT INTO game (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)")
+        .bind(game)
+        .bind(id)
+        .bind(&handle)
+        .bind(at)
+        .execute(&pool)
+        .await
+        .expect("game");
     sqlx::query(
-        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO storage_object (game_id, hash, bytes, committed_at) VALUES ($1, $2, 2048, $3)",
     )
-    .bind(experience)
-    .bind(id)
-    .bind(&handle)
-    .bind(at)
-    .execute(&pool)
-    .await
-    .expect("experience");
-    sqlx::query(
-        "INSERT INTO storage_object (experience_id, hash, bytes, committed_at) VALUES ($1, $2, 2048, $3)",
-    )
-    .bind(experience)
+    .bind(game)
     .bind(&content)
     .bind(at)
     .execute(&pool)
@@ -1262,12 +1244,12 @@ async fn f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans() {
     .expect("storage object");
     sqlx::query(
         "INSERT INTO storage_reservation \
-           (id, account_id, experience_id, hash, bytes, window_start, created_at) \
+           (id, account_id, game_id, hash, bytes, window_start, created_at) \
          VALUES ($1, $2, $3, $4, 512, $5, $5)",
     )
     .bind(Uuid::new_v4())
     .bind(id)
-    .bind(experience)
+    .bind(game)
     .bind(&content)
     .bind(at)
     .execute(&pool)
@@ -1343,12 +1325,12 @@ async fn f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans() {
     .expect("device code");
     sqlx::query(
         "INSERT INTO launch_code \
-           (code_hash, account_pseudonym, experience, origin, jti, created_at, expires_at) \
+           (code_hash, account_pseudonym, game, origin, jti, created_at, expires_at) \
          VALUES ($1, $2, $3, 'https://d8.ie', $4, $5, $6)",
     )
     .bind([9_u8; 32].as_slice())
     .bind(pseudonym.as_str())
-    .bind(experience)
+    .bind(game)
     .bind(Uuid::new_v4())
     .bind(at)
     .bind(at + 600)
@@ -1357,11 +1339,11 @@ async fn f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans() {
     .expect("launch code");
     sqlx::query(
         "INSERT INTO presence \
-           (account_pseudonym, experience, session, region, is_editor, joined_ms, expires_at) \
+           (account_pseudonym, game, session, region, is_editor, joined_ms, expires_at) \
          VALUES ($1, $2, $3, 'local', false, $4, $5)",
     )
     .bind(pseudonym.as_str())
-    .bind(experience)
+    .bind(game)
     .bind(Uuid::new_v4())
     .bind(at * 1_000)
     .bind(at + 60)
@@ -1396,7 +1378,7 @@ async fn f23_erasing_an_account_leaves_no_owned_rows_and_no_orphans() {
     let keys = foreign_keys(&pool).await;
     assert!(
         keys.len() >= 15,
-        "the catalogue must name the account's references, not an empty list"
+        "the market must name the account's references, not an empty list"
     );
     for (table, column, _, _) in &keys {
         let named: i64 = sqlx::query_scalar(&format!(
@@ -1531,23 +1513,21 @@ async fn f23_retention_sweep_removes_rows_past_their_window() {
     .execute(&pool)
     .await
     .expect("content object");
-    let experience = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO experience (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)",
-    )
-    .bind(experience)
-    .bind(id)
-    .bind(&handle)
-    .bind(at)
-    .execute(&pool)
-    .await
-    .expect("experience");
+    let game = Uuid::new_v4();
+    sqlx::query("INSERT INTO game (id, account_id, handle, created_at) VALUES ($1, $2, $3, $4)")
+        .bind(game)
+        .bind(id)
+        .bind(&handle)
+        .bind(at)
+        .execute(&pool)
+        .await
+        .expect("game");
     sqlx::query(
         "INSERT INTO storage_object \
-           (experience_id, hash, bytes, refcount, committed_at, reclaim_after) \
+           (game_id, hash, bytes, refcount, committed_at, reclaim_after) \
          VALUES ($1, $2, 2048, 0, $3, $3)",
     )
-    .bind(experience)
+    .bind(game)
     .bind(hash())
     .bind(at)
     .execute(&pool)
@@ -1610,12 +1590,12 @@ async fn f23_retention_sweep_removes_rows_past_their_window() {
     .expect("expired device code");
     sqlx::query(
         "INSERT INTO launch_code \
-           (code_hash, account_pseudonym, experience, origin, jti, created_at, expires_at) \
+           (code_hash, account_pseudonym, game, origin, jti, created_at, expires_at) \
          VALUES ($1, $2, $3, 'https://d8.ie', $4, $5, $6)",
     )
     .bind([5_u8; 32].as_slice())
     .bind(pseudonym.as_str())
-    .bind(experience)
+    .bind(game)
     .bind(Uuid::new_v4())
     .bind(at - 600)
     .bind(at)
@@ -1624,11 +1604,11 @@ async fn f23_retention_sweep_removes_rows_past_their_window() {
     .expect("expired launch code");
     sqlx::query(
         "INSERT INTO presence \
-           (account_pseudonym, experience, session, region, is_editor, joined_ms, expires_at) \
+           (account_pseudonym, game, session, region, is_editor, joined_ms, expires_at) \
          VALUES ($1, $2, $3, 'local', false, $4, $5)",
     )
     .bind(pseudonym.as_str())
-    .bind(experience)
+    .bind(game)
     .bind(Uuid::new_v4())
     .bind(at * 1_000)
     .bind(at)
@@ -1694,8 +1674,8 @@ async fn f23_retention_sweep_removes_rows_past_their_window() {
     .await
     .expect("count codes");
     assert_eq!(codes, 0, "expired codes are gone, not filtered forever");
-    let heartbeats: i64 = sqlx::query_scalar("SELECT count(*) FROM presence WHERE experience = $1")
-        .bind(experience)
+    let heartbeats: i64 = sqlx::query_scalar("SELECT count(*) FROM presence WHERE game = $1")
+        .bind(game)
         .fetch_one(&pool)
         .await
         .expect("count presence");
@@ -2058,9 +2038,9 @@ async fn d10b_an_asset_names_its_kind_contract_and_its_dependencies() {
     .execute(&pool)
     .await
     .expect("dependency");
-    let catalog = PgCatalog::new(pool.clone());
+    let market = PgMarket::new(pool.clone());
 
-    let contract = catalog
+    let contract = market
         .kind_contract("outfit")
         .await
         .expect("kind contract")
@@ -2068,7 +2048,7 @@ async fn d10b_an_asset_names_its_kind_contract_and_its_dependencies() {
     assert_eq!(contract.manifest_schema, "decay.outfit.v1");
     assert!(contract.capabilities.iter().any(|cap| cap == "fit-surface"));
     assert!(
-        catalog
+        market
             .kind_contract("absent")
             .await
             .expect("absent kind")
@@ -2076,7 +2056,7 @@ async fn d10b_an_asset_names_its_kind_contract_and_its_dependencies() {
         "an unregistered kind is named, not invented"
     );
 
-    let dependencies = catalog
+    let dependencies = market
         .dependencies(outfit, Some(owner))
         .await
         .expect("dependencies");
@@ -2091,7 +2071,7 @@ async fn d10b_an_asset_names_its_kind_contract_and_its_dependencies() {
         .await
         .expect("hide");
     assert_eq!(
-        catalog
+        market
             .dependencies(outfit, Some(owner))
             .await
             .expect("owner view")
@@ -2100,7 +2080,7 @@ async fn d10b_an_asset_names_its_kind_contract_and_its_dependencies() {
         "the owner still sees their hidden dependency"
     );
     assert!(
-        catalog
+        market
             .dependencies(outfit, Some(stranger))
             .await
             .expect("stranger view")
@@ -2110,7 +2090,7 @@ async fn d10b_an_asset_names_its_kind_contract_and_its_dependencies() {
 }
 
 #[tokio::test]
-async fn d10_favourites_are_one_pointer_with_the_catalogs_visibility() {
+async fn d10_favourites_are_one_pointer_with_the_markets_visibility() {
     let Some(pool) = database().await else {
         return;
     };

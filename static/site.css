@@ -1173,7 +1173,7 @@ svg{
   }
 }
 
-/* Exchange catalog */
+/* Exchange market */
 
 .exchange{
   display: grid;
@@ -2940,7 +2940,7 @@ h1{
 }
 
 /* ---- One control, by element ------------------------------------------------------------------------------------
- * A select is not a different object from a typed field. The editor's wardrobe, the catalogue's filters and the
+ * A select is not a different object from a typed field. The editor's wardrobe, the market's filters and the
  * sign-in card show the same fill, the same gradient edge and the same two steps of brightening, because the rule is
  * on the element and a page cannot forget to ask for it. The chevron is two gradients rather than an SVG, so no
  * literal colour and no extra element ride along with it.
@@ -3176,8 +3176,8 @@ html[data-viewer="pending"] .topbar__account{
   visibility: hidden;
 }
 
-/* The catalog list and an asset's page. */
-.catalog__grid{
+/* The market list and an asset's page. */
+.market__grid{
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: var(--space-3);
@@ -3186,7 +3186,7 @@ html[data-viewer="pending"] .topbar__account{
   list-style: none;
 }
 
-.catalog__card{
+.market__card{
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -3195,7 +3195,7 @@ html[data-viewer="pending"] .topbar__account{
   background: var(--color-hover);
 }
 
-.catalog__link{
+.market__link{
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -3203,46 +3203,71 @@ html[data-viewer="pending"] .topbar__account{
   text-decoration: none;
 }
 
-.catalog__title{
+.market__title{
   font-weight: 700;
 }
 
-.catalog__kind,.catalog__slug,.catalog__meta{
+.market__kind,.market__slug,.market__meta{
   color: var(--color-muted);
   font-size: var(--text-sm);
 }
 
-.catalog__slug,.asset__hash{
+.market__slug,.asset__hash{
   font-family: var(--font-jetbrains);
   overflow-wrap: anywhere;
 }
 
-.catalog__meta{
+.market__meta{
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
 }
 
-.catalog__filter,.catalog__empty{
+.market__filter,.market__empty{
   color: var(--color-muted);
 }
 
-.catalog__kinds{
+/* The claim form is the creator path's first step, and it sits above the list because the list is what the
+   claim produces. It is a section rather than a floating card so it reads as part of the page, not an ad. */
+.market__claim{
+  margin-block-end: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-hover);
+}
+
+.market__claim > .section-heading{
+  margin-block-end: var(--space-2);
+}
+
+.market__claim-form{
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-block-start: var(--space-2);
+}
+
+.market__claim-form input[type="text"]{
+  min-inline-size: 14rem;
+}
+
+.market__kinds{
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-block-end: var(--space-3);
 }
 
-.catalog__kind-link{
+.market__kind-link{
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius);
   background: var(--color-hover);
   color: inherit;
 }
 
-.catalog__kind-link[aria-current="page"]{
+.market__kind-link[aria-current="page"]{
   font-weight: 700;
 }
 
@@ -3384,7 +3409,7 @@ html[data-viewer="pending"] .topbar__account{
   margin-block-start: var(--space-1);
 }
 
-/* The catalogue's own stage: the same width the editor gives it, so a piece and a person are shown
+/* The market's own stage: the same width the editor gives it, so a piece and a person are shown
  * at the same scale on both pages. */
 .asset__preview {
   max-inline-size: 24rem;

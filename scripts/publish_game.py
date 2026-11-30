@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Publish the platform's own experience, from a manifest, idempotently.
+"""Publish the platform's own game, from a manifest, idempotently.
 
-An experience is a row in `experience` plus the `storage_object` rows that name the documents it
+An game is a row in `game` plus the `storage_object` rows that name the documents it
 ships. The publish path in the product writes exactly those two tables for a document-only
-experience (the bytes live in object storage, which is not configured here), so a row pair is a
+game (the bytes live in object storage, which is not configured here), so a row pair is a
 real publish rather than a fixture: the list, the detail page and the launch form all read it.
 
 The first game is published under the platform's own account — user number 1, `@decay` — with a
@@ -12,9 +12,9 @@ derived from the handle and every document is a hash of its own name, so the sec
 no-op rather than a second copy.
 
 Usage:
-  python scripts/publish_experience.py --url postgres://.../decay_test              # show the plan
-  python scripts/publish_experience.py --url postgres://.../decay_test --apply      # write it
-  python scripts/publish_experience.py --url ... --check                            # verify only
+  python scripts/publish_game.py --url postgres://.../decay_test              # show the plan
+  python scripts/publish_game.py --url postgres://.../decay_test --apply      # write it
+  python scripts/publish_game.py --url ... --check                            # verify only
 
 The manifest is `--manifest path.json`, or the built-in one. It needs `handle`, `owner` (a user
 number) and `documents` (a list of `{name, bytes}`).
@@ -33,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PSQL = ROOT.parent / "data" / "pgsql" / "bin" / "psql.exe"
-NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "decay.experience")
+NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "decay.game")
 MAX_OBJECT_BYTES = 4_194_304
 
 # Natural Disaster Survival is the shape this first game names: one small arena per round, a set of
@@ -64,7 +64,7 @@ def psql(url: str, sql: str) -> list[list[str]]:
         capture_output=True, text=True,
     )
     if result.returncode != 0:
-        raise SystemExit(f"FAIL publish_experience: psql refused: {result.stderr.strip()[:400]}")
+        raise SystemExit(f"FAIL publish_game: psql refused: {result.stderr.strip()[:400]}")
     return [line.split("\t") for line in result.stdout.splitlines() if line]
 
 
@@ -74,10 +74,10 @@ def quote(text: str) -> str:
 
 def document_hash(handle: str, name: str) -> str:
     """A document's identity: the same bytes with the same name pin the same hash everywhere."""
-    return hashlib.sha256(f"decay.experience/{handle}/{name}".encode()).hexdigest()
+    return hashlib.sha256(f"decay.game/{handle}/{name}".encode()).hexdigest()
 
 
-def experience_id(handle: str) -> str:
+def game_id(handle: str) -> str:
     return str(uuid.uuid5(NAMESPACE, handle))
 
 
@@ -86,28 +86,28 @@ def plan(url: str, manifest: dict) -> dict:
     owner = int(manifest["owner"])
     documents = manifest["documents"]
     if not documents:
-        raise SystemExit("FAIL publish_experience: the manifest names no documents")
+        raise SystemExit("FAIL publish_game: the manifest names no documents")
     for document in documents:
         size = int(document["bytes"])
         if size <= 0 or size > MAX_OBJECT_BYTES:
             raise SystemExit(
-                f"FAIL publish_experience: {document['name']} is {size} bytes; the store accepts "
+                f"FAIL publish_game: {document['name']} is {size} bytes; the store accepts "
                 f"1..{MAX_OBJECT_BYTES}"
             )
     rows = psql(url, "SELECT id, handle FROM account WHERE user_number = " + str(owner))
     if not rows:
-        raise SystemExit(f"FAIL publish_experience: no account holds user number {owner}")
+        raise SystemExit(f"FAIL publish_game: no account holds user number {owner}")
     account_id, account_handle = rows[0][0], rows[0][1]
     existing = psql(
         url,
-        "SELECT id FROM experience WHERE handle = " + quote(handle) + " AND moderation <> 'removed'",
+        "SELECT id FROM game WHERE handle = " + quote(handle) + " AND moderation <> 'removed'",
     )
     return {
         "handle": handle,
         "owner": owner,
         "account": account_id,
         "account_handle": account_handle,
-        "experience": existing[0][0] if existing else experience_id(handle),
+        "game": existing[0][0] if existing else game_id(handle),
         "exists": bool(existing),
         "documents": [
             {"name": document["name"], "bytes": int(document["bytes"]),
@@ -122,16 +122,16 @@ def apply(url: str, planned: dict) -> None:
     if not planned["exists"]:
         psql(
             url,
-            "INSERT INTO experience (id, account_id, handle, moderation, created_at, published_at) "
-            f"VALUES ('{planned['experience']}', '{planned['account']}', {quote(planned['handle'])}, "
+            "INSERT INTO game (id, account_id, handle, moderation, created_at, published_at) "
+            f"VALUES ('{planned['game']}', '{planned['account']}', {quote(planned['handle'])}, "
             f"'visible', {now}, {now})",
         )
     for document in planned["documents"]:
         psql(
             url,
-            "INSERT INTO storage_object (experience_id, hash, bytes, refcount, committed_at) "
-            f"VALUES ('{planned['experience']}', '{document['hash']}', {document['bytes']}, 1, {now}) "
-            "ON CONFLICT (experience_id, hash) DO NOTHING",
+            "INSERT INTO storage_object (game_id, hash, bytes, refcount, committed_at) "
+            f"VALUES ('{planned['game']}', '{document['hash']}', {document['bytes']}, 1, {now}) "
+            "ON CONFLICT (game_id, hash) DO NOTHING",
         )
 
 
@@ -139,17 +139,17 @@ def verify(url: str, planned: dict) -> list[str]:
     problems: list[str] = []
     rows = psql(
         url,
-        "SELECT moderation, published_at IS NOT NULL FROM experience WHERE id = '"
-        + planned["experience"] + "'",
+        "SELECT moderation, published_at IS NOT NULL FROM game WHERE id = '"
+        + planned["game"] + "'",
     )
     if not rows:
-        problems.append(f"experience {planned['handle']} does not exist")
+        problems.append(f"game {planned['handle']} does not exist")
     elif rows[0][0] != "visible" or rows[0][1] != "t":
-        problems.append(f"experience {planned['handle']} is {rows[0][0]}, published={rows[0][1]}")
+        problems.append(f"game {planned['handle']} is {rows[0][0]}, published={rows[0][1]}")
     stored = psql(
         url,
-        "SELECT hash, bytes FROM storage_object WHERE experience_id = '"
-        + planned["experience"] + "' AND reclaim_after IS NULL ORDER BY hash",
+        "SELECT hash, bytes FROM storage_object WHERE game_id = '"
+        + planned["game"] + "' AND reclaim_after IS NULL ORDER BY hash",
     )
     wanted = {document["hash"]: document["bytes"] for document in planned["documents"]}
     for hash_value, size in stored:
@@ -177,35 +177,35 @@ def main(argv: list[str]) -> int:
     planned = plan(args.url, manifest)
     total = sum(document["bytes"] for document in planned["documents"])
     print(
-        f"publish_experience: {planned['handle']} by @{planned['account_handle']} "
+        f"publish_game: {planned['handle']} by @{planned['account_handle']} "
         f"(#{planned['owner']}), {len(planned['documents'])} document(s), {total} bytes"
     )
     for document in planned["documents"]:
         print(f"  {document['name']:<18} {document['bytes']:>9} bytes  {document['hash'][:16]}")
-    print(f"  experience {planned['experience']} ({'existing row' if planned['exists'] else 'new row'})")
+    print(f"  game {planned['game']} ({'existing row' if planned['exists'] else 'new row'})")
 
     if args.check:
         problems = verify(args.url, planned)
         if problems:
-            print(f"FAIL publish_experience: {len(problems)} problem(s)")
+            print(f"FAIL publish_game: {len(problems)} problem(s)")
             for problem in problems:
                 print(f"  {problem}")
             return 1
-        print("PASS publish_experience: the experience is visible, published, and its documents are stored")
+        print("PASS publish_game: the game is visible, published, and its documents are stored")
         return 0
 
     if not args.apply:
-        print("publish_experience: nothing written; pass --apply")
+        print("publish_game: nothing written; pass --apply")
         return 0
 
     apply(args.url, planned)
     problems = verify(args.url, planned)
     if problems:
-        print(f"FAIL publish_experience: {len(problems)} problem(s) after writing")
+        print(f"FAIL publish_game: {len(problems)} problem(s) after writing")
         for problem in problems:
             print(f"  {problem}")
         return 1
-    print(f"PASS publish_experience: /experiences/{planned['handle']} is live at /experiences")
+    print(f"PASS publish_game: /games/{planned['handle']} is live at /games")
     return 0
 
 

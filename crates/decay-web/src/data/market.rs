@@ -1,13 +1,13 @@
 //! The asset spine (D1): assets, versions, owner-scoped slugs and shared content objects.
 //!
-//! The same garment worn by two experiences is one byte sequence, so the unit of storage here is a
+//! The same garment worn by two games is one byte sequence, so the unit of storage here is a
 //! [`ContentObject`] keyed by hash and the unit of authorship is an [`Asset`] keyed by an owner-scoped slug. A
 //! version points at an object; publishing the same hash twice adds a reference, not a copy, and an unchanged
 //! republish writes no version.
 //!
-//! [`Catalog`] is the read model: three ordered indices so the common queries (one owner's slug, one kind's page,
-//! the whole catalog's page) never scan. It is what the `/v1/catalog` route serves without a database and what the
-//! tests exercise at the target scale of 25,000 assets. [`PgCatalog`] is the same query against `PostgreSQL`; the
+//! [`Market`] is the read model: three ordered indices so the common queries (one owner's slug, one kind's page,
+//! the whole market's page) never scan. It is what the `/v1/market` route serves without a database and what the
+//! tests exercise at the target scale of 25,000 assets. [`PgMarket`] is the same query against `PostgreSQL`; the
 //! writes that populate it arrive with the cooker (D5) and Insert (D10b), which is why the kind and channel
 //! registries are empty in 0014.
 //!
@@ -36,7 +36,7 @@ pub const MAX_PAGE_LIMIT: usize = 100;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Moderation {
-    /// Shown in the catalog and on its page.
+    /// Shown in the market and on its page.
     Visible,
     /// Hidden from everyone but its owner and staff.
     Hidden,
@@ -110,7 +110,7 @@ impl Custody {
 pub enum License {
     /// For the buyer's own use.
     Personal,
-    /// For use in the buyer's own published experiences.
+    /// For use in the buyer's own published games.
     Commercial,
     /// Redistribution under the named terms.
     CreativeCommons,
@@ -281,9 +281,9 @@ pub fn check_slug(slug: &str) -> std::result::Result<(), SlugProblem> {
     Ok(())
 }
 
-/// Why a catalog write was refused.
+/// Why a market write was refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CatalogError {
+pub enum MarketError {
     /// The owner already has an asset with this slug.
     SlugTaken {
         /// The owner.
@@ -322,7 +322,7 @@ pub enum CatalogError {
     },
     /// The hash is not 64 lower-case hex characters.
     BadHash,
-    /// The catalog already holds its ceiling.
+    /// The market already holds its ceiling.
     TooManyAssets,
     /// The requested page is larger than one page may be.
     PageTooLarge {
@@ -338,7 +338,7 @@ pub enum CatalogError {
     },
 }
 
-impl fmt::Display for CatalogError {
+impl fmt::Display for MarketError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::SlugTaken { slug, .. } => {
@@ -370,7 +370,7 @@ impl fmt::Display for CatalogError {
             }
             Self::BadHash => formatter.write_str("a content hash is 64 lower-case hex characters"),
             Self::TooManyAssets => {
-                write!(formatter, "the catalog holds its {MAX_ASSETS} assets")
+                write!(formatter, "the market holds its {MAX_ASSETS} assets")
             }
             Self::PageTooLarge { limit } => {
                 write!(
@@ -383,7 +383,7 @@ impl fmt::Display for CatalogError {
     }
 }
 
-impl std::error::Error for CatalogError {}
+impl std::error::Error for MarketError {}
 
 /// The fields a new asset is created from.
 #[derive(Clone, Copy, Debug)]
@@ -406,7 +406,7 @@ pub struct NewAsset<'a> {
 
 /// How to read one page.
 #[derive(Clone, Debug, Default)]
-pub struct CatalogQuery {
+pub struct MarketQuery {
     /// Restrict to one kind.
     pub kind: Option<String>,
     /// A case-insensitive substring of a title or slug.
@@ -416,21 +416,21 @@ pub struct CatalogQuery {
     /// Who is reading; an owner sees their own hidden assets.
     pub viewer: Option<Uuid>,
     /// Where the previous page stopped.
-    pub after: Option<CatalogCursor>,
+    pub after: Option<MarketCursor>,
     /// How many to return.
     pub limit: usize,
 }
 
 /// The `(slug, id)` pair a page stopped after.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CatalogCursor {
+pub struct MarketCursor {
     /// The last slug shown.
     pub slug: String,
     /// The last id shown, which breaks a tie between two owners' identical slugs.
     pub id: Uuid,
 }
 
-impl CatalogCursor {
+impl MarketCursor {
     /// The opaque value a caller passes back.
     #[must_use]
     pub fn encode(&self) -> String {
@@ -454,11 +454,11 @@ impl CatalogCursor {
 
 /// One page of assets.
 #[derive(Clone, Debug, Default)]
-pub struct CatalogPage {
+pub struct MarketPage {
     /// The assets, in `(slug, id)` order.
     pub items: Vec<Asset>,
     /// The cursor to pass back, when there is another page.
-    pub next: Option<CatalogCursor>,
+    pub next: Option<MarketCursor>,
 }
 
 /// One stored byte sequence.
@@ -493,16 +493,16 @@ impl ContentObjects {
         hash: &str,
         bytes: i64,
         now: i64,
-    ) -> std::result::Result<u32, CatalogError> {
+    ) -> std::result::Result<u32, MarketError> {
         if !is_hash(hash) {
-            return Err(CatalogError::BadHash);
+            return Err(MarketError::BadHash);
         }
         if bytes <= 0 || bytes > MAX_OBJECT_BYTES {
-            return Err(CatalogError::ObjectTooLarge { bytes });
+            return Err(MarketError::ObjectTooLarge { bytes });
         }
         if let Some(object) = self.entries.get_mut(hash) {
             if object.bytes != bytes {
-                return Err(CatalogError::ObjectSizeMismatch {
+                return Err(MarketError::ObjectSizeMismatch {
                     hash: hash.to_owned(),
                     stored: object.bytes,
                     offered: bytes,
@@ -566,9 +566,9 @@ pub fn is_hash(text: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-/// The in-memory catalog and its three ordered indices.
+/// The in-memory market and its three ordered indices.
 #[derive(Clone, Debug, Default)]
-pub struct Catalog {
+pub struct Market {
     assets: Vec<Asset>,
     by_owner_slug: HashMap<(Uuid, String), usize>,
     order: BTreeMap<(String, Uuid), usize>,
@@ -578,8 +578,8 @@ pub struct Catalog {
     objects: ContentObjects,
 }
 
-impl Catalog {
-    /// An empty catalog.
+impl Market {
+    /// An empty market.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -591,7 +591,7 @@ impl Catalog {
         self.assets.len()
     }
 
-    /// Whether the catalog is empty.
+    /// Whether the market is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.assets.is_empty()
@@ -652,25 +652,25 @@ impl Catalog {
     /// # Errors
     ///
     /// Refuses a malformed slug or title, an empty kind, a slug the owner already holds or retired, and a full
-    /// catalog.
-    pub fn insert(&mut self, new: NewAsset<'_>) -> std::result::Result<Asset, CatalogError> {
-        check_slug(new.slug).map_err(CatalogError::BadSlug)?;
+    /// market.
+    pub fn insert(&mut self, new: NewAsset<'_>) -> std::result::Result<Asset, MarketError> {
+        check_slug(new.slug).map_err(MarketError::BadSlug)?;
         let title = new.title.trim();
         if title.is_empty() || title.chars().count() > 80 {
-            return Err(CatalogError::BadTitle);
+            return Err(MarketError::BadTitle);
         }
         if new.kind.trim().is_empty() {
-            return Err(CatalogError::BadKind);
+            return Err(MarketError::BadKind);
         }
         if new.price_debucks.is_some_and(|price| price < 0) {
-            return Err(CatalogError::BadPrice);
+            return Err(MarketError::BadPrice);
         }
         if self.assets.len() >= MAX_ASSETS {
-            return Err(CatalogError::TooManyAssets);
+            return Err(MarketError::TooManyAssets);
         }
         let key = (new.account_id, new.slug.to_owned());
         if self.by_owner_slug.contains_key(&key) {
-            return Err(CatalogError::SlugTaken {
+            return Err(MarketError::SlugTaken {
                 owner: new.account_id,
                 slug: new.slug.to_owned(),
             });
@@ -679,7 +679,7 @@ impl Catalog {
             .retired
             .contains(&(new.account_id, new.slug.to_owned()))
         {
-            return Err(CatalogError::SlugRetired {
+            return Err(MarketError::SlugRetired {
                 owner: new.account_id,
                 slug: new.slug.to_owned(),
             });
@@ -749,11 +749,11 @@ impl Catalog {
         bytes: i64,
         manifest: &str,
         now: i64,
-    ) -> std::result::Result<u32, CatalogError> {
+    ) -> std::result::Result<u32, MarketError> {
         let index = *self
             .by_owner_slug
             .get(&(owner, slug.to_owned()))
-            .ok_or_else(|| CatalogError::Unknown {
+            .ok_or_else(|| MarketError::Unknown {
                 owner,
                 slug: slug.to_owned(),
             })?;
@@ -766,7 +766,7 @@ impl Catalog {
         let version = self.assets[index]
             .current_version
             .checked_add(1)
-            .ok_or(CatalogError::TooManyAssets)?;
+            .ok_or(MarketError::TooManyAssets)?;
         self.objects.link(hash, bytes, now)?;
         self.assets[index].versions.push(AssetVersion {
             version,
@@ -793,12 +793,12 @@ impl Catalog {
         slug: &str,
         new_slug: &str,
         now: i64,
-    ) -> std::result::Result<(), CatalogError> {
-        check_slug(new_slug).map_err(CatalogError::BadSlug)?;
+    ) -> std::result::Result<(), MarketError> {
+        check_slug(new_slug).map_err(MarketError::BadSlug)?;
         let index = *self
             .by_owner_slug
             .get(&(owner, slug.to_owned()))
-            .ok_or_else(|| CatalogError::Unknown {
+            .ok_or_else(|| MarketError::Unknown {
                 owner,
                 slug: slug.to_owned(),
             })?;
@@ -809,13 +809,13 @@ impl Catalog {
             .by_owner_slug
             .contains_key(&(owner, new_slug.to_owned()))
         {
-            return Err(CatalogError::SlugTaken {
+            return Err(MarketError::SlugTaken {
                 owner,
                 slug: new_slug.to_owned(),
             });
         }
         if self.retired.contains(&(owner, new_slug.to_owned())) {
-            return Err(CatalogError::SlugRetired {
+            return Err(MarketError::SlugRetired {
                 owner,
                 slug: new_slug.to_owned(),
             });
@@ -836,19 +836,19 @@ impl Catalog {
     /// # Errors
     ///
     /// Refuses a page larger than [`MAX_PAGE_LIMIT`].
-    pub fn page(&self, query: &CatalogQuery) -> std::result::Result<CatalogPage, CatalogError> {
+    pub fn page(&self, query: &MarketQuery) -> std::result::Result<MarketPage, MarketError> {
         if query.limit == 0 || query.limit > MAX_PAGE_LIMIT {
-            return Err(CatalogError::PageTooLarge { limit: query.limit });
+            return Err(MarketError::PageTooLarge { limit: query.limit });
         }
         let index: &BTreeMap<(String, Uuid), usize> = if let Some(owner) = query.owner {
             match self.by_owner.get(&owner) {
                 Some(index) => index,
-                None => return Ok(CatalogPage::default()),
+                None => return Ok(MarketPage::default()),
             }
         } else if let Some(kind) = query.kind.as_deref() {
             match self.by_kind.get(kind) {
                 Some(index) => index,
-                None => return Ok(CatalogPage::default()),
+                None => return Ok(MarketPage::default()),
             }
         } else {
             &self.order
@@ -858,7 +858,7 @@ impl Catalog {
         let start = query
             .after
             .as_ref()
-            .map(CatalogCursor::key)
+            .map(MarketCursor::key)
             .unwrap_or_default();
         let mut items = Vec::with_capacity(query.limit);
         let mut last = None;
@@ -883,13 +883,13 @@ impl Catalog {
                 has_more = true;
                 break;
             }
-            last = Some(CatalogCursor {
+            last = Some(MarketCursor {
                 slug: key.0.clone(),
                 id: key.1,
             });
             items.push(asset.clone());
         }
-        Ok(CatalogPage {
+        Ok(MarketPage {
             items,
             next: if has_more { last } else { None },
         })
@@ -942,11 +942,11 @@ pub(crate) fn row_asset(row: &sqlx::postgres::PgRow) -> Result<Asset> {
 
 /// The same read against `PostgreSQL`.
 #[derive(Clone, Debug)]
-pub struct PgCatalog {
+pub struct PgMarket {
     pool: PgPool,
 }
 
-impl PgCatalog {
+impl PgMarket {
     /// Bind the store.
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
@@ -1098,7 +1098,7 @@ impl PgCatalog {
         .transpose()
     }
 
-    /// The assets one asset requires, under the catalog's visibility rule: a hidden dependency is not named to a
+    /// The assets one asset requires, under the market's visibility rule: a hidden dependency is not named to a
     /// stranger, while its owner still sees it.
     ///
     /// # Errors
@@ -1130,17 +1130,17 @@ impl PgCatalog {
             .collect()
     }
 
-    /// Read one page, with the same visibility and cursor rules as [`Catalog::page`].
+    /// Read one page, with the same visibility and cursor rules as [`Market::page`].
     ///
     /// # Errors
     ///
     /// Returns a page-too-large refusal, or the database error.
     pub async fn page(
         &self,
-        query: &CatalogQuery,
-    ) -> Result<std::result::Result<CatalogPage, CatalogError>> {
+        query: &MarketQuery,
+    ) -> Result<std::result::Result<MarketPage, MarketError>> {
         if query.limit == 0 || query.limit > MAX_PAGE_LIMIT {
-            return Ok(Err(CatalogError::PageTooLarge { limit: query.limit }));
+            return Ok(Err(MarketError::PageTooLarge { limit: query.limit }));
         }
         let (after_slug, after_id) = match query.after.as_ref() {
             Some(cursor) => (Some(cursor.slug.clone()), Some(cursor.id)),
@@ -1173,7 +1173,7 @@ impl PgCatalog {
         .fetch_all(&self.pool)
         .await?;
 
-        let mut page = CatalogPage::default();
+        let mut page = MarketPage::default();
         let mut has_more = false;
         for row in &rows {
             if page.items.len() == query.limit {
@@ -1211,7 +1211,7 @@ impl PgCatalog {
                 versions,
                 retired_slugs: Vec::new(),
             };
-            page.next = Some(CatalogCursor {
+            page.next = Some(MarketCursor {
                 slug: asset.slug.clone(),
                 id: asset.id,
             });
@@ -1245,154 +1245,151 @@ mod tests {
         }
     }
 
-    fn seeded(count: usize) -> Catalog {
-        let mut catalog = Catalog::new();
+    fn seeded(count: usize) -> Market {
+        let mut market = Market::new();
         for index in 0..count {
             let owner = Uuid::from_u128((index % 500) as u128 + 1);
             let kind = if index % 3 == 0 { "wearable" } else { "body" };
             let slug = format!("asset-{index:05}");
-            catalog
+            market
                 .insert(new_asset(owner, &slug, kind))
                 .expect("seed asset");
         }
-        catalog
+        market
     }
 
     #[test]
-    fn f25_one_object_serves_two_assets_and_two_experiences() {
-        let mut catalog = Catalog::new();
+    fn f25_one_object_serves_two_assets_and_two_games() {
+        let mut market = Market::new();
         let first = Uuid::new_v4();
         let second = Uuid::new_v4();
-        catalog
+        market
             .insert(new_asset(first, "moon-shirt", "wearable"))
             .expect("first");
-        catalog
+        market
             .insert(new_asset(second, "moon-shirt", "wearable"))
             .expect("second");
         let content = hash(1);
-        catalog
+        market
             .publish_version(first, "moon-shirt", &content, 4_096, "{}", 2_000)
             .expect("first version");
-        catalog
+        market
             .publish_version(second, "moon-shirt", &content, 4_096, "{}", 2_100)
             .expect("second version");
 
         assert_eq!(
-            catalog.objects().len(),
+            market.objects().len(),
             1,
-            "the same bytes are one content_object, not one per asset or experience"
+            "the same bytes are one content_object, not one per asset or game"
         );
         assert_eq!(
-            catalog
-                .objects()
-                .get(&content)
-                .map(|object| object.refcount),
+            market.objects().get(&content).map(|object| object.refcount),
             Some(2)
         );
     }
 
     #[test]
     fn f25_slugs_are_owner_scoped_and_retired_slugs_never_return() {
-        let mut catalog = Catalog::new();
+        let mut market = Market::new();
         let first = Uuid::new_v4();
         let second = Uuid::new_v4();
-        catalog
+        market
             .insert(new_asset(first, "moon-shirt", "wearable"))
             .expect("first");
-        catalog
+        market
             .insert(new_asset(second, "moon-shirt", "wearable"))
             .expect("another owner may use the same slug");
         assert!(matches!(
-            catalog.insert(new_asset(first, "moon-shirt", "wearable")),
-            Err(CatalogError::SlugTaken { .. })
+            market.insert(new_asset(first, "moon-shirt", "wearable")),
+            Err(MarketError::SlugTaken { .. })
         ));
 
-        catalog
+        market
             .rename(first, "moon-shirt", "sun-shirt", 2_000)
             .expect("rename");
-        assert!(catalog.find(first, "sun-shirt").is_some());
+        assert!(market.find(first, "sun-shirt").is_some());
         assert!(
-            catalog.find(first, "moon-shirt").is_none(),
+            market.find(first, "moon-shirt").is_none(),
             "the old address no longer serves the asset directly; history resolves it"
         );
         assert!(matches!(
-            catalog.insert(new_asset(first, "moon-shirt", "wearable")),
-            Err(CatalogError::SlugRetired { .. })
+            market.insert(new_asset(first, "moon-shirt", "wearable")),
+            Err(MarketError::SlugRetired { .. })
         ));
     }
 
     #[test]
     fn f25_an_unchanged_publish_writes_no_version_and_a_changed_size_is_refused() {
-        let mut catalog = Catalog::new();
+        let mut market = Market::new();
         let owner = Uuid::new_v4();
-        catalog
+        market
             .insert(new_asset(owner, "moon-shirt", "wearable"))
             .expect("asset");
         let content = hash(2);
         assert_eq!(
-            catalog
+            market
                 .publish_version(owner, "moon-shirt", &content, 4_096, "{}", 2_000)
                 .expect("version"),
             1
         );
         assert_eq!(
-            catalog
+            market
                 .publish_version(owner, "moon-shirt", &content, 4_096, "{}", 2_100)
                 .expect("same bytes"),
             1,
             "a save that changes nothing writes no revision"
         );
         assert!(matches!(
-            catalog.publish_version(owner, "moon-shirt", &content, 4_097, "{}", 2_200),
-            Err(CatalogError::ObjectSizeMismatch { .. })
+            market.publish_version(owner, "moon-shirt", &content, 4_097, "{}", 2_200),
+            Err(MarketError::ObjectSizeMismatch { .. })
         ));
     }
 
     #[test]
-    fn f25_the_catalog_holds_25k_and_pages_in_under_15ms() {
-        let catalog = seeded(MAX_ASSETS);
-        assert_eq!(catalog.len(), MAX_ASSETS);
+    fn f25_the_market_holds_25k_and_pages_in_under_15ms() {
+        let market = seeded(MAX_ASSETS);
+        assert_eq!(market.len(), MAX_ASSETS);
 
-        let query = CatalogQuery {
+        let query = MarketQuery {
             kind: Some("wearable".to_owned()),
             limit: PAGE_LIMIT,
-            ..CatalogQuery::default()
+            ..MarketQuery::default()
         };
-        let warm = catalog.page(&query).expect("warm page");
+        let warm = market.page(&query).expect("warm page");
         assert_eq!(warm.items.len(), PAGE_LIMIT);
 
         let started = Instant::now();
         for _ in 0..100 {
-            let page = catalog.page(&query).expect("page");
+            let page = market.page(&query).expect("page");
             assert_eq!(page.items.len(), PAGE_LIMIT);
             assert!(page.next.is_some());
         }
         let each = started.elapsed() / 100;
         assert!(
             each < Duration::from_millis(15),
-            "a catalog page at 25,000 assets took {each:?}; the plan's budget is 15 ms"
+            "a market page at 25,000 assets took {each:?}; the plan's budget is 15 ms"
         );
 
-        let owner = catalog.page(&CatalogQuery {
+        let owner = market.page(&MarketQuery {
             owner: Some(Uuid::from_u128(7)),
             limit: PAGE_LIMIT,
-            ..CatalogQuery::default()
+            ..MarketQuery::default()
         });
         assert_eq!(owner.expect("owner page").items.len(), PAGE_LIMIT);
-        assert!(catalog.find(Uuid::from_u128(7), "asset-00006").is_some());
+        assert!(market.find(Uuid::from_u128(7), "asset-00006").is_some());
     }
 
     #[test]
     fn f25_hidden_assets_are_visible_only_to_their_owner() {
-        let catalog = seeded(1);
+        let market = seeded(1);
         let owner = Uuid::from_u128(1);
-        assert!(catalog.find(owner, "asset-00000").is_some());
+        assert!(market.find(owner, "asset-00000").is_some());
         assert!(
-            catalog
-                .page(&CatalogQuery {
+            market
+                .page(&MarketQuery {
                     limit: PAGE_LIMIT,
                     viewer: None,
-                    ..CatalogQuery::default()
+                    ..MarketQuery::default()
                 })
                 .expect("public")
                 .items
@@ -1403,32 +1400,32 @@ mod tests {
 
     #[test]
     fn f25_a_page_larger_than_the_limit_is_refused() {
-        let catalog = seeded(1);
+        let market = seeded(1);
         assert!(matches!(
-            catalog.page(&CatalogQuery {
+            market.page(&MarketQuery {
                 limit: MAX_PAGE_LIMIT + 1,
-                ..CatalogQuery::default()
+                ..MarketQuery::default()
             }),
-            Err(CatalogError::PageTooLarge { .. })
+            Err(MarketError::PageTooLarge { .. })
         ));
     }
 
     #[test]
     fn f25_cursors_round_trip_and_resume() {
-        let catalog = seeded(200);
-        let first = catalog
-            .page(&CatalogQuery {
+        let market = seeded(200);
+        let first = market
+            .page(&MarketQuery {
                 limit: 10,
-                ..CatalogQuery::default()
+                ..MarketQuery::default()
             })
             .expect("first");
         let cursor = first.next.clone().expect("next");
-        assert_eq!(CatalogCursor::parse(&cursor.encode()), Some(cursor.clone()));
-        let second = catalog
-            .page(&CatalogQuery {
+        assert_eq!(MarketCursor::parse(&cursor.encode()), Some(cursor.clone()));
+        let second = market
+            .page(&MarketQuery {
                 limit: 10,
                 after: Some(cursor),
-                ..CatalogQuery::default()
+                ..MarketQuery::default()
             })
             .expect("second");
         assert_eq!(second.items[0].slug, "asset-00010");
@@ -1437,22 +1434,22 @@ mod tests {
 
     #[test]
     fn f25_search_matches_a_title_substring_and_ignores_case() {
-        let catalog = seeded(5);
-        let hits = catalog
-            .page(&CatalogQuery {
+        let market = seeded(5);
+        let hits = market
+            .page(&MarketQuery {
                 search: Some("ASSET-00002".to_owned()),
                 limit: PAGE_LIMIT,
-                ..CatalogQuery::default()
+                ..MarketQuery::default()
             })
             .expect("search");
         assert_eq!(hits.items.len(), 1);
         assert_eq!(hits.items[0].slug, "asset-00002");
 
-        let missing = catalog
-            .page(&CatalogQuery {
+        let missing = market
+            .page(&MarketQuery {
                 search: Some("nothing-here".to_owned()),
                 limit: PAGE_LIMIT,
-                ..CatalogQuery::default()
+                ..MarketQuery::default()
             })
             .expect("empty search");
         assert!(missing.items.is_empty());

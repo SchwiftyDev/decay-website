@@ -18,7 +18,7 @@ THE SERVICE
 
 These words have the same meaning every time they appear with a capital letter.
 
-"Service" means the Decay website, the desktop editor, the build and publishing tools, the catalogue, the runtime client, the APIs, and anything else we operate under the Decay name. It includes updates we release.
+"Service" means the Decay website, the desktop editor, the build and publishing tools, the market, the runtime client, the APIs, and anything else we operate under the Decay name. It includes updates we release.
 
 "Account" means your Decay identity: one handle, one display name, your credentials, and the data tied to them.
 
@@ -28,7 +28,7 @@ These words have the same meaning every time they appear with a capital letter.
 
 "Player" means any person who plays or browses games through the Service.
 
-"Game" means an interactive experience published to the catalogue. "Build" means a packaged, attested version of a Game.
+"Game" means an interactive game published to the market. "Build" means a packaged, attested version of a Game.
 
 "Debucks" means the virtual currency described in Section 9.
 
@@ -42,7 +42,7 @@ These words have the same meaning every time they appear with a capital letter.
 
 a. What it is
 
-A game is authored in the desktop editor, built into an attested package, published to the catalogue, and played in the runtime client. The website is the public face of the Service and the place for Account settings. It is not the game runtime, the editor, or the payment ledger.
+A game is authored in the desktop editor, built into an attested package, published to the market, and played in the runtime client. The website is the public face of the Service and the place for Account settings. It is not the game runtime, the editor, or the payment ledger.
 
 b. Where it is today
 
@@ -148,7 +148,7 @@ b. The licence you give us
 
 To run the Service, we need permission to handle your Content. When you upload, publish or otherwise make Content available through the Service, you give us a worldwide, non-exclusive, royalty-free, sublicensable licence to host, store, copy, process, adapt (for technical purposes such as resizing or converting formats), display, perform, distribute and make available that Content, and to make previews, thumbnails and excerpts of it, in each case in and through the Service and in connection with running, securing, improving and promoting the Service.
 
-"Promoting" means showing your Content, with credit to you where we reasonably can, in places like the catalogue, our website, our channels and our announcements. It does not include selling your Content as our own.
+"Promoting" means showing your Content, with credit to you where we reasonably can, in places like the market, our website, our channels and our announcements. It does not include selling your Content as our own.
 
 We may sublicense these rights to our service providers, to the extent they need them to work for us, and to other users as described in Section 7(d).
 
@@ -190,7 +190,7 @@ Games are published as attested Builds. The attestation records what a Build is 
 
 c. Platform behavior
 
-Your Game must run inside the sandbox and must not try to leave it. It must not use the Service to do anything Section 6 forbids. It must describe itself honestly in the catalogue, including any content that needs an age band or a warning, as we require from time to time.
+Your Game must run inside the sandbox and must not try to leave it. It must not use the Service to do anything Section 6 forbids. It must describe itself honestly in the market, including any content that needs an age band or a warning, as we require from time to time.
 
 d. Team roles
 

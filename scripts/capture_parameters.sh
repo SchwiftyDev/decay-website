@@ -28,7 +28,7 @@ for state in empty one full; do
     exit 1
   fi
   js() { printf '%s' "$out" | python -c "import sys,json;print(json.load(sys.stdin)['$1'])"; }
-  h=$(js handle); ck=$(js cookie); asset=$(js asset); exp=$(js experience)
+  h=$(js handle); ck=$(js cookie); asset=$(js asset); exp=$(js game)
   num=$("$PSQL" -d "$URL" -At -c "select user_number from account where handle='$h'")
   # An empty value here means the shell will rewrite the next argument; stop rather than capture a
   # redirect and call it a page.
@@ -36,17 +36,17 @@ for state in empty one full; do
     echo "FAIL empty fixture value for $state (handle='$h' number='$num' exp='$exp' asset='$asset')"
     exit 1
   fi
-  echo "--- $state handle=$h number=$num experience=$exp asset=$asset"
+  echo "--- $state handle=$h number=$num game=$exp asset=$asset"
   cap --capture 'users/{id}' "$state" --request-path "/users/$num" --allow-redirect
   cap --capture 'users/{id}/{username}' "$state" --request-path "/users/$num/$h"
-  cap --capture 'experiences/{handle}' "$state" --request-path "/experiences/$exp"
+  cap --capture 'games/{handle}' "$state" --request-path "/games/$exp"
   cap --capture 'creators/{handle}/analytics' "$state" --request-path "/creators/$exp/analytics" --cookie="$ck"
-  cap --capture 'catalog/{id}' "$state" --request-path "/catalog/$asset"
+  cap --capture 'market/{id}' "$state" --request-path "/market/$asset"
   cap --capture 'discovery/{section}' "$state" --request-path "/discovery/favourites" --allow-redirect
   if [ "$state" = "one" ]; then
     echo "--- refused and unauthorised, one session"
-    cap --capture 'catalog/{id}/wear' refused --post --cookie="$ck" --request-path "/catalog/$asset/wear"
-    cap --capture 'experiences/{handle}/play' refused --post --cookie="$ck" --request-path "/experiences/$exp/play"
+    cap --capture 'market/{id}/wear' refused --post --cookie="$ck" --request-path "/market/$asset/wear"
+    cap --capture 'games/{handle}/play' refused --post --cookie="$ck" --request-path "/games/$exp/play"
     cap --capture 'character/revisions/{revision}/restore' refused --post --cookie="$ck" --request-path '/character/revisions/1/restore'
     cap --capture 'character/presets/{id}/apply' refused --post --cookie="$ck" --request-path '/character/presets/00000000-0000-4000-8000-000000000001/apply'
     cap --capture 'character/presets/{id}/delete' refused --post --cookie="$ck" --request-path '/character/presets/00000000-0000-4000-8000-000000000001/delete'
@@ -54,7 +54,7 @@ for state in empty one full; do
   fi
 done
 
-echo "--- by-design: the game path has no page until the catalogue serves one (D10)"
+echo "--- by-design: the game path has no page until the market serves one (D10)"
 python scripts/surface_states.py --by-design 'games/{id}' --http 404 \
   --reason 'no game page exists (D10): the route answers the site'"'"'s own 404 deliberately. Measured at /games/1 (2026-11-25); --probe re-measures, so implementing the page fails this row.' 2>&1 | cut -c1-125
 

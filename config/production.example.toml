@@ -59,3 +59,12 @@ cloudflare_toml = "spec/cloudflare.toml"
 # client_id = "000000000000000000"
 # client_secret = ""
 # redirect_uri = "https://d8.ie/auth/discord/callback"
+
+# The placement authority a launcher is told to ask (`R-AUTHORITY`). Absent means this deployment names none, and
+# the launcher falls back to the destination its own install knows - the LAN and self-hosted-shard cases. Present
+# means every exchange answers `authority = { kind, url }` and the launcher mints a device token for that endpoint
+# and writes the join file; the origin still holds no seat and mints no ticket. The url is the one spelling a join
+# file takes: an IPv4 literal with a port, no scheme and no name.
+# [authority]
+# kind = "gateway"
+# url = "203.0.113.7:40841"

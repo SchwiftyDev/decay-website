@@ -1,14 +1,14 @@
 //! Browser-to-client Play handoff (P4, extended by A4).
 //!
 //! The browser carries only a single-use, short-lived, origin-bound, account-bound code. The code maps to an
-//! experience, an account and nothing else. It is not a session, not a join token and not a long-lived credential. A
+//! game, an account and nothing else. It is not a session, not a join token and not a long-lived credential. A
 //! launcher exchanges it over TLS with its own device chain; the exchange compares the chain's account with the code's
 //! account and refuses a mismatch by name without burning the code (`ACCOUNTS` §5).
 //!
 //! A minted ticket carries a `jti`. The consumed row keeps it, which is the fact presence is checked against
 //! (`ACCOUNTS` §6): a player is present because a ticket with this `jti` was consumed, not because a client said so.
 //!
-//! @requirements F-08
+//! @requirements F-08, F-17
 
 use std::collections::HashMap;
 use std::fmt;
@@ -20,11 +20,46 @@ use uuid::Uuid;
 
 use crate::crypto::{ct_eq, opaque_token, sha256};
 use crate::error::{Error, Result};
-use crate::ids::{ExperienceId, Pseudonym};
+use crate::http::rate_limit::RateLimiter;
+use crate::ids::{GameId, Pseudonym};
 
 /// How long a launch code lives. A launcher redeeming it is one click away, so a minute is long enough for the round
 /// trip and short enough that a screenshot of the page is stale before it is useful.
 pub const TICKET_TTL_SECS: i64 = 60;
+
+/// Concurrent unspent codes one account may hold. Three is a player with a launcher, a second PC and a misfired
+/// click; a fourth inside one minute is a loop (`R-RATE-KEYED`).
+pub const MAX_LIVE_TICKETS: usize = 3;
+
+/// Account-keyed exchange attempts per minute (`R-RATE-KEYED`).
+pub const EXCHANGES_PER_MINUTE: u32 = 10;
+
+/// Per-account exchange buckets.
+///
+/// The router-wide limiter is keyed by client address, so a school NAT is one bucket and a script with a thousand
+/// accounts is a thousand requests inside one address's allowance (`R-RATE-KEYED`). This one is keyed by the account
+/// the launcher's own chain names, which is the only identity that can tell the two cases apart. It refuses rather
+/// than queues: a launcher waiting on a bucket is a player staring at a launcher.
+#[derive(Clone, Debug)]
+pub struct ExchangeQuota {
+    limiter: RateLimiter,
+}
+
+impl ExchangeQuota {
+    /// Ten a minute, bursting ten, across up to 65,536 accounts between sweeps. A bucket is a token count and a
+    /// timestamp, so the ceiling is a few megabytes; the alternative is an unbounded map an abuser fills.
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            limiter: RateLimiter::new(EXCHANGES_PER_MINUTE, EXCHANGES_PER_MINUTE, 65_536)?,
+        })
+    }
+
+    /// Consume one exchange. `false` is a refusal the caller answers with 429.
+    #[must_use]
+    pub fn admit(&self, account: &Pseudonym, now: i64) -> bool {
+        self.limiter.check(account.as_str(), now)
+    }
+}
 
 /// A one-time launch code.
 #[derive(Clone)]
@@ -105,8 +140,8 @@ impl Origin {
 pub struct LaunchTicket {
     /// The single-use code.
     pub code: LaunchCode,
-    /// Experience to open.
-    pub experience: ExperienceId,
+    /// Game to open.
+    pub game: GameId,
     /// The only account that may redeem it.
     pub account: Pseudonym,
     /// Identity of this launch, kept by the consumed row.
@@ -121,7 +156,7 @@ pub struct LaunchTicket {
 impl LaunchTicket {
     /// The deep link a launcher handles: exactly `decay://join?code=<43 characters>` (D10, §3.10).
     ///
-    /// Nothing else is put in the link. A URL that carries an experience id, an account, a build or a token is a URL
+    /// Nothing else is put in the link. A URL that carries a game id, an account, a build or a token is a URL
     /// that leaks what it names wherever it is pasted.
     #[must_use]
     pub fn deep_link(&self) -> String {
@@ -229,7 +264,7 @@ struct AttemptEntry {
     code_hash: [u8; 32],
     /// What this attempt is for, kept so signing in can *finish* a launch instead of starting it over. Only a
     /// route that already holds a browser session reads it; the attempt id alone still reveals nothing.
-    experience: ExperienceId,
+    game: GameId,
     /// The one account the launch belongs to. A resume from another account is refused by name.
     account: Pseudonym,
     expires_at: i64,
@@ -269,7 +304,7 @@ impl AttemptRegistry {
             AttemptEntry {
                 status: LaunchStatus::Created,
                 code_hash,
-                experience: ticket.experience,
+                game: ticket.game,
                 account: ticket.account.clone(),
                 expires_at: now.saturating_add(ATTEMPT_TTL_SECS),
             },
@@ -283,12 +318,21 @@ impl AttemptRegistry {
     /// The attempt id is kept, because the page is already polling it and a continuation that minted a new id would
     /// leave that page watching a launch that no longer exists. The status goes back to `created`, which is what a
     /// new handoff is: nothing has been redeemed yet, and anything a previous code achieved stays true because the
-    /// new code carries the same account and the same experience.
-    pub fn reissue(&self, attempt: &str, code_hash: [u8; 32], now: i64) -> Result<bool> {
+    /// new code carries the same account and the same game.
+    ///
+    /// Returns the hash of the code this replaced. The replaced code is still inside its minute and still stored, so
+    /// the caller must revoke it: otherwise the link the resume page stopped showing keeps admitting a launcher that
+    /// kept it.
+    pub fn reissue(
+        &self,
+        attempt: &str,
+        code_hash: [u8; 32],
+        now: i64,
+    ) -> Result<Option<[u8; 32]>> {
         let mut state = self.lock()?;
         expire(&mut state, now);
         let Some(previous) = state.by_attempt.get(attempt).map(|entry| entry.code_hash) else {
-            return Ok(false);
+            return Ok(None);
         };
         state.by_code.remove(&previous);
         if let Some(entry) = state.by_attempt.get_mut(attempt) {
@@ -297,18 +341,18 @@ impl AttemptRegistry {
             entry.expires_at = now.saturating_add(ATTEMPT_TTL_SECS);
         }
         state.by_code.insert(code_hash, attempt.to_owned());
-        Ok(true)
+        Ok(Some(previous))
     }
 
     /// What this attempt is for and whose it is, for the one caller that must know both: the sign-in continuation,
     /// which is only reachable with a browser session and so cannot be used to enumerate anything.
-    pub fn binding(&self, attempt: &str, now: i64) -> Result<Option<(ExperienceId, Pseudonym)>> {
+    pub fn binding(&self, attempt: &str, now: i64) -> Result<Option<(GameId, Pseudonym)>> {
         let mut state = self.lock()?;
         expire(&mut state, now);
         Ok(state
             .by_attempt
             .get(attempt)
-            .map(|entry| (entry.experience, entry.account.clone())))
+            .map(|entry| (entry.game, entry.account.clone())))
     }
 
     /// Report progress by attempt id. Returns the status the attempt holds afterwards, which may be further
@@ -376,17 +420,31 @@ fn expire(state: &mut Attempts, now: i64) {
     }
 }
 
+/// Whether this account may start another launch: refused at [`MAX_LIVE_TICKETS`] unspent, unexpired codes.
+///
+/// The ceiling is on a loop, not a locked invariant. Two mints racing can each read two live codes and store a
+/// third and a fourth. Four codes for one minute is not a capability — they belong to one account, work once each
+/// and die in sixty seconds — so the race is documented rather than paid for with a transaction every normal mint
+/// would carry. What the quota does reach is the script that mints in a loop, which is the abuse.
+pub async fn admit_new_launch(
+    store: &dyn LaunchCodeStore,
+    account: &Pseudonym,
+    now: i64,
+) -> Result<bool> {
+    Ok(store.live_for(account, now).await? < MAX_LIVE_TICKETS)
+}
+
 /// Mint a ticket and store its hash. The code itself is never stored.
 pub async fn mint(
     store: &dyn LaunchCodeStore,
-    experience: ExperienceId,
+    game: GameId,
     account: Pseudonym,
     origin: &Origin,
     now: i64,
 ) -> Result<LaunchTicket> {
     let ticket = LaunchTicket {
         code: LaunchCode::generate()?,
-        experience,
+        game,
         account,
         jti: Uuid::new_v4(),
         attempt: opaque_token()?,
@@ -396,11 +454,11 @@ pub async fn mint(
     Ok(ticket)
 }
 
-/// A consumed launch code. It carries an experience, an account, a `jti` and no credential.
+/// A consumed launch code. It carries a game, an account, a `jti` and no credential.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LaunchIntent {
-    /// Experience to open.
-    pub experience: ExperienceId,
+    /// Game to open.
+    pub game: GameId,
     /// The account the code was minted for.
     pub account: Pseudonym,
     /// Identity of this launch, recorded by the exchange.
@@ -450,6 +508,14 @@ pub trait LaunchCodeStore: Send + Sync + fmt::Debug {
     /// Store a ticket's hash until its expiry.
     async fn issue(&self, ticket: &LaunchTicket, origin: &Origin) -> Result<()>;
 
+    /// How many codes this account holds that are unspent and inside their minute. Read from the store rather than
+    /// kept in the process, because a code outlives a restart and a deployment keeps them in Postgres.
+    async fn live_for(&self, account: &Pseudonym, now: i64) -> Result<usize>;
+
+    /// Drop a replaced code. A resumed launch shows a new link, and the one it replaced must stop admitting the
+    /// launcher that kept it.
+    async fn revoke(&self, code_hash: &[u8; 32]) -> Result<()>;
+
     /// Consume a code for one origin and one account. The first call spends it, and every later call by the same
     /// account and origin gets the same intent back (a retry), which is what makes the exchange safe to repeat. A
     /// mismatched origin or account does not burn it.
@@ -469,7 +535,7 @@ pub trait LaunchCodeStore: Send + Sync + fmt::Debug {
 
 #[derive(Clone, Debug)]
 struct Pending {
-    experience: ExperienceId,
+    game: GameId,
     account: Pseudonym,
     jti: Uuid,
     origin: Origin,
@@ -494,6 +560,28 @@ impl MemoryLaunchCodeStore {
 
 #[async_trait]
 impl LaunchCodeStore for MemoryLaunchCodeStore {
+    async fn live_for(&self, account: &Pseudonym, now: i64) -> Result<usize> {
+        let codes = self
+            .codes
+            .lock()
+            .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
+        Ok(codes
+            .values()
+            .filter(|pending| {
+                !pending.consumed && now < pending.expires_at && &pending.account == account
+            })
+            .count())
+    }
+
+    async fn revoke(&self, code_hash: &[u8; 32]) -> Result<()> {
+        let mut codes = self
+            .codes
+            .lock()
+            .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
+        codes.remove(code_hash);
+        Ok(())
+    }
+
     async fn issue(&self, ticket: &LaunchTicket, origin: &Origin) -> Result<()> {
         let mut codes = self
             .codes
@@ -502,7 +590,7 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
         codes.insert(
             ticket.code.hash(),
             Pending {
-                experience: ticket.experience,
+                game: ticket.game,
                 account: ticket.account.clone(),
                 jti: ticket.jti,
                 origin: origin.clone(),
@@ -526,12 +614,12 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
         let hash = code.hash();
         // One snapshot, copied out, so the borrow from `get` is over before anything mutates the map.
-        let Some((consumed, expires_at, experience, owner, jti, stored_origin)) =
+        let Some((consumed, expires_at, game, owner, jti, stored_origin)) =
             codes.get(&hash).map(|p| {
                 (
                     p.consumed,
                     p.expires_at,
-                    p.experience,
+                    p.game,
                     p.account.clone(),
                     p.jti,
                     p.origin.clone(),
@@ -541,7 +629,11 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             return Ok(Consume::Unknown);
         };
         if now >= expires_at {
-            codes.remove(&hash);
+            // The minute is absolute. A spent row stays because presence checks the `jti` it recorded; an
+            // unspent one has nothing left to protect.
+            if !consumed {
+                codes.remove(&hash);
+            }
             return Ok(Consume::Expired);
         }
         // Checked before the consumed flag: a code spent by somebody else must read as `mismatch` rather than as
@@ -550,7 +642,7 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             return Ok(Consume::Mismatch);
         }
         let intent = LaunchIntent {
-            experience,
+            game,
             account: owner,
             jti,
         };
@@ -566,12 +658,12 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             .lock()
             .map_err(|_| Error::Crypto("launch code store lock poisoned".to_owned()))?;
         let hash = code.hash();
-        let Some((consumed, expires_at, experience, owner, jti, stored_origin)) =
+        let Some((consumed, expires_at, game, owner, jti, stored_origin)) =
             codes.get(&hash).map(|p| {
                 (
                     p.consumed,
                     p.expires_at,
-                    p.experience,
+                    p.game,
                     p.account.clone(),
                     p.jti,
                     p.origin.clone(),
@@ -584,11 +676,13 @@ impl LaunchCodeStore for MemoryLaunchCodeStore {
             return Ok(Take::Mismatch);
         }
         if now >= expires_at {
-            codes.remove(&hash);
+            if !consumed {
+                codes.remove(&hash);
+            }
             return Ok(Take::Expired);
         }
         let intent = LaunchIntent {
-            experience,
+            game,
             account: owner,
             jti,
         };
@@ -623,8 +717,8 @@ mod tests {
     async fn f08_launch_code_is_single_use_origin_bound_and_account_bound() {
         let store = MemoryLaunchCodeStore::new();
         let other = Origin::parse("https://evil.example").expect("origin");
-        let experience = ExperienceId::new(Uuid::new_v4());
-        let ticket = mint(&store, experience, account(), &origin(), 1_000)
+        let game = GameId::new(Uuid::new_v4());
+        let ticket = mint(&store, game, account(), &origin(), 1_000)
             .await
             .expect("mint");
 
@@ -652,7 +746,7 @@ mod tests {
         let Consume::Consumed(intent) = intent else {
             panic!("the rightful account consumes it");
         };
-        assert_eq!(intent.experience, experience);
+        assert_eq!(intent.game, game);
         assert_eq!(intent.account, account());
         assert_eq!(intent.jti, ticket.jti);
         // **Idempotent for its own account** (§17's open decision, settled this way in G5). A launcher that lost
@@ -665,7 +759,7 @@ mod tests {
                 .await
                 .expect("consume"),
             Consume::Consumed(LaunchIntent {
-                experience,
+                game,
                 account: account(),
                 jti: ticket.jti,
             }),
@@ -677,12 +771,12 @@ mod tests {
     async fn f08_a_code_alone_binds_the_device_that_holds_it() {
         let store = MemoryLaunchCodeStore::new();
         let other = Origin::parse("https://evil.example").expect("origin");
-        let experience = ExperienceId::new(Uuid::new_v4());
-        let ticket = mint(&store, experience, account(), &origin(), 1_000)
+        let game = GameId::new(Uuid::new_v4());
+        let ticket = mint(&store, game, account(), &origin(), 1_000)
             .await
             .expect("mint");
         let intent = LaunchIntent {
-            experience,
+            game,
             account: account(),
             jti: ticket.jti,
         };
@@ -725,8 +819,8 @@ mod tests {
     #[tokio::test]
     async fn f08_a_retry_does_not_hand_the_code_to_another_account() {
         let store = MemoryLaunchCodeStore::new();
-        let experience = ExperienceId::new(Uuid::new_v4());
-        let ticket = mint(&store, experience, account(), &origin(), 1_000)
+        let game = GameId::new(Uuid::new_v4());
+        let ticket = mint(&store, game, account(), &origin(), 1_000)
             .await
             .expect("mint");
         assert!(matches!(
@@ -751,8 +845,8 @@ mod tests {
     async fn g05_a_resume_keeps_the_attempt_and_puts_a_fresh_code_behind_it() {
         let registry = AttemptRegistry::new();
         let store = MemoryLaunchCodeStore::new();
-        let experience = ExperienceId::new(Uuid::new_v4());
-        let ticket = mint(&store, experience, account(), &origin(), 1_000)
+        let game = GameId::new(Uuid::new_v4());
+        let ticket = mint(&store, game, account(), &origin(), 1_000)
             .await
             .expect("mint");
         registry.issue(&ticket, 1_000).expect("issue");
@@ -766,18 +860,30 @@ mod tests {
         );
         assert_eq!(
             registry.binding(&ticket.attempt, 1_010).expect("binding"),
-            Some((experience, account())),
+            Some((game, account())),
             "the attempt remembers what it was for and whose it was, which is what a resume needs"
         );
 
-        let resumed = mint(&store, experience, account(), &origin(), 1_020)
+        let resumed = mint(&store, game, account(), &origin(), 1_020)
             .await
             .expect("mint");
-        assert!(
+        assert_eq!(
             registry
                 .reissue(&ticket.attempt, resumed.code.hash(), 1_020)
                 .expect("reissue"),
-            "the same attempt id takes the new code"
+            Some(ticket.code.hash()),
+            "the same attempt id takes the new code, and the route is handed the hash it replaced"
+        );
+        // The link the page no longer shows is still inside its minute. Revoking it is what makes the resume a
+        // replacement rather than a second working credential.
+        store.revoke(&ticket.code.hash()).await.expect("revoke");
+        assert_eq!(
+            store
+                .take(&ticket.code, &origin(), 1_021)
+                .await
+                .expect("take"),
+            Take::Unknown,
+            "a revoked code is gone, not merely hidden"
         );
         assert_eq!(
             registry.read(&ticket.attempt, 1_020).expect("read"),
@@ -800,9 +906,10 @@ mod tests {
             "the launcher's code maps to the attempt the page is watching"
         );
         assert!(
-            !registry
+            registry
                 .reissue(&ticket.attempt, resumed.code.hash(), 1_700)
-                .expect("reissue"),
+                .expect("reissue")
+                .is_none(),
             "an attempt past its window cannot be resumed"
         );
         assert_eq!(
@@ -812,13 +919,85 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn f17_an_account_holds_three_live_tickets_and_spent_or_dead_ones_do_not_count() {
+        let store = MemoryLaunchCodeStore::new();
+        let game = GameId::new(Uuid::new_v4());
+        let mut tickets = Vec::new();
+        for _ in 0..MAX_LIVE_TICKETS {
+            assert!(
+                admit_new_launch(&store, &account(), 1_000)
+                    .await
+                    .expect("admit"),
+                "each of the three is admitted"
+            );
+            tickets.push(
+                mint(&store, game, account(), &origin(), 1_000)
+                    .await
+                    .expect("mint"),
+            );
+        }
+        assert!(
+            !admit_new_launch(&store, &account(), 1_000)
+                .await
+                .expect("admit"),
+            "the fourth live ticket is the quota"
+        );
+        assert!(
+            admit_new_launch(&store, &Pseudonym::parse("mars").expect("account"), 1_000)
+                .await
+                .expect("admit"),
+            "the cap is the account's, so a second account is untouched"
+        );
+        // A redeemed code is no longer a promise, so it stops counting the moment it is spent.
+        assert!(matches!(
+            store
+                .consume(&tickets[0].code, &origin(), &account(), 1_001)
+                .await
+                .expect("consume"),
+            Consume::Consumed(_)
+        ));
+        assert!(
+            admit_new_launch(&store, &account(), 1_002)
+                .await
+                .expect("admit"),
+            "a spent ticket frees its slot"
+        );
+        assert!(
+            admit_new_launch(&store, &account(), 1_060)
+                .await
+                .expect("admit"),
+            "and the minute is the whole lifetime: at the expiry second every bucket is empty"
+        );
+    }
+
+    #[test]
+    fn f17_exchange_quota_is_keyed_by_account_not_by_address() {
+        let quota = ExchangeQuota::new().expect("quota");
+        for _ in 0..EXCHANGES_PER_MINUTE {
+            assert!(quota.admit(&account(), 1_000));
+        }
+        assert!(
+            !quota.admit(&account(), 1_000),
+            "the eleventh exchange in the minute is refused"
+        );
+        assert!(
+            quota.admit(&Pseudonym::parse("mars").expect("account"), 1_000),
+            "a hundred players behind one school NAT are a hundred buckets, not one"
+        );
+        assert!(
+            quota.admit(&account(), 1_010),
+            "ten a minute is one token every six seconds"
+        );
+    }
+
+    #[tokio::test]
     async fn f08_a_ticket_lives_one_minute_and_carries_a_fresh_jti() {
         let store = MemoryLaunchCodeStore::new();
-        let experience = ExperienceId::new(Uuid::nil());
-        let one = mint(&store, experience, account(), &origin(), 1_000)
+        let game = GameId::new(Uuid::nil());
+        let one = mint(&store, game, account(), &origin(), 1_000)
             .await
             .expect("mint");
-        let two = mint(&store, experience, account(), &origin(), 1_000)
+        let two = mint(&store, game, account(), &origin(), 1_000)
             .await
             .expect("mint");
         assert_eq!(one.expires_at, 1_060);
@@ -839,7 +1018,7 @@ mod tests {
                 .expect("consume")
                 .clone(),
             Consume::Consumed(LaunchIntent {
-                experience,
+                game,
                 account: account(),
                 jti: two.jti,
             })
@@ -851,7 +1030,7 @@ mod tests {
         let store = MemoryLaunchCodeStore::new();
         let ticket = mint(
             &store,
-            ExperienceId::new(Uuid::nil()),
+            GameId::new(Uuid::nil()),
             account(),
             &origin(),
             1_000,
@@ -871,7 +1050,7 @@ mod tests {
         let store = MemoryLaunchCodeStore::new();
         let ticket = mint(
             &store,
-            ExperienceId::new(Uuid::nil()),
+            GameId::new(Uuid::nil()),
             account(),
             &origin(),
             1_000,
@@ -899,7 +1078,7 @@ mod tests {
         let store = MemoryLaunchCodeStore::new();
         let ticket = mint(
             &store,
-            ExperienceId::new(Uuid::nil()),
+            GameId::new(Uuid::nil()),
             account(),
             &origin(),
             1_000,
@@ -946,7 +1125,7 @@ mod tests {
         let registry = AttemptRegistry::new();
         let ticket = mint(
             &MemoryLaunchCodeStore::new(),
-            ExperienceId::new(Uuid::nil()),
+            GameId::new(Uuid::nil()),
             account(),
             &origin(),
             1_000,

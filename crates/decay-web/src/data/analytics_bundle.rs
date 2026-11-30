@@ -22,7 +22,7 @@ use crate::error::{Error, Result};
 pub const MAX_SEGMENT_BYTES: usize = 4 * 1_048_576;
 /// Largest number of events one bundle may hold.
 pub const MAX_EVENTS: usize = 1_000_000;
-/// Fastest tick rate a shard may declare, matching the catalogue.
+/// Fastest tick rate a shard may declare, matching the market.
 pub const MAX_TICK_HZ: u32 = 240;
 
 /// One raw analytics event, as the shard writes it.
@@ -31,7 +31,7 @@ pub const MAX_TICK_HZ: u32 = 240;
 pub struct Event {
     /// What happened.
     pub kind: EventKind,
-    /// Per-experience `player_id`, never an account id or a pseudonym.
+    /// Per-game `player_id`, never an account id or a pseudonym.
     pub player: String,
     /// Shard-observed time in milliseconds.
     pub at_ms: i64,
@@ -222,9 +222,9 @@ pub struct Quota {
     pub shard_bytes: i64,
     /// Bytes one owner's shards may hold.
     pub owner_bytes: i64,
-    /// Bytes one experience may hold.
-    pub experience_bytes: i64,
-    /// Bytes every experience may hold together.
+    /// Bytes one game may hold.
+    pub game_bytes: i64,
+    /// Bytes every game may hold together.
     pub global_bytes: i64,
 }
 
@@ -235,8 +235,8 @@ pub struct QuotaUsage {
     pub shard: i64,
     /// Current owner bytes.
     pub owner: i64,
-    /// Current experience bytes.
-    pub experience: i64,
+    /// Current game bytes.
+    pub game: i64,
     /// Current global bytes.
     pub global: i64,
 }
@@ -258,8 +258,8 @@ pub enum QuotaRefusal {
         /// The ceiling.
         limit: i64,
     },
-    /// The experience's ceiling.
-    Experience {
+    /// The game's ceiling.
+    Game {
         /// Held, including this batch.
         used: i64,
         /// The ceiling.
@@ -279,7 +279,7 @@ impl fmt::Display for QuotaRefusal {
         let (name, used, limit) = match *self {
             Self::Shard { used, limit } => ("shard analytics", used, limit),
             Self::Owner { used, limit } => ("owner analytics", used, limit),
-            Self::Experience { used, limit } => ("experience analytics", used, limit),
+            Self::Game { used, limit } => ("game analytics", used, limit),
             Self::Global { used, limit } => ("global analytics", used, limit),
         };
         write!(
@@ -319,11 +319,11 @@ pub fn admit_quota(
             },
         ),
         (
-            usage.experience.saturating_add(bytes),
-            quota.experience_bytes,
-            QuotaRefusal::Experience {
-                used: usage.experience.saturating_add(bytes),
-                limit: quota.experience_bytes,
+            usage.game.saturating_add(bytes),
+            quota.game_bytes,
+            QuotaRefusal::Game {
+                used: usage.game.saturating_add(bytes),
+                limit: quota.game_bytes,
             },
         ),
         (
@@ -473,13 +473,13 @@ mod tests {
         let quota = Quota {
             shard_bytes: 1_000,
             owner_bytes: 5_000,
-            experience_bytes: 8_000,
+            game_bytes: 8_000,
             global_bytes: 100_000,
         };
         let usage = QuotaUsage {
             shard: 900,
             owner: 0,
-            experience: 0,
+            game: 0,
             global: 0,
         };
         assert!(matches!(
@@ -490,7 +490,7 @@ mod tests {
         let usage = QuotaUsage {
             shard: 0,
             owner: 4_950,
-            experience: 0,
+            game: 0,
             global: 0,
         };
         assert!(matches!(

@@ -5,7 +5,7 @@ Row 11 asks that each surface is captured in its six states — empty, one item,
 error, refused, unauthorised — and that the capture is compared rather than eyeballed.
 
 The honest position today is that most of those states cannot be produced: 71 of the 81
-surfaces carry `pending:F12` fixtures, so there is no account, no catalogue row and no
+surfaces carry `pending:F12` fixtures, so there is no account, no market row and no
 refusal to drive them with. What this file does is make that position countable and
 refusable rather than a sentence in a document:
 
@@ -419,7 +419,7 @@ def capture(path: str, state: str, base: str, cookie: str | None, host: str | No
     # it writes says so, so a 200 here cannot be mistaken for a page that needed a session.
     anonymous_ok = anonymous_page and state == "unauthorised" and status == 200
     # `--open` is the other half of the same problem: a surface with no authentication at all — an
-    # asset, `/robots.txt`, the catalogue, the health endpoints — answers an anonymous request with
+    # asset, `/robots.txt`, the market, the health endpoints — answers an anonymous request with
     # its normal 200. That is not a refusal to record and not a sign-in page either, so without a
     # flag its unauthorised row can only ever be "pending". The reason says which one it is, and
     # `--check` requires the sentence, so a 200 cannot drift into the exemption by accident.
@@ -503,7 +503,7 @@ def forget(path: str, state: str) -> int:
 def by_design(path: str, reason: str, code: str, listener: str | None = None) -> int:
     """Record a surface that is not a page, with the code that proves it.
 
-    `/games/{id}` has no page until the catalogue serves games (D10) and answers the site's own 404
+    `/games/{id}` has no page until the market serves games (D10) and answers the site's own 404
     deliberately. Calling that `pending` forever is the same lie as calling a refusal page a
     capture; calling it `captured` at 404 fails the state's expected code. So it gets its own
     status, its measured code, and `--probe` to re-measure.
@@ -581,13 +581,13 @@ def _replay(row: dict[str, str], state: str, base: str, host: str | None, cookie
         if fixture is None:
             # No seed, so no concrete address to substitute; the recorded URL is the request.
             pass
-        elif row["path"].startswith("/catalog/"):
+        elif row["path"].startswith("/market/"):
             requested = row["path"].replace("{id}", str(fixture["asset"]))
         elif row["path"].startswith("/users/"):
             requested = (row["path"].replace("{id}", str(fixture["number"]))
                          .replace("{username}", str(fixture["handle"])))
-        elif row["path"].startswith("/experiences/") or row["path"].startswith("/creators/"):
-            requested = row["path"].replace("{handle}", str(fixture["experience"]))
+        elif row["path"].startswith("/games/") or row["path"].startswith("/creators/"):
+            requested = row["path"].replace("{handle}", str(fixture["game"]))
         else:
             return False
     # The row records the code it answers, not how its state was induced. A refusal needs a forged

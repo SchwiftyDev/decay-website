@@ -1,14 +1,14 @@
-//! One search over everything a person can reach: games, catalog items and people.
+//! One search over everything a person can reach: games, market items and people.
 //!
-//! Search used to be a synonym for the catalog: `/search` rendered `/catalog`'s handler, so a
+//! Search used to be a synonym for the market: `/search` rendered `/market`'s handler, so a
 //! game and an account were not findable at all and an asset was findable only by its own kind.
 //! This module answers the question the search box asks — *where is this thing?* — with one list,
 //! ranked by where the query lands in each result's name, and it deliberately does not partition
 //! the answer by type: a person, a wearable and a game compete on the same terms, and each result
 //! links to the page that owns it.
 //!
-//! Visibility is not re-implemented here. Assets go through [`PgCatalog`]'s page read, which is
-//! the same rule `/catalog` and `/v1/catalog` use, and experiences and accounts are filtered by
+//! Visibility is not re-implemented here. Assets go through [`PgMarket`]'s page read, which is
+//! the same rule `/market` and `/v1/market` use, and games and accounts are filtered by
 //! their own published/active state.
 //!
 //! @requirements F-25, F-27
@@ -16,7 +16,7 @@
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-use crate::data::catalog::{CatalogQuery, PgCatalog};
+use crate::data::market::{MarketQuery, PgMarket};
 use crate::error::{Error, Result};
 
 /// Most results one search returns across every kind.
@@ -25,9 +25,9 @@ pub const LIMIT: i64 = 24;
 /// What one result is, which decides the word beside it and nothing else about its rank.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HitKind {
-    /// A published experience, which is the thing a person plays.
-    Experience,
-    /// A catalog item: a body, a garment, a clip.
+    /// A published game, which is the thing a person plays.
+    Game,
+    /// A market item: a body, a garment, a clip.
     Asset,
     /// An account with a profile.
     Account,
@@ -38,7 +38,7 @@ impl HitKind {
     #[must_use]
     pub fn label_key(self) -> &'static str {
         match self {
-            Self::Experience => "search.kind.experience",
+            Self::Game => "search.kind.game",
             Self::Asset => "search.kind.asset",
             Self::Account => "search.kind.account",
         }
@@ -68,7 +68,7 @@ fn rank(haystack: &str, needle: &str) -> usize {
 
 /// Everything matching `query`, in one list, best-ranked first.
 ///
-/// `viewer` is passed through to the catalog read so a creator can find their own hidden items in
+/// `viewer` is passed through to the market read so a creator can find their own hidden items in
 /// the same list as everything else; it never widens what anybody else sees.
 pub async fn search(
     pool: &PgPool,
@@ -85,9 +85,9 @@ pub async fn search(
 
     // The creator's handle is part of how a game is found, not a separate kind of search: somebody
     // typing the name of the person who made a thing is looking for the thing.
-    let experiences = sqlx::query(
-        "SELECT e.handle AS handle, a.handle AS owner, a.user_number AS owner_number \
-           FROM experience e JOIN account a ON a.id = e.account_id \
+    let games = sqlx::query(
+        "SELECT e.handle AS handle, e.game_number AS number, a.handle AS owner, a.user_number AS owner_number \
+           FROM game e JOIN account a ON a.id = e.account_id \
           WHERE e.moderation = 'visible' \
             AND (e.handle ILIKE '%' || $1 || '%' OR a.handle ILIKE '%' || $1 || '%') \
           ORDER BY e.handle LIMIT $2",
@@ -96,8 +96,9 @@ pub async fn search(
     .bind(limit)
     .fetch_all(pool)
     .await?;
-    for row in experiences {
+    for row in games {
         let handle: String = row.try_get("handle")?;
+        let number: i64 = row.try_get("number")?;
         let owner: Option<String> = row.try_get("owner")?;
         let owner_number: i64 = row.try_get("owner_number")?;
         let meta = owner.map_or_else(
@@ -105,15 +106,15 @@ pub async fn search(
             |handle| format!("@{handle} · #{owner_number}"),
         );
         hits.push(Hit {
-            kind: HitKind::Experience,
-            href: format!("/experiences/{handle}"),
+            kind: HitKind::Game,
+            href: format!("/games/{number}/{handle}"),
             title: handle,
             meta,
         });
     }
 
-    let page = PgCatalog::new(pool.clone())
-        .page(&CatalogQuery {
+    let page = PgMarket::new(pool.clone())
+        .page(&MarketQuery {
             kind: None,
             search: Some(needle.clone()),
             owner: None,
@@ -127,12 +128,12 @@ pub async fn search(
     // as internal instead of as a 400 for typing a word.
     let found = match page {
         Ok(found) => found,
-        Err(error) => return Err(Error::Internal(format!("catalog search: {error}"))),
+        Err(error) => return Err(Error::Internal(format!("market search: {error}"))),
     };
     for asset in found.items {
         hits.push(Hit {
             kind: HitKind::Asset,
-            href: format!("/catalog/{}", asset.id),
+            href: format!("/market/{}", asset.id),
             title: asset.title,
             meta: format!("{} · {}", asset.kind, asset.slug),
         });
@@ -186,7 +187,7 @@ mod tests {
 
     #[test]
     fn f25_a_kind_labels_its_result() {
-        assert_eq!(HitKind::Experience.label_key(), "search.kind.experience");
+        assert_eq!(HitKind::Game.label_key(), "search.kind.game");
         assert_eq!(HitKind::Asset.label_key(), "search.kind.asset");
         assert_eq!(HitKind::Account.label_key(), "search.kind.account");
     }

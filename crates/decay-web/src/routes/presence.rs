@@ -18,16 +18,21 @@ use crate::app::AppState;
 use crate::data::presence::{Batch, MAX_BATCH};
 use crate::error::AppError;
 use crate::http::shard::{SHARD_SIGNATURE_HEADER, SHARD_TIMESTAMP_HEADER, body_digest};
-use crate::ids::{ExperienceId, Pseudonym};
+use crate::ids::{GameId, Pseudonym};
 use crate::routes::device::current_session_checked;
 
-/// One claim in a batch: the consumed ticket and the account it belongs to.
+/// One claim in a batch: the consumed ticket and, optionally, the account it belongs to.
+///
+/// A shard sends only the `jti` and the origin derives the account from the consumed launch row it already checks; a
+/// caller that names one is held to it. Both forms are signed by the shard, so the short one is not the weaker one: the
+/// ticket is single-use and was minted for one account on one device by the exchange.
 #[derive(Debug, Deserialize)]
 pub struct ClaimBody {
     /// The launched `jti`.
     pub jti: String,
-    /// The account, as a pseudonym.
-    pub account: String,
+    /// The account, as a pseudonym, when the caller knows it.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 /// What a shard puts.
@@ -35,8 +40,8 @@ pub struct ClaimBody {
 pub struct PutBody {
     /// The shard's session.
     pub session: String,
-    /// The experience everyone in the batch is in.
-    pub experience: String,
+    /// The game everyone in the batch is in.
+    pub game: String,
     /// Coarse region.
     pub region: String,
     /// Editor session rather than play.
@@ -52,16 +57,20 @@ pub struct PutBody {
 pub struct DeleteBody {
     /// The shard's session.
     pub session: String,
-    /// The accounts that left.
+    /// The accounts that left, when the caller names them.
     #[serde(default)]
     pub accounts: Vec<String>,
+    /// The launches that left, which is the form a shard sends: it holds tickets rather than names, and a clean leave
+    /// is the other half of the claim the join wrote.
+    #[serde(default)]
+    pub jtis: Vec<String>,
 }
 
 /// Account presence in the `me` answer.
 #[derive(Debug, Serialize)]
 pub struct PresenceView {
-    /// Experience the account is in.
-    pub experience: String,
+    /// Game the account is in.
+    pub game: String,
     /// Shard session.
     pub session: String,
     /// Coarse region.
@@ -87,12 +96,15 @@ pub async fn put_endpoint(
         return AppError::Unauthorized.into_response();
     }
     let Ok(parsed) = serde_json::from_slice::<PutBody>(&body) else {
+        tracing::warn!("presence batch is not the shape PutBody reads");
         return AppError::BadRequest.into_response();
     };
     let Ok(session) = Uuid::parse_str(parsed.session.trim()) else {
+        tracing::warn!(session = %parsed.session, "presence batch names no session");
         return AppError::BadRequest.into_response();
     };
-    let Ok(experience) = Uuid::parse_str(parsed.experience.trim()) else {
+    let Ok(game) = Uuid::parse_str(parsed.game.trim()) else {
+        tracing::warn!(game = %parsed.game, "presence batch names no game");
         return AppError::BadRequest.into_response();
     };
     if parsed.region.is_empty()
@@ -100,21 +112,27 @@ pub async fn put_endpoint(
         || parsed.region.chars().any(char::is_control)
         || parsed.accounts.len() > MAX_BATCH
     {
+        tracing::warn!(region = %parsed.region, accounts = parsed.accounts.len(), "presence batch's region or size is refused");
         return AppError::BadRequest.into_response();
     }
     let mut claims = Vec::with_capacity(parsed.accounts.len());
     for claim in &parsed.accounts {
-        let (Ok(jti), Ok(account)) = (
-            Uuid::parse_str(claim.jti.trim()),
-            Pseudonym::parse(&claim.account),
-        ) else {
+        let Ok(jti) = Uuid::parse_str(claim.jti.trim()) else {
+            tracing::warn!(jti = %claim.jti, "presence claim names no ticket");
             return AppError::BadRequest.into_response();
+        };
+        let account = match &claim.account {
+            Some(name) => match Pseudonym::parse(name) {
+                Ok(account) => Some(account),
+                Err(_) => return AppError::BadRequest.into_response(),
+            },
+            None => None,
         };
         claims.push((jti, account));
     }
     let batch = Batch {
         session,
-        experience: ExperienceId::new(experience),
+        game: GameId::new(game),
         region: parsed.region,
         is_editor: parsed.is_editor,
         claims,
@@ -126,7 +144,7 @@ pub async fn put_endpoint(
                 axum::Json(json!({
                     "accepted": result.accepted,
                     "refused_unbound": result.refused_unbound.iter().map(|(account, jti)| {
-                        json!({ "account": account.as_str(), "jti": jti.to_string() })
+                        json!({ "account": account.as_ref().map(Pseudonym::as_str), "jti": jti.to_string() })
                     }).collect::<Vec<_>>(),
                     "refused_older": result.refused_older.iter().map(Pseudonym::as_str).collect::<Vec<_>>(),
                 })),
@@ -156,9 +174,10 @@ pub async fn delete_endpoint(
         return AppError::BadRequest.into_response();
     };
     let Ok(session) = Uuid::parse_str(parsed.session.trim()) else {
+        tracing::warn!(session = %parsed.session, "presence batch names no session");
         return AppError::BadRequest.into_response();
     };
-    if parsed.accounts.len() > MAX_BATCH {
+    if parsed.accounts.len() > MAX_BATCH || parsed.jtis.len() > MAX_BATCH {
         return AppError::BadRequest.into_response();
     }
     let mut accounts = Vec::with_capacity(parsed.accounts.len());
@@ -168,7 +187,19 @@ pub async fn delete_endpoint(
         };
         accounts.push(account);
     }
-    match state.presence.remove(session, &accounts, state.now()).await {
+    let mut jtis = Vec::with_capacity(parsed.jtis.len());
+    for ticket in &parsed.jtis {
+        let Ok(jti) = Uuid::parse_str(ticket.trim()) else {
+            return AppError::BadRequest.into_response();
+        };
+        jtis.push(jti);
+    }
+    let by_name = state.presence.remove(session, &accounts, state.now()).await;
+    let by_ticket = state
+        .presence
+        .remove_claims(session, &jtis, state.now())
+        .await;
+    match by_name.and(by_ticket) {
         Ok(removed) => {
             no_store((StatusCode::OK, axum::Json(json!({ "removed": removed }))).into_response())
         }
@@ -198,7 +229,7 @@ pub async fn me_endpoint(State(state): State<AppState>, headers: HeaderMap) -> R
             let body: Vec<PresenceView> = rows
                 .into_iter()
                 .map(|row| PresenceView {
-                    experience: row.experience.into_inner().to_string(),
+                    game: row.game.into_inner().to_string(),
                     session: row.session.to_string(),
                     region: row.region,
                     is_editor: row.is_editor,
@@ -263,17 +294,35 @@ mod tests {
     fn f11_a_batch_that_is_too_large_is_refused() {
         let body = PutBody {
             session: Uuid::nil().to_string(),
-            experience: Uuid::nil().to_string(),
+            game: Uuid::nil().to_string(),
             region: "eu".to_owned(),
             is_editor: false,
             accounts: (0..=MAX_BATCH)
                 .map(|index| ClaimBody {
                     jti: Uuid::nil().to_string(),
-                    account: format!("acct_{index:024x}"),
+                    account: Some(format!("acct_{index:024x}")),
                 })
                 .collect(),
         };
         assert!(body.accounts.len() > MAX_BATCH);
+    }
+
+    /// The exact body the shard's producer writes (`world_server/presence_writer.h`), because a shape that only the
+    /// site's own tests build is a shape the two halves can disagree about: the `jti` alone is what a shard can name.
+    #[test]
+    fn f11_the_shard_s_batch_parses_with_the_account_derived() {
+        let body =
+            "{\"session\":\"5d40a578-5ec7-4975-7c25-6d5ffa7e7abe\",\"game\":\"66666666-7777-8888-9"
+                .to_owned()
+                + "999-aaaaaaaaaaaa\",\"region\":\"drill\",\"is_editor\":false,\"accounts\":[{\"jti\":\"11111111-2222-"
+                + "3333-4444-555555555555\"}]}";
+        let parsed = serde_json::from_str::<PutBody>(&body).expect("the shard's batch parses");
+        assert_eq!(parsed.region, "drill");
+        assert_eq!(parsed.accounts.len(), 1);
+        assert!(
+            parsed.accounts[0].account.is_none(),
+            "a shard names no account"
+        );
     }
 
     #[test]

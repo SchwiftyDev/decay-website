@@ -187,7 +187,7 @@ test("a page prefix never claims a word that merely starts the same", async () =
   const status = async (path) => (await worker.fetch(new Request("https://d8.ie" + path))).status;
   assert.equal(await status("/homebrew"), 404);
   assert.equal(await status("/loginfo"), 404);
-  assert.equal(await status("/catalogue"), 404);
+  assert.equal(await status("/marketplace"), 404);
   assert.deepEqual(seen, []);
   await status("/home/preferences");
   await status("/friends/requests");

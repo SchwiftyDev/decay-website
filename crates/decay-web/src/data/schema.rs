@@ -169,16 +169,35 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0023_experience_hosting.sql"
         )),
     ),
+    (
+        "0024_rename_experience_to_game.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0024_rename_experience_to_game.sql"
+        )),
+    ),
+    (
+        "0025_game_number.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0025_game_number.sql"
+        )),
+    ),
 ];
 
 /// Concatenated migration SQL for structural checks.
 #[must_use]
+/// **The schema this build means, which is its history with the rename applied.** A migration is applied once and is
+/// never rewritten, so the files that created a table still use the word the product used then and `0024` renames
+/// every one of them. This joins them and applies the same rename to the text, so a caller can name what the schema
+/// means today without pretending the older files say it.
 pub fn migration_sql() -> String {
     MIGRATIONS
         .iter()
         .map(|(_, sql)| *sql)
         .collect::<Vec<_>>()
         .join("\n")
+        .replace("experience", "game")
 }
 
 /// Extract table names from `CREATE TABLE` statements.
@@ -368,7 +387,7 @@ mod tests {
         assert!(tables.contains(&"account_credential".to_owned()));
         assert!(tables.contains(&"recovery_code".to_owned()));
         assert!(tables.contains(&"budget_meter".to_owned()));
-        assert!(tables.contains(&"experience".to_owned()));
+        assert!(tables.contains(&"game".to_owned()));
         assert!(tables.contains(&"storage_object".to_owned()));
         assert!(tables.contains(&"storage_reservation".to_owned()));
         assert!(tables.contains(&"device_code".to_owned()));
@@ -392,7 +411,7 @@ mod tests {
             "a second wearer of the same bytes must add a reference, not a row"
         );
         assert!(sql.contains("refcount = content_object.refcount + 1"));
-        assert!(sql.contains("CREATE VIEW experience_published"));
+        assert!(sql.contains("CREATE VIEW game_published"));
         assert!(sql.contains("FUNCTION asset_rename"));
         for table in [
             "asset",
@@ -420,7 +439,7 @@ mod tests {
         for table in ["avatar_look", "avatar", "avatar_revision", "avatar_preset"] {
             assert!(table_names(&sql).contains(&table.to_owned()), "{table}");
         }
-        assert!(sql.contains("ALTER TABLE experience ADD COLUMN look_hash"));
+        assert!(sql.contains("ALTER TABLE game ADD COLUMN look_hash"));
         assert!(
             sql.contains("reclaim_after = p_now + 604800"),
             "an unreferenced look starts the same seven day window as a content object"

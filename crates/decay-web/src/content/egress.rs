@@ -37,7 +37,7 @@ impl EgressPolicy {
     }
 
     /// **Every public name is allowed.** The experiment this exists for is the session directory (`R-DIRECTORY-OWNER`):
-    /// the URL belongs to one experience and is published by its creator, so a suffix list would have to name a host
+    /// the URL belongs to one game and is published by its creator, so a suffix list would have to name a host
     /// nobody knows at build time. What still holds is everything that makes the fetcher safe: https only, port 443,
     /// no credentials, no IP literal, no local or single-label name, one resolution whose every answer must be public
     /// (`resolve_public`), the connection pinned to that answer, no redirects, and a byte and wall-clock budget.

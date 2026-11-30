@@ -721,7 +721,7 @@ fn check_rows(snapshot: &Snapshot) -> Vec<(String, Option<bool>, String)> {
             "{} · {} · {}",
             count_of(snapshot.database.accounts, "account"),
             count_of(snapshot.database.sessions, "session"),
-            count_of(snapshot.database.experiences, "experience")
+            count_of(snapshot.database.games, "game")
         )
     } else {
         snapshot

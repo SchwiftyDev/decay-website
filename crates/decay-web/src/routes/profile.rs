@@ -16,16 +16,16 @@ use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::data::accounts::{AccountRow, Accounts, check_handle};
-use crate::data::catalog::{CatalogQuery, PAGE_LIMIT, PgCatalog};
-use crate::data::experiences::PgExperiences;
 use crate::data::follows::Follows;
 use crate::data::friends::Friends;
+use crate::data::games::PgGames;
+use crate::data::market::{MarketQuery, PAGE_LIMIT, PgMarket};
 use crate::error::AppError;
 use crate::routes::device::current_session_checked;
 use crate::routes::not_found::not_found_response;
 use crate::templates::{
-    ProfileActions, ProfileAsset, ProfileDesign, ProfileExperience, ProfilePresence,
-    ProfileRelationship, ProfileStats, ProfileTab, profile_page,
+    ProfileActions, ProfileAsset, ProfileDesign, ProfileGame, ProfilePresence, ProfileRelationship,
+    ProfileStats, ProfileTab, profile_page,
 };
 
 /// Optional profile tab selection.
@@ -134,7 +134,7 @@ pub async fn profile(
     .await;
     let design = if tab == ProfileTab::Design {
         ProfileDesign {
-            experiences: design_experiences(&state, account.id).await,
+            games: design_games(&state, account.id).await,
             assets: design_assets(&state, account.id, viewer.as_ref().map(|viewer| viewer.id))
                 .await,
         }
@@ -237,10 +237,10 @@ async fn account_by_pseudonym(
         .await
 }
 
-/// The owner's published assets, which is what the design tab lists. Without a database the in-memory catalog
+/// The owner's published assets, which is what the design tab lists. Without a database the in-memory market
 /// answers the same query, so a development run shows the same empty state a deployment would.
 async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> Vec<ProfileAsset> {
-    let query = CatalogQuery {
+    let query = MarketQuery {
         kind: None,
         search: None,
         owner: Some(owner),
@@ -249,7 +249,7 @@ async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> V
         limit: PAGE_LIMIT,
     };
     let page = if let Some(db) = state.db.as_ref() {
-        match PgCatalog::new(db.pool().clone()).page(&query).await {
+        match PgMarket::new(db.pool().clone()).page(&query).await {
             Ok(Ok(page)) => page,
             Ok(Err(error)) => {
                 tracing::warn!(error = %error, "the profile's assets were refused");
@@ -261,7 +261,7 @@ async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> V
             }
         }
     } else {
-        match state.catalog.page(&query) {
+        match state.market.page(&query) {
             Ok(page) => page,
             Err(error) => {
                 tracing::warn!(error = %error, "the profile's assets were refused");
@@ -273,7 +273,7 @@ async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> V
         .into_iter()
         .map(|asset| ProfileAsset {
             title: asset.title,
-            href: format!("/catalog/{}", asset.id),
+            href: format!("/market/{}", asset.id),
             kind: asset.kind,
             version: asset.current_version,
             price: asset.price_debucks,
@@ -281,19 +281,16 @@ async fn design_assets(state: &AppState, owner: Uuid, viewer: Option<Uuid>) -> V
         .collect()
 }
 
-/// The owner's visible experiences, which the design tab lists above the assets. Without a database there are none.
-async fn design_experiences(state: &AppState, owner: Uuid) -> Vec<ProfileExperience> {
+/// The owner's visible games, which the design tab lists above the assets. Without a database there are none.
+async fn design_games(state: &AppState, owner: Uuid) -> Vec<ProfileGame> {
     let Some(db) = state.db.as_ref() else {
         return Vec::new();
     };
-    match PgExperiences::new(db.pool().clone())
-        .by_owner(owner, 8)
-        .await
-    {
+    match PgGames::new(db.pool().clone()).by_owner(owner, 8).await {
         Ok(rows) => rows
             .into_iter()
-            .map(|row| ProfileExperience {
-                href: format!("/experiences/{}", row.handle),
+            .map(|row| ProfileGame {
+                href: format!("/games/{}/{}", row.number, row.handle),
                 published: row.published_ms.map(|ms| {
                     crate::render::civil_date(u64::try_from(ms).unwrap_or(0).saturating_mul(1_000))
                 }),
@@ -302,7 +299,7 @@ async fn design_experiences(state: &AppState, owner: Uuid) -> Vec<ProfileExperie
             })
             .collect(),
         Err(error) => {
-            tracing::error!(error = %error, "the profile's experiences could not be read");
+            tracing::error!(error = %error, "the profile's games could not be read");
             Vec::new()
         }
     }

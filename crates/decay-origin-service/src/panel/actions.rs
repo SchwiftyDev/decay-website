@@ -260,15 +260,15 @@ impl LiveConsole {
         let query = sqlx::query_as::<_, (i64, i64, i64)>(
             "SELECT (SELECT count(*) FROM account), \
                     (SELECT count(*) FROM web_session), \
-                    (SELECT count(*) FROM experience)",
+                    (SELECT count(*) FROM game)",
         )
         .fetch_one(database.pool());
         match tokio::time::timeout(PROBE_TIMEOUT, query).await {
-            Ok(Ok((accounts, sessions, experiences))) => DatabaseRow {
+            Ok(Ok((accounts, sessions, games))) => DatabaseRow {
                 reachable: true,
                 accounts: Some(accounts),
                 sessions: Some(sessions),
-                experiences: Some(experiences),
+                games: Some(games),
                 error: None,
             },
             Ok(Err(error)) => {
