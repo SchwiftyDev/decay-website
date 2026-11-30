@@ -151,6 +151,59 @@ export function createRouter(options) {
     });
   }
 
+  // R-DEGRADE: the origin is one machine, so its absence is a state this edge renders. Only `/` and
+  // `/home` have copy shells; an account path is a 503, never a stale page that pretends to be signed in.
+  const DEGRADABLE = new Set(["/", "/home"]);
+
+  // Cloudflare answers a dead tunnel with its own error page rather than throwing: 502 when the tunnel has
+  // no healthy origin, 530 when its hostname does not resolve, 521-526 when the origin is unreachable or
+  // timed out. Measured on d8.ie (2026-11-30): stopping `decayorigin` produced a **502**, so a check that
+  // only covered 52x passed Cloudflare's page to the browser instead of R-DEGRADE's answer. 503 is absent
+  // on purpose - the origin answers 503 itself (`Discord not configured`) and that is a real answer, not an
+  // outage, so degrading it would hide a working page behind a fake one.
+  const originFailed = (status) =>
+    status === 502 || status === 504 || (status >= 520 && status <= 530);
+
+  function pageFor(map, path) {
+    if (!map || map.version !== 1) {
+      return null;
+    }
+    return (
+      map.pages.find(
+        (entry) => entry.path === path || entry.path === path.replace(/\/?$/, "/"),
+      ) || null
+    );
+  }
+
+  async function degraded(path) {
+    const shell = path === "/" ? "/" : path.replace(/\/+$/, "");
+    if (DEGRADABLE.has(shell)) {
+      const map = await loadMap();
+      const page = pageFor(map, shell);
+      if (page) {
+        const response = await serveObject(
+          page.object,
+          page.status,
+          `${page.cache}, stale-if-error=86400`,
+        );
+        response.headers.set("x-decay-degraded", "1");
+        return response;
+      }
+    }
+    return new Response(
+      "The account service is offline. The rest of the site is still here; try again shortly.\n",
+      {
+        status: 503,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "cache-control": "no-store",
+          "retry-after": "30",
+          "x-decay-degraded": "1",
+        },
+      },
+    );
+  }
+
   async function fallback(map) {
     if (!map || !map.fallback || !map.fallback.object) {
       return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
@@ -192,7 +245,17 @@ export function createRouter(options) {
         body: body.byteLength ? body : null,
         redirect: "manual",
       });
-      return fetchOrigin(forwarded);
+      let response;
+      try {
+        response = await fetchOrigin(forwarded);
+      } catch (error) {
+        return degraded(path);
+      }
+      // A dead Tunnel answers 502/52x/530 rather than throwing; both mean the same thing to a browser.
+      if (originFailed(response.status)) {
+        return degraded(path);
+      }
+      return response;
     }
 
     const map = await loadMap();

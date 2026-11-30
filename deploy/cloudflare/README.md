@@ -23,12 +23,20 @@ R2 is enabled. Three Standard buckets exist, all empty at setup time:
 | `decay-private` | User media, uploads, exports, shard census snapshots and temporary work | Permanently private |
 | `decay-backups` | Encrypted Postgres, config and audit backups | Permanently private |
 
-`decay-public` is the only bucket that may hold anything today: the rendered capture the
-`decay-router` Worker serves (`site/manifest.json` plus content-addressed page objects), written by
-`scripts/publish_site.py`. `decay-private` and `decay-backups` carry a zero cap in
-`spec/cloudflare.toml`, and the guard refuses an object in either, because the account rows, the
-sessions and the dumps live in `E:\Projects\idk\data` on the origin machine. A dump held by the
-same vendor that serves the edge is not an off-machine copy.
+`decay-public` holds the rendered capture the `decay-router` Worker serves (`site/manifest.json` plus
+content-addressed page objects), written by `scripts/publish_site.py`, and the monitor's
+`health/latest.json`. `decay-backups` holds the sealed Postgres dump, written by
+`scripts/upload_backup.py` from `data.bat backup` (30-day lifecycle under `postgres/`).
+`decay-private` carries a zero cap in `spec/cloudflare.toml` and the guard refuses an object in it,
+because the site stores no user media.
+
+That dump is a **second copy, not the off-account copy `R-ONLY-COPY` owes**: the same vendor serves
+these bytes and the edge, so losing the Cloudflare account loses both. Its credential is
+`data/env/r2-backup.env`, an R2 token scoped to this bucket alone - it cannot see `decay-public`,
+`decay-private`, the lifecycle rules, the zone or the Workers. **It is not write-only**, and cannot
+be: R2's finest bucket scope is "Object Read & Write". Measured 2026-11-30: `postgres/decay-…dump.gpg`
+written by `data.bat backup`, downloaded again, and restored by `restore_drill.py --check --archive`
+to the same 130 rows, 33 tables, schema 20 and digest, with the severed-row falsifier still failing.
 
 This is object storage, not a live shard registry. Shard presence stays in the platform directory;
 `decay-private/shards/` holds exported census snapshots and expires them after 30 days. Do not
@@ -40,8 +48,9 @@ stay inside the free monthly allowance of 10 GB-month Standard storage, 1M Class
 30-day minimum. No Workers Paid, Containers, Images, Stream or other paid product is part of this
 setup.
 
-There are no DNS zones on the account yet, so there is no custom domain. The Pages project gets
-a `*.pages.dev` hostname from Cloudflare. That hostname is the private product host, not a launch.
+The zone `d8.ie` exists and is active (Free plan). `d8.ie` and `www.d8.ie` are the Pages project's
+custom domains and `origin.d8.ie` is the named tunnel, so the dynamic prefixes are served by the
+Worker (`decay-router`) and everything else by Pages. `design.d8.ie` is the separate design project.
 
 ## Credentials
 
@@ -108,6 +117,7 @@ object, caches it for 60 s, and streams the page object the map names.
 cd website
 cargo run -q -p decay-web -- render --out tmp/capture     # 26 objects + site/manifest.json
 node --test deploy/cloudflare/worker/test/index.test.js    # the Worker against an in-memory bucket
+DECAY_CAPTURE=tmp/capture node --test deploy/cloudflare/worker/test/degrade.drill.test.js  # R-DEGRADE over the real artifact
 python scripts/publish_site.py            # render, check the caps, print the plan
 python scripts/publish_site.py --apply    # upload, prune stale site/ objects, read the manifest back
 ```
@@ -130,8 +140,41 @@ cd website/deploy/cloudflare/worker
 npx wrangler secret put ORIGIN_SECRET
 ```
 
-Routing is deliberately not flipped yet: `d8.ie` and `www.d8.ie` are still the Pages custom domains (D45), and the
-`[[routes]]` block in `wrangler.toml` stays commented until the origin answers.
+The apex is Pages and the **dynamic prefixes are the Worker** (measured 2026-11-30). `sync_worker_routes.py --apply`
+created 21 routes on `decay-router` - `/`, `/home`, `/login`, `/signup`, `/signout`, `/welcome`, `/settings`,
+`/catalog`, `/experiences`, `/listings`, `/recent`, `/discover`, `/search`, `/character`, `/friends`, `/auth/*`,
+`/v1/*`, `/admin/*`, `/static/*`, `/users/*`, `/profile` - so a dynamic request reaches the origin and the static tree
+stays on Pages. The `[[routes]]` block stays commented on purpose: `d8.ie/*` would take the whole apex and every
+static page would 404.
+
+`ORIGIN_SECRET` is set on the Worker. It must equal `DECAY_EDGE_HMAC_KEY`, because both sides decode the base64url to
+the 32 bytes they key HMAC-SHA256 with. Measured: `https://d8.ie/login` is 200 through the Worker, and
+`https://origin.d8.ie/login` is the origin's unsigned 404 - the Worker is the only way in.
+
+### R-DEGRADE is measured, and a dead tunnel is a 502 rather than a 530
+
+Stopping `decayorigin` and probing the apex produced Cloudflare's **502** page, and the first Worker version degraded
+only `52x` - so the browser got Cloudflare's error page instead of the site's answer. `originFailed()` now covers 502,
+504 and 520-530; 503 is deliberately absent, because the origin answers 503 itself (`Discord not configured`) and
+degrading that would hide a working page behind a fake outage. After the fix, with the origin stopped: `/login`,
+`/welcome` and `/catalog` answer 503 with `x-decay-degraded: 1` and `retry-after`, `/` and `/home` answer the copy
+shells from `decay-public` marked degraded, and no response carries Cloudflare's page. `test/index.test.js` and
+`test/degrade.drill.test.js` pin the 502 case, and the drill rejects it explicitly.
+
+### The monitor (`watch/`)
+
+`decay-watch` runs on `*/15 * * * *`, routed on `d8.ie/status*` and `d8.ie/run`. It probes
+`https://origin.d8.ie/healthz`, reads the newest `postgres/` object in `decay-backups`, and writes
+`decay-public/health/latest.json`, which `/status` renders: HTTP code, latency, consecutive failures, and the
+backup's key and age against a 36 h limit (one missed 03:00 run, not two). `GET /run` with `x-decay-run: <RUN_KEY>`
+forces a check; the key is in `data/env/watch.env` and the endpoint is a 404 without it.
+
+Measured 2026-11-30: `ok true` with the origin up, `origin.status 502` and `failures 1` within a second of
+`sc stop decayorigin`, the page reading `Decay status: attention` / `DOWN`, and `ok true` again after `sc start`.
+
+It **records** an outage; it does not **alert** anyone. The free plan has no HTTP health-check product and no
+notification on a Worker's own probe, so a stopped origin is noticed when a person opens `/status`. Alert delivery is
+still owed.
 
 The zone routes are account configuration, not a deployment file. `scripts/sync_worker_routes.py --check` reads the
 canonical `DYNAMIC_PREFIXES` from `http/edge.rs` and exits non-zero when a prefix has no `d8.ie<prefix>*` route;

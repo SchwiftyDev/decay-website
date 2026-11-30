@@ -108,9 +108,13 @@ class R2:
         status, _ = self._call("DELETE", f"{bucket}/{key}")
         return status
 
-    def list_objects(self, bucket: str) -> list[tuple[str, int]]:
-        """Every key in the bucket with its size, across all pages."""
-        found: list[tuple[str, int]] = []
+    def list_objects(self, bucket: str) -> list[tuple[str, int, datetime]]:
+        """Every key in the bucket with its size and last write, across all pages.
+
+        The timestamp is the one fact the backup age check needs, and it is only in the listing:
+        `decay-backups` may hold an object nobody may read the body of.
+        """
+        found: list[tuple[str, int, datetime]] = []
         token = ""
         while True:
             query = "list-type=2"
@@ -123,11 +127,13 @@ class R2:
             for contents in root.findall("s3:Contents", NAMESPACE):
                 name = contents.findtext("s3:Key", namespaces=NAMESPACE)
                 size = contents.findtext("s3:Size", namespaces=NAMESPACE)
+                when = contents.findtext("s3:LastModified", namespaces=NAMESPACE)
                 if name:
-                    found.append((name, int(size or 0)))
+                    stamp = datetime.fromisoformat(when.replace("Z", "+00:00")) if when else None
+                    found.append((name, int(size or 0), stamp))
             token = root.findtext("s3:NextContinuationToken", namespaces=NAMESPACE) or ""
             if root.findtext("s3:IsTruncated", namespaces=NAMESPACE) != "true" or not token:
                 return found
 
     def keys(self, bucket: str) -> list[str]:
-        return [key for key, _ in self.list_objects(bucket)]
+        return [key for key, _, _ in self.list_objects(bucket)]

@@ -49,8 +49,10 @@ rails, cards and product empty states. Do not restore `/engine`, `/download`, `/
   `r2.dev` public access disabled.
 - DNS: the zone `d8.ie` is in this account and active on Cloudflare's nameservers (`elaine`, `tate`), so the
   registry delegation is finished. The apex and `www` are proxied `CNAME`s to `decay-website.pages.dev` and the
-  Pages project lists both as custom domains: `https://d8.ie/` serves the product shell. That is an interim
-  host — D1 still says Pages is not the product host, and P2 replaces the DNS target with a Worker custom domain.
+  Pages project lists both as custom domains: `https://d8.ie/` serves the product shell. The dynamic
+  prefixes are Worker routes on `decay-router` (`scripts/sync_worker_routes.py --apply`), so `/login`, `/home`,
+  `/v1/*` and the rest reach the origin while the static tree stays on Pages; `d8.ie/status` and `d8.ie/run` are
+  the `decay-watch` monitor. `d8.ie/*` is deliberately not routed to the Worker: it would 404 every static page.
 - Email: the Email Routing records are published (three `MX` routes, `v=spf1 include:_spf.mx.cloudflare.net ~all`,
   DKIM `cf2024-1._domainkey`, DMARC `p=none`), but Email Routing has no verified destination address yet, so
   `hello@d8.ie` does not deliver until one is added and confirmed in the owner's inbox.

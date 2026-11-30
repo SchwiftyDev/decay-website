@@ -4,9 +4,10 @@
 Local checks are deterministic and need no credentials. The Cloudflare check
 proves that the account still has the three expected R2 buckets, that every
 bucket is inside its declared object and byte cap (`decay-public` holds the
-rendered site; `decay-private` and `decay-backups` must stay at zero), that
-public r2.dev access is disabled, that the retention rules exist and that no
-subscription has a positive fixed price.
+rendered site, `decay-backups` the sealed dump, `decay-private` stays at zero),
+that public r2.dev access is disabled, that the retention rules exist, that the
+dump is recent enough to be worth having, and that no subscription has a
+positive fixed price.
 
 Run the deploy wrapper, not `wrangler pages deploy` directly.
 """
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+from datetime import datetime, timezone
 import shutil
 import subprocess
 import sys
@@ -161,10 +163,10 @@ def budget_plan() -> dict[str, dict[str, int]]:
 def bucket_caps() -> dict[str, dict[str, int]]:
     """Per-bucket object and byte caps, refused rather than defaulted.
 
-    The rendered site is the only thing R2 may hold. Account rows, sessions and dumps
-    stay on the machine: a dump stored by the same vendor that serves the edge is not
-    an off-machine copy, and a bucket that quietly accepts one is a storage bill
-    waiting to happen. A bucket missing from the table fails the gate.
+    Each bucket gets a number rather than a default. `decay-private` is zero because the
+    site stores no user media; `decay-backups` is bounded because the sealed dump is a
+    second copy, and a bucket that quietly grew without a cap is a storage bill waiting to
+    happen. A bucket missing from the table fails the gate.
     """
     config = load_toml(CONFIG)["zero_spend"]
     declared = config.get("bucket_caps") or {}
@@ -388,6 +390,24 @@ def check_cloudflare() -> None:
             fail(f"could not list {bucket}: {error}")
         objects = len(listing)
         size = sum(item[1] for item in listing)
+        if bucket == "decay-backups":
+            # Item 0b's dump leg: an archive nobody deposits is the state this check exists to
+            # notice. Reported, never failed, because a fresh checkout legitimately has none and
+            # the deploy gate must not depend on a cron that runs at 03:00.
+            dumps = [item for item in listing if item[0].startswith("postgres/")]
+            newest = max(
+                dumps,
+                key=lambda item: item[2] or datetime.min.replace(tzinfo=timezone.utc),
+                default=None,
+            )
+            if newest is None or newest[2] is None:
+                print("cloudflare: backups none - no postgres/ dump has been deposited yet")
+            else:
+                age = datetime.now(timezone.utc) - newest[2]
+                print(
+                    f"cloudflare: backups newest={newest[0]} age={age.total_seconds() / 3600:.1f} h "
+                    f"(local schedule is daily 03:00)"
+                )
         cap = caps[bucket]
         if objects > cap["objects"]:
             fail(f"{bucket} has {objects} objects, cap {cap['objects']}")

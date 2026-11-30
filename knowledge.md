@@ -457,16 +457,23 @@ client-side behavior.
 
 ## Deployment
 
-**Cloudflare is the edge, not the application origin.** The account is reachable and the API token
-is active, but there is no DNS zone, so there is no custom domain yet. Cloudflare Pages hosts the
-static-only fallback in `deploy/cloudflare/edge/` at `https://decay-website.pages.dev/`; the
-Rust/Axum origin still needs a long-lived process and Postgres. Do not treat a successful Pages deploy as evidence that the product site is
-hosted. Workers cannot run the current Axum binary, and Cloudflare Containers would require Docker,
-a Workers paid plan and a separate configuration that is not present here.
+**Cloudflare is the edge, not the application origin.** The zone `d8.ie` is active, the apex and
+`www` are Pages custom domains, and the **dynamic prefixes are Worker routes** on `decay-router`
+(`scripts/sync_worker_routes.py --apply`, 21 patterns) so signed requests reach the origin while the
+static tree stays on Pages. `ORIGIN_SECRET` equals `DECAY_EDGE_HMAC_KEY`; `origin.d8.ie` refuses an
+unsigned request with 404, so the Worker is the only way in. A stopped origin is R-DEGRADE's answer,
+not Cloudflare's: `/login` is a 503 and `/`/`/home` are the copy shells from `decay-public`.
+Workers cannot run the Axum binary; Cloudflare Containers would need Docker and a paid plan.
 
-**R2 is enabled and split by trust boundary.** `decay-public` holds release and docs assets;
-`decay-private` holds user media, uploads, exports and shard census snapshots; `decay-backups`
-holds encrypted Postgres, config and audit backups. All three are Standard storage and `r2.dev`
+**`d8.ie/status` is the outside view.** `decay-watch` (cron every fifteen minutes) probes
+`origin.d8.ie/healthz` and the newest dump's age and writes `decay-public/health/latest.json`. It
+records an outage; it does not alert anyone, because the free plan has no HTTP health-check product
+and no notification on a Worker's own probe.
+
+**R2 is enabled and split by trust boundary.** `decay-public` holds the rendered capture, release
+and docs assets and the monitor's health record; `decay-private` is reserved for user media,
+uploads, exports and shard census snapshots and holds nothing; `decay-backups` holds the encrypted
+Postgres dump. All three are Standard storage and `r2.dev`
 public access is disabled. The S3 credentials have completed a real PUT/GET/DELETE round-trip in
 every bucket, so the endpoint and keys are proven, not assumed.
 
@@ -480,13 +487,16 @@ enable Infrequent Access (no free tier, 30-day minimum), versioning or replicati
 account must remain at zero. R2 has no spending limit; lifecycle rules and a pre-upload quota check
 are the guardrails.
 
-**R2 holds the rendered site, never accounts or dumps.** `scripts/publish_site.py` renders, checks
-`[zero_spend.bucket_caps]`, PUTs the content-addressed objects, writes `site/manifest.json` last,
-then prunes stale `site/` keys and reads the manifest back byte-for-byte. The guard enforces a
-per-bucket cap instead of "every bucket is empty", so `decay-public` may hold the capture while
-`decay-private` and `decay-backups` stay at zero objects. Account rows and dumps live in
-`E:/Projects/idk/data`; a dump stored by the same vendor that serves the edge is not an off-machine
-copy, which is why none goes to R2.
+**R2 holds the rendered site and the sealed dump, never user media.** `scripts/publish_site.py`
+renders, checks `[zero_spend.bucket_caps]`, PUTs the content-addressed objects, writes
+`site/manifest.json` last, then prunes stale `site/` keys and reads the manifest back
+byte-for-byte. `data.bat backup` uploads the encrypted archive to `decay-backups/postgres/` through
+its own bucket-scoped key (`data/env/r2-backup.env`); `decay-private` stays at zero. The guard
+enforces a per-bucket cap instead of "every bucket is empty".
+
+That dump is a **second** copy, not the off-account copy `R-ONLY-COPY` owes: the same vendor serves
+these bytes and the edge. The key is not write-only, because R2's finest bucket scope is "Object
+Read & Write" - what it buys is that it cannot see the site's buckets, the zone or the Workers.
 
 **Cloudflare credentials live in `website/.env.cloudflare`, which is ignored and restricted to the
 current Windows account with `icacls`.** The website binary does not read that file. Never copy its

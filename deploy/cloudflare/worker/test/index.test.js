@@ -206,6 +206,109 @@ test("a dynamic path without a configured origin is refused rather than served b
   assert.equal(response.status, 404);
 });
 
+test("a refusing origin is a 503 with retry-after, never a 530", async () => {
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    fetchOrigin: async () => {
+      throw new Error("tunnel down");
+    },
+  });
+  const response = await worker.fetch(new Request("https://d8.ie/login"));
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("retry-after"), "30");
+  assert.equal(response.headers.get("x-decay-degraded"), "1");
+  assert.match(await response.text(), /offline/);
+});
+
+test("a 530 from the tunnel is degraded, not passed through", async () => {
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    fetchOrigin: async () => new Response("error 530", { status: 530 }),
+  });
+  for (const path of ["/v1/me", "/settings", "/login"]) {
+    const response = await worker.fetch(new Request("https://d8.ie" + path));
+    assert.equal(response.status, 503, path);
+    assert.equal(response.headers.get("retry-after"), "30", path);
+  }
+});
+
+test("a 502 from a dead tunnel is degraded, not passed through", async () => {
+  // Measured on d8.ie: a stopped origin is a 502 from Cloudflare, not a 530.
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    fetchOrigin: async () => new Response("<title>Bad gateway</title>", { status: 502 }),
+  });
+  for (const path of ["/v1/me", "/settings", "/login"]) {
+    const response = await worker.fetch(new Request("https://d8.ie" + path));
+    assert.equal(response.status, 503, path);
+    assert.equal(response.headers.get("x-decay-degraded"), "1", path);
+    assert.doesNotMatch(await response.text(), /Bad gateway/, path);
+  }
+});
+
+test("the origin's own 503 is a real answer and is not degraded", async () => {
+  // `/auth/discord/start` answers 503 "not configured"; hiding that behind the outage page would tell the
+  // operator the origin is down when the truth is one missing setting.
+  const worker = router(bucketOf({}), {
+    origin: "https://origin.example",
+    fetchOrigin: async () => new Response("not configured", { status: 503 }),
+  });
+  const response = await worker.fetch(new Request("https://d8.ie/login"));
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("x-decay-degraded"), null);
+  assert.equal(await response.text(), "not configured");
+});
+
+test("the home shell is served when the origin is down, marked as degraded", async () => {
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify({
+      ...manifest,
+      pages: [
+        ...manifest.pages,
+        { path: "/home/", object: "site/home/hash.html", status: 200, cache: "public, max-age=60" },
+        { path: "/", object: "site/index/hash.html", status: 200, cache: "public, max-age=60" },
+      ],
+    }),
+    "site/home/hash.html": "<html>home shell</html>",
+    "site/index/hash.html": "<html>index shell</html>",
+  });
+  const worker = router(bucket, {
+    origin: "https://origin.example",
+    fetchOrigin: async () => {
+      throw new Error("tunnel down");
+    },
+  });
+  for (const path of ["/home", "/home/", "/"]) {
+    const response = await worker.fetch(new Request("https://d8.ie" + path));
+    assert.equal(response.status, 200, path);
+    assert.match(await response.text(), /shell/, path);
+    assert.equal(response.headers.get("x-decay-degraded"), "1", path);
+    assert.match(response.headers.get("cache-control"), /stale-if-error/, path);
+  }
+});
+
+test("an account path is 503 even when the map has a page for it", async () => {
+  const bucket = bucketOf({
+    "site/manifest.json": JSON.stringify({
+      ...manifest,
+      pages: [
+        ...manifest.pages,
+        { path: "/settings/", object: "site/settings/hash.html", status: 200, cache: "public" },
+      ],
+    }),
+    "site/settings/hash.html": "<html>not a settings page</html>",
+  });
+  const worker = router(bucket, {
+    origin: "https://origin.example",
+    fetchOrigin: async () => {
+      throw new Error("tunnel down");
+    },
+  });
+  const response = await worker.fetch(new Request("https://d8.ie/settings"));
+  assert.equal(response.status, 503);
+  assert.doesNotMatch(await response.text(), /not a settings page/);
+});
+
 test("the www host redirects to the apex, path and query intact", async () => {
   const worker = router(bucketOf({}));
   const response = await worker.fetch(

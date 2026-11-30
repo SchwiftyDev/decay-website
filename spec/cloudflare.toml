@@ -60,11 +60,14 @@ queues = true
 
 [zero_spend]
 r2_buckets = ["decay-public", "decay-private", "decay-backups"]
-# Per-bucket caps, never above tiers.block of the line they spend. The rendered
-# site is the only thing R2 may hold: account rows, sessions and dumps stay in
-# Postgres on the origin machine, and a dump held by the same vendor that serves
-# the edge is not an off-machine copy. A bucket with no cap here fails the gate
-# rather than defaulting open.
+# Per-bucket caps, never above tiers.block of the line they spend. A bucket with
+# no cap here fails the gate rather than defaulting open.
+#
+# `decay-backups` holds the sealed Postgres dump (`data.bat backup` deposits it
+# through the bucket-scoped `decay-backup-writer` key, 30-day lifecycle under
+# `postgres/`). It is a second copy, not the off-account copy R-ONLY-COPY still
+# owes: the same vendor serves these bytes and the edge, so losing the account
+# loses both. `decay-private` stays at zero - the site stores no user media.
 # D21's ceiling, stated once. Cloudflare's own share is $0 as a rule rather than
 # a number: `--cloudflare` fails any subscription with a positive fixed price.
 monthly_ceiling_usd = 40
@@ -76,5 +79,5 @@ bytes = 67_108_864     # 64 MiB; a whole capture is a few hundred KiB
 objects = 0
 bytes = 0
 [zero_spend.bucket_caps.decay-backups]
-objects = 0
-bytes = 0
+objects = 40          # 30-day retention at one dump a day, plus the smoke objects
+bytes = 268_435_456    # 256 MiB; a 26 KB archive grows far slower than the 30-day rule prunes it

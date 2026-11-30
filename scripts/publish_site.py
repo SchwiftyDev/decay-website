@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Publish a rendered capture into R2, which is the edge's page store and nothing else.
 
-`decay-public` is the only bucket this script writes. `decay-private` and
-`decay-backups` carry a zero cap in `spec/cloudflare.toml`, so the guard refuses
-an object in either: account rows, sessions and dumps stay in
-`E:/Projects/idk/data` on the origin machine. A dump held by the same vendor that
-serves the edge is not an off-machine copy, which is why none goes here.
+`decay-public` is the only bucket this script writes. `decay-private` carries a
+zero cap in `spec/cloudflare.toml`, so the guard refuses an object there, and
+`decay-backups` is written by `upload_backup.py` rather than here: the sealed
+dump is that bucket's only content.
 
 Objects are content-addressed, so re-publishing unchanged pages overwrites the
 same keys instead of growing the bucket. The manifest is written **last**: a
