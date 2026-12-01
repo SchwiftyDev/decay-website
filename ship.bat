@@ -7,13 +7,14 @@ REM   ship.bat origin    build and restart the origin only
 REM   ship.bat static    rebuild and publish the static tree only
 REM   ship.bat status    report what is live, change nothing
 REM
-REM The origin runs from target\debug\decay-web.exe, which the running process
-REM holds open; Windows refuses to remove it, so the build fails with
-REM "failed to remove file ... Access is denied" unless the process is stopped
-REM first. The previous binary is copied to tmp\ship first: if the build fails,
-REM it is put back and restarted, so a broken commit never leaves the dynamic
-REM pages down. There is exactly one build directory - a second target dir is a
-REM cold rebuild of every dependency, which is the five-minute build.
+REM The origin is the Windows service `decayorigin`, registered against
+REM target\release\decay-origin.exe, which the running process holds open;
+REM Windows refuses to remove it, so the build fails with "failed to remove
+REM file ... Access is denied" unless the service is stopped first. The previous
+REM binary is copied to tmp\ship first: if the build fails, it is put back and
+REM the service is started again, so a broken commit never leaves the dynamic
+REM pages down. `target\debug\decay-web.exe` is a different program (the console
+REM binary) and is never what answers 127.0.0.1:8080 in production.
 REM
 REM The static tree is published through scripts\deploy_pages.sh, which runs the
 REM zero-spend gate and the page contract before uploading. Both halves are
@@ -25,6 +26,12 @@ REM "failed". Wait on that file when the caller is not a console: the origin
 REM inherits the caller's standard handles and outlives this batch, so waiting
 REM on the batch's output can block until the origin stops, not until it ships.
 REM
+REM The restart is verified by **which image owns the port**, not by `/healthz` answering: a server started by
+REM hand from another target directory still holds 127.0.0.1:8080 and still answers 200, so a build that never
+REM bound would be reported as shipped while the old code served every request. So the port decides - whatever
+REM its image is called, it is stopped first, and after the start the listening pid's own path must be this
+REM binary or the ship fails.
+REM
 REM Exit codes: 0 shipped and verified, 1 a step failed, 2 bad usage.
 REM ---------------------------------------------------------------------------
 setlocal EnableExtensions EnableDelayedExpansion
@@ -34,10 +41,15 @@ cd /d "%SITE_ROOT%"
 
 set "SHIP=%SITE_ROOT%\tmp\ship"
 if not exist "%SHIP%" mkdir "%SHIP%"
-set "EXE=%SITE_ROOT%\target\debug\decay-web.exe"
+set "EXE=%SITE_ROOT%\target\release\decay-origin.exe"
+REM Resolved, because the port check compares this string with the path the SCM recorded: `scripts\..\target` and
+REM `target` are the same file and not the same text, and a check that fails on spelling teaches nothing.
+for %%e in ("%EXE%") do set "EXE=%%~fe"
 set "PREVIOUS=%SHIP%\previous.exe"
 set "DATA_BAT=%SITE_ROOT%\..\data\data.bat"
-set "ORIGIN_EXE=%EXE%"
+REM Not named `ORIGIN_EXE`: `data.bat` reads a variable of that name to choose the binary its migrate step runs, and
+REM a child batch inherits this environment. Sharing the name pointed its `migrate` at the service host, which has no
+REM subcommand and refuses with a usage line.
 set "WHAT=%~1"
 if not defined WHAT set "WHAT=all"
 >"%SHIP%\result.txt" echo running
@@ -114,7 +126,7 @@ if not exist "%EXE%" (
 call :stop_origin
 if errorlevel 1 exit /b 1
 
-cargo build -p decay-web > "%SHIP%\build.log" 2>&1
+cargo build -p decay-origin-service --release > "%SHIP%\build.log" 2>&1
 if errorlevel 1 (
   echo   [origin] build failed:
   type "%SHIP%\build.log"
@@ -136,28 +148,54 @@ echo   [origin] running the new binary
 exit /b 0
 
 :stop_origin
-tasklist /FI "IMAGENAME eq decay-web.exe" 2>nul | findstr /I "decay-web" >nul
-if errorlevel 1 (
+call :listening_pid
+if not defined PORT_PID (
   echo   [origin] not running
   exit /b 0
 )
-taskkill /IM decay-web.exe /F >nul 2>&1
+echo   [origin] stopping the service (pid !PORT_PID!)
+sc stop decayorigin >nul 2>&1
+call :pause 2
+call :listening_pid
+if defined PORT_PID (
+  echo   [origin] pid !PORT_PID! is not the service; stopping it directly
+  taskkill /PID !PORT_PID! /F >nul 2>&1
+)
 set "TRIES=0"
 :stop_origin_wait
-tasklist /FI "IMAGENAME eq decay-web.exe" 2>nul | findstr /I "decay-web" >nul
-if errorlevel 1 (
+call :listening_pid
+if not defined PORT_PID (
   echo   [origin] stopped
   exit /b 0
 )
 set /a TRIES+=1
 if !TRIES! GEQ 15 (
-  echo   [origin] still running after 15s, not building over it
+  echo   [origin] pid !PORT_PID! still holds 127.0.0.1:8080 after 15s, not building over it
   exit /b 1
 )
 call :pause 1
 goto :stop_origin_wait
 
+REM The pid listening on the origin port, whatever its image is called.
+:listening_pid
+set "PORT_PID="
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /C:"127.0.0.1:8080" ^| findstr /C:"LISTENING"') do if not defined PORT_PID set "PORT_PID=%%p"
+exit /b 0
+
+REM That pid's image, as a full path, so "the port answers" can be told apart from "this binary answers".
+:port_owner
+set "PORT_OWNER="
+if not defined PORT_PID exit /b 0
+for /f "delims=" %%o in ('powershell -NoProfile -Command "try { (Get-Process -Id %PORT_PID% -ErrorAction Stop).Path } catch { '' }" 2^>nul') do set "PORT_OWNER=%%o"
+exit /b 0
+
 :start_origin
+sc query decayorigin >nul 2>&1
+if errorlevel 1 (
+  echo   [origin] the service decayorigin is not registered, so there is nothing to start
+  exit /b 1
+)
+sc start decayorigin >nul 2>&1
 call "%DATA_BAT%" start
 if errorlevel 1 (
   echo   [origin] data.bat start failed
@@ -173,8 +211,15 @@ REM `/healthz`, not `/home`: the home page is dynamic now, so the origin refuses
 REM and would report a healthy process as a failed one during its own readiness probe.
 for /f %%c in ('curl -s -o nul --max-time 4 -H "Host: d8.ie" -w "%%{http_code}" http://127.0.0.1:8080/healthz') do set "CODE=%%c"
 if "!CODE!"=="200" (
-  echo   [origin] answering on 127.0.0.1:8080
-  exit /b 0
+  call :listening_pid
+  call :port_owner
+  if /I "!PORT_OWNER!"=="%EXE%" (
+    echo   [origin] answering on 127.0.0.1:8080 as !PORT_PID!
+    exit /b 0
+  )
+  echo   [origin] 127.0.0.1:8080 is answered by "!PORT_OWNER!", not %EXE%
+  echo   [origin] that is another build of the origin; stop it and ship again
+  exit /b 1
 )
 set /a TRIES+=1
 if !TRIES! GEQ 30 (
