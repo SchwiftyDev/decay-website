@@ -355,6 +355,12 @@ impl Manifests {
             .execute(&mut *transaction)
             .await?;
         }
+        // **Publishing writes the listing** (D5, D7). A game is an asset whose slot is `head`, so the market row is
+        // written inside the head's own transaction: there is no second write to forget, and therefore no state in
+        // which a game is published and the market has never heard of it. A listing that cannot be written fails the
+        // publish, because a head nobody can find is the defect this exists to prevent.
+        sync_listing(&mut transaction, game, head, hosting).await?;
+
         // **The answer is the row, not the request.** A republish keeps the moment its hash first became the head, so
         // echoing what the caller wrote would report a `published_at` the table does not hold.
         let stored: HeadRow = sqlx::query_as(
@@ -391,6 +397,134 @@ impl Manifests {
             revoked_at: revoked,
         }))
     }
+}
+
+fn is_unique_violation(error: &sqlx::Error) -> bool {
+    matches!(error, sqlx::Error::Database(database) if database.is_unique_violation())
+}
+
+/// Write the market listing a publish owes: one `asset` row of kind `game`, versioned by the head it just wrote.
+///
+/// **One identity for one thing.** The listing's id is the game's id, so "the game" and "its listing" cannot drift and
+/// a join needs no second key. `asset.game_id` is the same value, which is what the unique index is on: republishing
+/// updates this row rather than adding a second listing.
+///
+/// The version's `content_hash` is the head's document, linked into `content_object` so the market's readers - which
+/// join through that table - see a complete row. The link is `DO NOTHING` on conflict on purpose: a republish is not a
+/// second reference to the same bytes, and incrementing here would make the reclaim count meaningless.
+async fn sync_listing(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    game: Uuid,
+    head: &ManifestHead,
+    hosting: &HostingFacts,
+) -> Result<()> {
+    let owner: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT account_id, handle FROM game WHERE id = $1",
+    )
+    .bind(game)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some((account, handle)) = owner else {
+        return Ok(());
+    };
+    // The document's size is the ledger's answer, not the manifest's: a manifest entry is a claim, and the storage row
+    // is what was paid for. A head whose document has no committed row has already been refused upstream.
+    let bytes: Option<i64> = sqlx::query_scalar(
+        "SELECT bytes FROM storage_object WHERE game_id = $1 AND hash = $2",
+    )
+    .bind(game)
+    .bind(&head.document)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some(bytes) = bytes.filter(|bytes| *bytes > 0) else {
+        return Ok(());
+    };
+    sqlx::query(
+        "INSERT INTO content_object (hash, bytes, refcount, committed_at) VALUES ($1, $2, 1, $3) \
+         ON CONFLICT (hash) DO NOTHING",
+    )
+    .bind(&head.document)
+    .bind(bytes)
+    .bind(head.published_at)
+    .execute(&mut **transaction)
+    .await?;
+
+    // A closed game is listed and hidden: its creator still sees it in their own market view, and a stranger does not.
+    // That is the same rule `asset.moderation` already applies to every other kind.
+    let moderation = if hosting.listing == "closed" { "hidden" } else { "visible" };
+
+    // The handle is the address, the way a game's page already is. The fallback exists because `(account, slug)` is
+    // unique across kinds and a creator may already own a garment with their game's name; a listing is not worth
+    // failing a publish over, and `g-` is a prefix a game handle cannot take (`g-` plus a handle still matches the
+    // slug grammar, and no handle starts with `g-` unless its creator chose that).
+    let mut listing: Option<Uuid> = None;
+    let mut failure: Option<sqlx::Error> = None;
+    for candidate in [handle.clone(), format!("g-{}", &handle[..handle.len().min(30)])] {
+        let written: std::result::Result<Uuid, sqlx::Error> = sqlx::query_scalar(
+            "INSERT INTO asset \
+                 (id, account_id, slug, title, kind, moderation, custody, current_version, created_at, \
+                  updated_at, game_id) \
+             VALUES ($1, $2, $3, $4, 'game', $5, 'creator', 0, $6, $6, $1) \
+             ON CONFLICT (game_id) WHERE game_id IS NOT NULL DO UPDATE SET \
+                 title = EXCLUDED.title, moderation = EXCLUDED.moderation, updated_at = EXCLUDED.updated_at \
+             RETURNING id",
+        )
+        .bind(game)
+        .bind(account)
+        .bind(&candidate)
+        .bind(&handle)
+        .bind(moderation)
+        .bind(head.published_at)
+        .fetch_one(&mut **transaction)
+        .await;
+        match written {
+            Ok(id) => {
+                listing = Some(id);
+                break;
+            }
+            Err(error) if is_unique_violation(&error) => failure = Some(error),
+            Err(error) => return Err(crate::error::Error::from(error)),
+        }
+    }
+    let Some(listing) = listing else {
+        return Err(crate::error::Error::from(
+            failure.unwrap_or(sqlx::Error::RowNotFound),
+        ));
+    };
+
+    let version = i32::try_from(head.bundle_version.max(1)).unwrap_or(1);
+    let manifest = serde_json::json!({
+        "slot": "head",
+        "manifest": head.manifest,
+        "document": head.document,
+        "mirrors": head.mirrors,
+        "host": hosting.host,
+        "listing": hosting.listing,
+    });
+    sqlx::query(
+        "INSERT INTO asset_version (asset_id, version, content_hash, bytes, manifest, created_at) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
+         ON CONFLICT (asset_id, version) DO UPDATE SET \
+             content_hash = EXCLUDED.content_hash, bytes = EXCLUDED.bytes, manifest = EXCLUDED.manifest",
+    )
+    .bind(listing)
+    .bind(version)
+    .bind(&head.document)
+    .bind(bytes)
+    .bind(manifest)
+    .bind(head.published_at)
+    .execute(&mut **transaction)
+    .await?;
+
+    // The pointer is the newest version a publish has written. A republish of an older head moves the pointer back,
+    // which is what a rollback is: the market shows what a player would install.
+    sqlx::query("UPDATE asset SET current_version = $2, updated_at = $3 WHERE id = $1")
+        .bind(listing)
+        .bind(version)
+        .bind(head.published_at)
+        .execute(&mut **transaction)
+        .await?;
+    Ok(())
 }
 
 #[cfg(test)]

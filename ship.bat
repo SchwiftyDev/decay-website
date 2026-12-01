@@ -126,7 +126,10 @@ if not exist "%EXE%" (
 call :stop_origin
 if errorlevel 1 exit /b 1
 
-cargo build -p decay-origin-service --release > "%SHIP%\build.log" 2>&1
+REM Both binaries, because migrations are applied by `decay-web.exe migrate` (that is what `data.bat start` runs) while the
+REM service runs `decay-origin.exe`. Building only the service left the migrator a migration behind, and a deploy whose
+REM schema is older than its code fails at the first query that needs the new column.
+cargo build -p decay-origin-service -p decay-web --release > "%SHIP%\build.log" 2>&1
 if errorlevel 1 (
   echo   [origin] build failed:
   type "%SHIP%\build.log"

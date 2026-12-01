@@ -587,6 +587,9 @@ purpose = "Ordering and the owner's catalog history."
 [[table.column]]
 name = "updated_at"
 purpose = "When the row last changed, which a cache and a page both use."
+[[table.column]]
+name = "game_id"
+purpose = "The game this listing publishes, when the asset is a game's head; one listing per game, written by the publish that moved the head."
 
 [[table]]
 name = "asset_version"

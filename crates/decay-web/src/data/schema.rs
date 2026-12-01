@@ -211,6 +211,13 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0029_manifest_rollback.sql"
         )),
     ),
+    (
+        "0030_game_listing.sql",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0030_game_listing.sql"
+        )),
+    ),
 ];
 
 /// Concatenated migration SQL for structural checks.
@@ -449,10 +456,18 @@ mod tests {
         ] {
             assert!(table_names(&sql).contains(&table.to_owned()), "{table}");
         }
-        for registry in ["asset_kind", "wear_channel"] {
+        // `wear_channel` is still empty: a kind is a permanent contract and nobody has authored a channel yet. The
+        // four `asset_kind` rows are the first authored contracts, and they are what D7 needs - a game is installed
+        // from a head, a body resolved onto a rig, a pack equipped by a humanoid's states, a garment worn at a joint.
+        // Publishing is the thing that authors the `game` one, which is why the row exists before a release.
+        assert!(
+            !sql.contains("INSERT INTO wear_channel"),
+            "wear_channel is empty until the cooker or Insert populates it"
+        );
+        for kind in ["'game'", "'body'", "'animation'", "'garment'"] {
             assert!(
-                !sql.contains(&format!("INSERT INTO {registry}")),
-                "{registry} is empty until the cooker or Insert populates it"
+                sql.contains(&format!("VALUES\n    ({kind}")) || sql.contains(&format!("({kind},")),
+                "the first-party kind {kind} is missing from the registry"
             );
         }
         assert!(
