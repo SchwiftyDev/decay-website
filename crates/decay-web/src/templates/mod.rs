@@ -3845,25 +3845,11 @@ pub struct GameDetailView {
     pub documents: Vec<GameDocumentRow>,
     /// Whether the launcher may be offered this game.
     pub playable: bool,
-    /// The session-bound CSRF token for the launch form.
-    pub csrf: Option<String>,
+    /// `decay://join?code=…`, minted with the page. The button is a link to it, so pressing Play opens the launcher
+    /// directly: no form, no second page, and no code for the player to read or copy.
+    pub launch: Option<String>,
     /// The Servers section: five states, decided by [`crate::servers::section`] rather than here.
     pub servers: Section,
-}
-
-/// A launch the page already asked for, and what became of it.
-pub struct PlayStatusView {
-    /// The game's public number.
-    pub number: i64,
-    /// The game the launch was for.
-    pub handle: String,
-    /// The attempt being asked about.
-    pub attempt: String,
-    /// The one sentence for its state, as an i18n key.
-    pub sentence: &'static str,
-    /// The sign-in continuation, when the state has one. `needs-sign-in` is the only state where the page can do
-    /// something the player could not: carry this attempt through the sign-in instead of asking for a new click.
-    pub resume_href: Option<String>,
 }
 
 /// Every visible game, one page at a time.
@@ -4007,10 +3993,11 @@ pub fn game_detail_page(
             }
         }
         @if view.playable {
-            @if let Some(csrf) = &view.csrf {
-                form class="asset__play" method="post" action=(format!("/games/{}/{}/play", view.number, view.handle)) {
-                    input type="hidden" name="csrf_token" value=(csrf);
-                    button class="button" type="submit" { (i18n.t(locale, "games.play")) }
+            @if let Some(launch) = &view.launch {
+                // One click. The link is the whole interaction: the browser hands `decay://join?code=…` to the
+                // installed launcher, and this page stays where it is.
+                p class="asset__play" {
+                    a class="button" href=(launch) { (i18n.t(locale, "games.play")) }
                 }
             } @else {
                 p class="market__empty" {
@@ -4114,41 +4101,6 @@ pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section) -> Markup
 
 /// The page a click lands on to find out what became of it. A plain GET, so it can be pressed again: every
 /// read is a sentence, and the sentence is the whole point of the page.
-#[must_use]
-pub fn play_status_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    view: &PlayStatusView,
-) -> Markup {
-    let content = html! {
-        header class="page-head" {
-            div {
-                h1 class="page-title" { (i18n.t(locale, "games.play_title")) }
-                // The sentence is the page. There is no spinner here on purpose: a spinner that never stops
-                // is what "I clicked and nothing happened" looked like.
-                p class="page-lede" { (i18n.t(locale, view.sentence)) }
-            }
-        }
-        // The one state with an action. Signing in here keeps the attempt: the code is re-minted behind the same
-        // id, so the page the player returns to is still watching the launch they started.
-        @if let Some(resume) = view.resume_href.as_ref() {
-            p class="market__meta" {
-                a class="button" href=(resume) { (i18n.t(locale, "games.play_signin_action")) }
-            }
-        }
-        p class="market__meta" {
-            a href=(format!("/games/{}/{}/play?attempt={}", view.number, view.handle, view.attempt)) {
-                (i18n.t(locale, "games.play_check_again"))
-            }
-        }
-        p class="market__meta" {
-            a href=(format!("/games/{}/{}", view.number, view.handle)) { (&view.handle) }
-        }
-    };
-    layout(locale, i18n, assets, "games.play_title", None, content)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4230,7 +4182,7 @@ mod tests {
             bytes: "0".to_owned(),
             documents: Vec::new(),
             playable: false,
-            csrf: None,
+            launch: None,
             servers,
         }
     }
@@ -4420,53 +4372,42 @@ mod tests {
     }
 
     #[test]
-    fn g5_the_status_page_says_what_became_of_the_click() {
+    fn g5_a_game_page_plays_from_the_button_with_nothing_in_between() {
         let (_directory, store) = fixture();
         let assets = AssetUrls::from_store(&store).unwrap();
         let i18n = I18n::builtin("en", false).unwrap();
-        let view = PlayStatusView {
+        let view = GameDetailView {
             number: 1,
             handle: "moon".to_owned(),
-            attempt: "attempt-id-0123456789".to_owned(),
-            sentence: "games.play_refused",
-            resume_href: None,
+            owner: None,
+            hidden: false,
+            published: None,
+            created: "2026-12-01".to_owned(),
+            bytes: "0".to_owned(),
+            documents: Vec::new(),
+            playable: true,
+            launch: Some(
+                "decay://join?code=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG".to_owned(),
+            ),
+            servers: section(Hosting::Client, Visibility::Listed, Answer::NoDirectory),
         };
-        let page = play_status_page(Locale::En, &i18n, &assets, &view).into_string();
-        // The sentence is the page: no spinner, no placeholder, and nothing a person has to look up.
-        assert!(page.contains("Decay could not start the game"));
+        let page = game_detail_page(Locale::En, &i18n, &assets, &view).into_string();
+        // The button is the link. A form here would send the click to another address, which is the page a player
+        // had to read before the launcher opened.
+        assert!(page.contains("class=\"button\" href=\"decay://join?code="));
+        assert!(page.contains(">Play<"));
+        assert!(!page.contains("/play"), "there is no play route to post to");
+        assert!(!page.contains("Launch code"));
         assert!(!page.contains("[games."), "every key resolved");
-        // Pressing again is the whole interaction, and it is a link: a GET cannot mint a second code.
-        assert!(page.contains("href=\"/games/1/moon/play?attempt=attempt-id-0123456789\""));
-        assert!(page.contains("Check what happened"));
 
-        // The state nobody can explain says so, instead of pretending the launch is still coming.
-        let unknown = PlayStatusView {
-            number: 1,
-            handle: "moon".to_owned(),
-            attempt: "attempt-id-0123456789".to_owned(),
-            sentence: "games.play_unknown",
-            resume_href: None,
+        // Signed out there is no link to offer, because a code belongs to an account.
+        let signed_out = GameDetailView {
+            launch: None,
+            ..view
         };
-        let page = play_status_page(Locale::En, &i18n, &assets, &unknown).into_string();
-        assert!(page.contains("may not be installed"));
-        assert!(!page.contains("Opening Decay"), "unknown is not a spinner");
-        assert!(
-            !page.contains("Sign in and open Decay"),
-            "no state offers an action it cannot keep"
-        );
-
-        // The sign-in continuation: the one state where the page can do something the player could not, and the
-        // link must carry the attempt or the launch it is continuing is lost.
-        let signed_out = PlayStatusView {
-            number: 1,
-            handle: "moon".to_owned(),
-            attempt: "attempt-id-0123456789".to_owned(),
-            sentence: "games.play_signin",
-            resume_href: Some("/games/1/moon/play/resume?attempt=attempt-id-0123456789".to_owned()),
-        };
-        let page = play_status_page(Locale::En, &i18n, &assets, &signed_out).into_string();
-        assert!(page.contains("Sign in and open Decay"));
-        assert!(page.contains("href=\"/games/1/moon/play/resume?attempt=attempt-id-0123456789\""));
+        let page = game_detail_page(Locale::En, &i18n, &assets, &signed_out).into_string();
+        assert!(page.contains("Sign in to open this in the launcher"));
+        assert!(!page.contains("decay://"));
     }
 
     #[test]

@@ -297,13 +297,14 @@ async fn render_detail(
     if !visible_to(&detail.moderation, owner) {
         return missing(state, headers, &game_path(detail.number, &detail.handle));
     }
-    let csrf = if playable(&detail.moderation) {
-        launch_form_token(state, headers).await
+    // The Play button's link, minted with the page: the click opens the launcher from here, with nothing in between.
+    let launch = if playable(&detail.moderation) {
+        launch_link(state, headers, &detail).await
     } else {
         None
     };
     let servers = servers_for(state, &detail).await;
-    let view = detail_view(&detail, csrf, owner, servers);
+    let view = detail_view(&detail, launch, owner, servers);
     respond(
         locale,
         game_detail_page(locale, &state.i18n, &state.asset_urls, &view),
@@ -341,271 +342,6 @@ pub async fn legacy_endpoint(
 /// `GET /games`: the list's old address.
 pub async fn legacy_list_endpoint() -> Response {
     axum::response::Redirect::permanent("/games").into_response()
-}
-
-/// What the launch form posts: the session-bound CSRF token and nothing else.
-#[derive(Debug, Deserialize)]
-pub struct PlayForm {
-    /// Session-bound CSRF token.
-    pub csrf_token: String,
-}
-
-/// `POST /games/{handle}/play`: mint one launch code and hand the browser straight to the launcher.
-///
-/// **The page is the click.** It used to render the code and the link, which made "Play" a label on something the
-/// player then had to copy; the answer is the link itself, a 303 to `decay://join?code=…` that the browser gives to
-/// the installed launcher as part of the same navigation the button started. Nothing about the handoff changes: the
-/// code is still single use, still bound to this origin and this account, and still lives one minute.
-pub async fn play_endpoint(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path((number, _name)): Path<(i64, String)>,
-    Form(form): Form<PlayForm>,
-) -> Response {
-    let Some((token, session)) = current_session_checked(&state, &headers)
-        .await
-        .ok()
-        .flatten()
-    else {
-        return redirect_no_store(&format!("/games/{number}"));
-    };
-    if !state
-        .csrf
-        .verify(&form.csrf_token, token.hash().as_bytes(), state.now())
-    {
-        // Forbidden, not BadRequest: `http/csrf.rs` defines a missing or mismatched token as a
-        // forbidden response, and a 400 here made this the one mutating route whose refusal a
-        // client had to guess at. The other eight branches answer 403; this one was missed
-        // because it lives beside the game page rather than in the friends/market sweep.
-        return AppError::Forbidden.into_response();
-    }
-    let Some(detail) = read_number(&state, number).await else {
-        return missing(&state, &headers, &format!("/games/{number}"));
-    };
-    if !visible_to(&detail.moderation, false) {
-        return missing(&state, &headers, &game_path(detail.number, &detail.handle));
-    }
-    if let Some(refusal) = crate::routes::play::admit_launch(&state, &session.subject).await {
-        return refusal;
-    }
-    let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
-        tracing::error!("server.base_url is not a usable launch origin");
-        return AppError::Unavailable.into_response();
-    };
-    match play::mint(
-        state.launch_codes.as_ref(),
-        GameId::new(detail.id),
-        session.subject,
-        &origin,
-        state.now(),
-    )
-    .await
-    {
-        Ok(ticket) => {
-            // Recorded here as well as on the API route, because this is the path a person actually presses:
-            // an attempt that only the JSON endpoint knew about would make every real click read `unknown`.
-            if let Err(error) = state.launch_attempts.issue(&ticket, state.now()) {
-                tracing::error!(error = %error, "launch attempt could not be recorded");
-                return AppError::Unavailable.into_response();
-            }
-            redirect_no_store(&ticket.deep_link())
-        }
-        Err(error) => {
-            tracing::error!(error = %error, "launch ticket could not be minted from a game page");
-            AppError::Unavailable.into_response()
-        }
-    }
-}
-
-/// What the page asked about.
-#[derive(Debug, serde::Deserialize)]
-pub struct PlayStatusQuery {
-    /// The attempt the handoff page named.
-    pub attempt: String,
-}
-
-/// What became of a launch this page asked for. A GET rather than a POST, because the whole point is that it
-/// can be pressed again: no JS, no spinner that never stops, no second code minted by a refresh.
-///
-/// It reveals one sentence about one attempt. The attempt id is unguessable, expires with the interaction, and
-/// authorises nothing — it cannot redeem, cannot name an account and cannot open a game.
-pub async fn play_status_endpoint(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path((number, name)): Path<(i64, String)>,
-    axum::extract::Query(query): axum::extract::Query<PlayStatusQuery>,
-) -> Response {
-    let locale = locale(&state, &headers);
-    let attempt = query.attempt.trim();
-    if attempt.len() < 16 || attempt.len() > 64 {
-        return AppError::BadRequest.into_response();
-    }
-    let status = match state.launch_attempts.read(attempt, state.now()) {
-        Ok(status) => status,
-        Err(error) => {
-            tracing::error!(error = %error, "a launch attempt could not be read for its page");
-            return AppError::Unavailable.into_response();
-        }
-    };
-    status_page_response(&state, locale, number, &name, attempt, status)
-}
-
-/// The status page, built in one place: the attempt's sentence, the one action it can offer, and the links back.
-fn status_page_response(
-    state: &AppState,
-    locale: crate::i18n::Locale,
-    number: i64,
-    name: &str,
-    attempt: &str,
-    status: play::LaunchStatus,
-) -> Response {
-    let view = crate::templates::PlayStatusView {
-        number,
-        handle: name.trim().to_owned(),
-        attempt: attempt.to_owned(),
-        sentence: status_sentence_key(status),
-        // Only the one state has an action. Every other sentence is already the answer, and a link on a page that
-        // has finished would be an invitation to press it again.
-        resume_href: matches!(status, play::LaunchStatus::NeedsSignIn).then(|| {
-            format!(
-                "/games/{number}/{}/play/resume?attempt={}",
-                name.trim(),
-                attempt
-            )
-        }),
-    };
-    respond(
-        locale,
-        crate::templates::play_status_page(locale, &state.i18n, &state.asset_urls, &view),
-        StatusCode::OK,
-    )
-}
-
-/// `GET /games/{handle}/play/resume?attempt=…`: finish a launch after signing in.
-///
-/// **The one state that used to be a dead end.** `needs-sign-in` is what a machine with no device chain reports,
-/// and the page could only say "sign in, then press Play again" — which loses the click and, worse, the place: the
-/// attempt's minute runs out while the player is signing in, so pressing Play again was the *only* way forward.
-/// This route carries the same attempt through the sign-in instead. The session says who is here, the attempt says
-/// what they asked for, and a fresh code is minted behind the **same attempt id**, so the page they come back to is
-/// still watching the launch they started.
-///
-/// It is a page rather than a JSON endpoint because this site has no JavaScript: a `POST /v1/play/resume` would
-/// answer a browser with JSON it cannot render. The launcher never needs that endpoint either — it already holds the
-/// code it would be given.
-///
-/// Three refusals, and each one names itself: no session (sent to sign in and back), an attempt that belongs to
-/// another account (403, because a resume must not be a way to have somebody else's launch minted for you), and a
-/// handle that does not match the attempt's game (404, so an attempt cannot be pointed at a different page).
-pub async fn play_resume_endpoint(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path((number, name)): Path<(i64, String)>,
-    Query(query): Query<PlayStatusQuery>,
-) -> Response {
-    let locale = locale(&state, &headers);
-    let attempt = query.attempt.trim().to_owned();
-    if attempt.len() < 16 || attempt.len() > 64 {
-        return AppError::BadRequest.into_response();
-    }
-    let Some((_token, session)) = current_session_checked(&state, &headers)
-        .await
-        .ok()
-        .flatten()
-    else {
-        // Back here afterwards. No encoding is needed: `safe_next` accepts `?` and `=`, and the query parser splits
-        // on `&`, so the inner path arrives whole.
-        return redirect_no_store(&format!(
-            "/login?next=/games/{number}/{}/play/resume?attempt={}",
-            name.trim(),
-            attempt
-        ));
-    };
-    let binding = match state.launch_attempts.binding(&attempt, state.now()) {
-        Ok(binding) => binding,
-        Err(error) => {
-            tracing::error!(error = %error, "a launch attempt could not be read for a resume");
-            return AppError::Unavailable.into_response();
-        }
-    };
-    let Some((game, owner)) = binding else {
-        // Expired or never issued: the same sentence the status page would give, because it is the same fact.
-        return status_page_response(
-            &state,
-            locale,
-            number,
-            &name,
-            &attempt,
-            play::LaunchStatus::Expired,
-        );
-    };
-    if owner != session.subject {
-        return AppError::Forbidden.into_response();
-    }
-    let Some(detail) = read_number(&state, number).await else {
-        return missing(&state, &headers, &format!("/games/{number}"));
-    };
-    if detail.id != game.into_inner() {
-        return missing(&state, &headers, &game_path(detail.number, &detail.handle));
-    }
-    if let Some(refusal) = crate::routes::play::admit_launch(&state, &owner).await {
-        return refusal;
-    }
-    let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
-        tracing::error!("server.base_url is not a usable launch origin");
-        return AppError::Unavailable.into_response();
-    };
-    match play::mint(
-        state.launch_codes.as_ref(),
-        game,
-        owner,
-        &origin,
-        state.now(),
-    )
-    .await
-    {
-        Ok(ticket) => {
-            match state
-                .launch_attempts
-                .reissue(&attempt, ticket.code.hash(), state.now())
-            {
-                Ok(Some(previous)) => {
-                    // The replaced link is still inside its minute, so it must stop admitting a launcher that kept
-                    // it. Failing here is logged and not fatal: the resume itself has already minted the new code.
-                    if let Err(error) = state.launch_codes.revoke(&previous).await {
-                        tracing::warn!(error = %error, "a replaced launch code could not be revoked");
-                    }
-                }
-                Ok(None) => {
-                    tracing::error!("a resumed launch could not be reissued");
-                    return AppError::Unavailable.into_response();
-                }
-                Err(error) => {
-                    tracing::error!(error = %error, "a resumed launch could not be reissued");
-                    return AppError::Unavailable.into_response();
-                }
-            }
-            redirect_no_store(&ticket.deep_link())
-        }
-        Err(error) => {
-            tracing::error!(error = %error, "a resumed launch could not be minted");
-            AppError::Unavailable.into_response()
-        }
-    }
-}
-
-/// The one sentence a state is. A key rather than text, so the sentence lives with every other sentence the
-/// site says and a new state is a compile error here rather than a page that renders nothing.
-fn status_sentence_key(status: play::LaunchStatus) -> &'static str {
-    match status {
-        play::LaunchStatus::Created => "games.play_waiting",
-        play::LaunchStatus::Redeemed | play::LaunchStatus::Launching => "games.play_redeemed",
-        play::LaunchStatus::Started => "games.play_started",
-        play::LaunchStatus::Refused => "games.play_refused",
-        play::LaunchStatus::NeedsSignIn => "games.play_signin",
-        play::LaunchStatus::Expired => "games.play_expired",
-        play::LaunchStatus::Unknown => "games.play_unknown",
-    }
 }
 
 /// The Servers section: the document's two decisions, one fetch when both allow it, and never a sixth state.
@@ -687,18 +423,52 @@ async fn read_visible(state: &AppState, handle: &str, _headers: &HeaderMap) -> O
     }
 }
 
-/// A CSRF token for the launch form, only when a session exists and the account is finished.
-async fn launch_form_token(state: &AppState, headers: &HeaderMap) -> Option<String> {
-    let (token, session) = current_session_checked(state, headers).await.ok()??;
+/// The `decay://` link the page's Play button carries, minted while the page is rendered.
+///
+/// **The button is the launch and there is nothing after it.** A form posting to a play route made the click leave the
+/// page it was on, and the handoff page then showed a code to copy; minting here makes Play an ordinary link, so the
+/// one click the player makes is the one the browser hands to the launcher.
+///
+/// A code nobody presses expires in a minute and is never spent, which is the same outcome as a player who changed
+/// their mind. It is deliberately not counted against `admit_new_launch`: that ceiling is on codes a player is
+/// holding after asking to play, and a page render is an offer rather than a request.
+async fn launch_link(state: &AppState, headers: &HeaderMap, detail: &GameDetail) -> Option<String> {
+    let (_token, session) = current_session_checked(state, headers).await.ok()??;
     let db = state.db.as_ref()?;
     match Accounts::new(db.pool().clone())
         .find_by_pseudonym(session.subject.as_str())
         .await
     {
-        Ok(Some(_)) => state.csrf.issue(token.hash().as_bytes(), state.now()).ok(),
-        Ok(None) => None,
+        Ok(Some(_)) => {}
+        Ok(None) => return None,
         Err(error) => {
             tracing::error!(error = %error, "account could not be read for a game page");
+            return None;
+        }
+    }
+    let Ok(origin) = Origin::parse(&state.settings.server.base_url) else {
+        tracing::error!("server.base_url is not a usable launch origin");
+        return None;
+    };
+    match play::mint(
+        state.launch_codes.as_ref(),
+        GameId::new(detail.id),
+        session.subject,
+        &origin,
+        state.now(),
+    )
+    .await
+    {
+        Ok(ticket) => {
+            // The launcher reports progress by the code it holds, so the attempt is recorded even though no page
+            // watches it: a launch the status endpoint called `unknown` would be one nobody could see.
+            if let Err(error) = state.launch_attempts.issue(&ticket, state.now()) {
+                tracing::warn!(error = %error, "a page's launch attempt could not be recorded");
+            }
+            Some(ticket.deep_link())
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "a game page could not mint a launch link");
             None
         }
     }
@@ -706,7 +476,7 @@ async fn launch_form_token(state: &AppState, headers: &HeaderMap) -> Option<Stri
 
 pub(crate) fn detail_view(
     detail: &GameDetail,
-    csrf: Option<String>,
+    launch: Option<String>,
     owner: bool,
     servers: servers::Section,
 ) -> GameDetailView {
@@ -739,7 +509,7 @@ pub(crate) fn detail_view(
             })
             .collect(),
         playable: playable(&detail.moderation),
-        csrf,
+        launch,
         // Decided before the page was built, from the row's three published facts and at most one fetch
         // (`R-SERVERS-FROM-DIRECTORY`). A `client` world, a hidden listing and a game with no directory never
         // reach the network, and a directory that does not answer is its own state rather than "none online".

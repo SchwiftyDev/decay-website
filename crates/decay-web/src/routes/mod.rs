@@ -408,18 +408,6 @@ fn game_routes(router: Router<AppState>) -> Router<AppState> {
             PublicSurface::GamePage.path(),
             get(games::detail_endpoint),
         )
-        .route(
-            PublicSurface::GamePlay.path(),
-            // One path, two verbs: a POST mints a launch and shows the code, a GET says what became of one
-            // that was already minted. A refresh of the GET must not mint a second code.
-            post(games::play_endpoint).get(games::play_status_endpoint),
-        )
-        // The sign-in continuation. A page rather than an API, because the callers are browsers and the launcher
-        // already holds the code: a `POST /v1/play/resume` would answer a browser with JSON it cannot render.
-        .route(
-            PublicSurface::GamePlayResume.path(),
-            get(games::play_resume_endpoint),
-        )
         // The address these pages had before games were numbered. A link in the wild, a bookmark and a cached page all
         // still name it, and a permanent redirect is cheaper than a second page: the number is the address now.
         .route(
