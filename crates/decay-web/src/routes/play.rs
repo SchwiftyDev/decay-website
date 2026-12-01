@@ -541,7 +541,7 @@ mod tests {
             attempt: "b".repeat(43),
         };
         let json = serde_json::to_value(&response).expect("json");
-        assert_eq!(json["expires_in"], 60);
+        assert_eq!(json["expires_in"], play::TICKET_TTL_SECS);
         assert!(
             json["deep_link"]
                 .as_str()

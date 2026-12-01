@@ -23,13 +23,24 @@ use crate::error::{Error, Result};
 use crate::http::rate_limit::RateLimiter;
 use crate::ids::{GameId, Pseudonym};
 
-/// How long a launch code lives. A launcher redeeming it is one click away, so a minute is long enough for the round
-/// trip and short enough that a screenshot of the page is stale before it is useful.
-pub const TICKET_TTL_SECS: i64 = 60;
+/// How long a launch code lives, **measured from the page render that minted it** rather than from the click.
+///
+/// That distinction is the whole value of this constant. The Play button is an ordinary link carrying a code minted
+/// while the page was built, so the clock starts when the page is served and the launcher only sees the code when
+/// somebody presses the button - which may be a minute later, or ten, because the player was reading the page, or
+/// switched tabs, or came back to it. A sixty-second window turned that ordinary behaviour into "that launch link
+/// has expired" and a refresh the player had no reason to expect. Fifteen minutes is still far shorter than a
+/// session, and the code is not a credential: it is single-use, account-bound, origin-bound, and refused without
+/// being burned when a different device chain presents it.
+pub const TICKET_TTL_SECS: i64 = 900;
 
-/// Concurrent unspent codes one account may hold. Three is a player with a launcher, a second PC and a misfired
-/// click; a fourth inside one minute is a loop (`R-RATE-KEYED`).
-pub const MAX_LIVE_TICKETS: usize = 3;
+/// Concurrent unspent codes one account may hold.
+///
+/// A page render mints a code, so this ceiling is also "how many game pages a player can look at". At three, browsing
+/// four games made the Play button disappear from the page that was being read - the ceiling was meant for a loop and
+/// it was reached by a person. Twelve is browsing; a script minting in a loop still hits it immediately, which is what
+/// the ceiling is for (`R-RATE-KEYED`).
+pub const MAX_LIVE_TICKETS: usize = 12;
 
 /// Account-keyed exchange attempts per minute (`R-RATE-KEYED`).
 pub const EXCHANGES_PER_MINUTE: u32 = 10;
@@ -279,8 +290,8 @@ struct Attempts {
     by_code: HashMap<[u8; 32], String>,
 }
 
-/// Launch progress, per attempt. In memory, and deliberately: it describes a sixty-second interaction, so the
-/// honest lifetime is the interaction's. An origin restart inside that window makes every attempt `unknown`,
+/// Launch progress, per attempt. In memory, and deliberately: it describes one handoff, so the honest lifetime is
+/// that handoff's. An origin restart inside that window makes every attempt `unknown`,
 /// which is what the page then says — a persisted record would let it claim a launch it can no longer explain.
 #[derive(Clone, Debug, Default)]
 pub struct AttemptRegistry {
@@ -423,9 +434,9 @@ fn expire(state: &mut Attempts, now: i64) {
 /// Whether this account may start another launch: refused at [`MAX_LIVE_TICKETS`] unspent, unexpired codes.
 ///
 /// The ceiling is on a loop, not a locked invariant. Two mints racing can each read two live codes and store a
-/// third and a fourth. Four codes for one minute is not a capability — they belong to one account, work once each
-/// and die in sixty seconds — so the race is documented rather than paid for with a transaction every normal mint
-/// would carry. What the quota does reach is the script that mints in a loop, which is the abuse.
+/// third and a fourth. An extra code is not a capability — they belong to one account, work once each and die with
+/// their window — so the race is documented rather than paid for with a transaction every normal mint would carry.
+/// What the quota does reach is the script that mints in a loop, which is the abuse.
 pub async fn admit_new_launch(
     store: &dyn LaunchCodeStore,
     account: &Pseudonym,
@@ -487,7 +498,7 @@ pub enum Consume {
 /// The answer when the code itself is the capability, which is how a launcher binds a PC by being asked to play.
 ///
 /// Same rules as [`Consume`] minus the account comparison, because there is no account to compare: the caller proves
-/// itself with a code that was minted in a signed-in browser session, is bound to one origin, and lives one minute.
+/// itself with a code that was minted in a signed-in browser session, is bound to one origin, and lives its window.
 /// Holding it *is* the approval - a person who pressed Play on their own game page should not be handed a device code
 /// to approve a second time.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -796,7 +807,7 @@ mod tests {
             Take::Taken(intent.clone()),
             "holding the code is the approval"
         );
-        // Retried inside the code's minute, which is the window a lost response needs. The caller cannot be told its
+        // Retried inside the code's window, which is the window a lost response needs. The caller cannot be told its
         // launch never happened when it did.
         assert_eq!(
             store
@@ -804,15 +815,15 @@ mod tests {
                 .await
                 .expect("take"),
             Take::Taken(intent),
-            "a retry inside the minute gets the same intent"
+            "a retry inside the window gets the same intent"
         );
         assert_eq!(
             store
-                .take(&ticket.code, &origin(), 1_100)
+                .take(&ticket.code, &origin(), 1_000 + TICKET_TTL_SECS)
                 .await
                 .expect("take"),
             Take::Expired,
-            "past the minute the code is over"
+            "past the window the code is over"
         );
     }
 
@@ -874,7 +885,7 @@ mod tests {
             Some(ticket.code.hash()),
             "the same attempt id takes the new code, and the route is handed the hash it replaced"
         );
-        // The link the page no longer shows is still inside its minute. Revoking it is what makes the resume a
+        // The link the page no longer shows is still inside its window. Revoking it is what makes the resume a
         // replacement rather than a second working credential.
         store.revoke(&ticket.code.hash()).await.expect("revoke");
         assert_eq!(
@@ -907,7 +918,7 @@ mod tests {
         );
         assert!(
             registry
-                .reissue(&ticket.attempt, resumed.code.hash(), 1_700)
+                .reissue(&ticket.attempt, resumed.code.hash(), 1_020 + ATTEMPT_TTL_SECS)
                 .expect("reissue")
                 .is_none(),
             "an attempt past its window cannot be resumed"
@@ -919,7 +930,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn f17_an_account_holds_three_live_tickets_and_spent_or_dead_ones_do_not_count() {
+    async fn f17_an_account_holds_the_live_ticket_ceiling_and_spent_or_dead_ones_do_not_count() {
         let store = MemoryLaunchCodeStore::new();
         let game = GameId::new(Uuid::new_v4());
         let mut tickets = Vec::new();
@@ -928,7 +939,7 @@ mod tests {
                 admit_new_launch(&store, &account(), 1_000)
                     .await
                     .expect("admit"),
-                "each of the three is admitted"
+                "each one up to the ceiling is admitted"
             );
             tickets.push(
                 mint(&store, game, account(), &origin(), 1_000)
@@ -940,7 +951,7 @@ mod tests {
             !admit_new_launch(&store, &account(), 1_000)
                 .await
                 .expect("admit"),
-            "the fourth live ticket is the quota"
+            "the ticket past the ceiling is the quota"
         );
         assert!(
             admit_new_launch(&store, &Pseudonym::parse("mars").expect("account"), 1_000)
@@ -963,10 +974,10 @@ mod tests {
             "a spent ticket frees its slot"
         );
         assert!(
-            admit_new_launch(&store, &account(), 1_060)
+            admit_new_launch(&store, &account(), 1_000 + TICKET_TTL_SECS)
                 .await
                 .expect("admit"),
-            "and the minute is the whole lifetime: at the expiry second every bucket is empty"
+            "the lifetime is the whole lifetime: at the expiry second every bucket is empty"
         );
     }
 
@@ -991,7 +1002,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn f08_a_ticket_lives_one_minute_and_carries_a_fresh_jti() {
+    async fn f08_a_ticket_lives_its_window_and_carries_a_fresh_jti() {
         let store = MemoryLaunchCodeStore::new();
         let game = GameId::new(Uuid::nil());
         let one = mint(&store, game, account(), &origin(), 1_000)
@@ -1000,12 +1011,12 @@ mod tests {
         let two = mint(&store, game, account(), &origin(), 1_000)
             .await
             .expect("mint");
-        assert_eq!(one.expires_at, 1_060);
+        assert_eq!(one.expires_at, 1_000 + TICKET_TTL_SECS);
         assert_ne!(one.jti, two.jti);
         assert_ne!(one.code.expose(), two.code.expose());
         assert_eq!(
             store
-                .consume(&one.code, &origin(), &account(), 1_060)
+                .consume(&one.code, &origin(), &account(), 1_000 + TICKET_TTL_SECS)
                 .await
                 .expect("consume"),
             Consume::Expired,

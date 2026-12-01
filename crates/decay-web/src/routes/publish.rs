@@ -921,6 +921,33 @@ struct HeadCheck {
     objects: u32,
 }
 
+/// Which keyspace a head read is addressing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HeadKey {
+    /// `game_number`: what a launcher that stored a number asks for.
+    Number,
+    /// The UUID `POST /v1/publish/ticket` names, which is what a publisher compares against.
+    Id,
+    /// The handle: a link, a page, or an install older than the number.
+    Handle,
+}
+
+/// **The publisher's own read is by id.** The ticket names the game by UUID, so the head it compares against has to be
+/// addressable the same way; otherwise the compare-and-swap a publisher performs reads nothing, sends `previous: null`,
+/// and is refused as `409 the head moved since this publish read it` on every republish of an existing game. Handles and
+/// numbers keep resolving for launchers and for links written before games were numbered; handles are never all digits
+/// and never `Uuid`-parseable, so the three keyspaces cannot collide.
+fn head_key(handle: &str) -> HeadKey {
+    let trimmed = handle.trim();
+    if !trimmed.is_empty() && trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
+        HeadKey::Number
+    } else if Uuid::parse_str(trimmed).is_ok() {
+        HeadKey::Id
+    } else {
+        HeadKey::Handle
+    }
+}
+
 /// The current head for a game: the name -> manifest hash a launcher reads.
 ///
 /// Public because it is a listing, not a secret: a mirror list is where bytes are, and a signature is what proves where
@@ -934,11 +961,16 @@ pub async fn head_endpoint(State(state): State<AppState>, Path(handle): Path<Str
     let Some(db) = state.db.as_ref() else {
         return AppError::Unavailable.into_response();
     };
-    let by_number = !handle.is_empty() && handle.bytes().all(|byte| byte.is_ascii_digit());
-    let sql = if by_number {
-        "SELECT id, game_number, handle FROM game WHERE game_number = $1::bigint AND moderation <> 'removed'"
-    } else {
-        "SELECT id, game_number, handle FROM game WHERE handle = $1 AND moderation <> 'removed'"
+    let sql = match head_key(&handle) {
+        HeadKey::Number => {
+            "SELECT id, game_number, handle FROM game WHERE game_number = $1::bigint AND moderation <> 'removed'"
+        }
+        HeadKey::Id => {
+            "SELECT id, game_number, handle FROM game WHERE id = $1::uuid AND moderation <> 'removed'"
+        }
+        HeadKey::Handle => {
+            "SELECT id, game_number, handle FROM game WHERE handle = $1 AND moderation <> 'removed'"
+        }
     };
     let game: Option<(Uuid, i64, String)> = match sqlx::query_as(sql)
         .bind(&handle)
@@ -1211,6 +1243,26 @@ mod tests {
         assert!(!is_hash(&"A".repeat(64)));
         assert!(!is_hash(&"g".repeat(64)));
         assert!(!is_hash(&"a".repeat(63)));
+    }
+
+    #[test]
+    fn f23_a_head_reads_a_number_a_handle_and_the_ticket_s_own_id() {
+        // The three ways the same game is addressed. The id branch is the publisher's own read: without it a republish
+        // of an existing game sends no `previous` and is refused as a conflict it cannot resolve.
+        assert_eq!(head_key("1"), HeadKey::Number);
+        assert_eq!(head_key("natural-disaster-survival"), HeadKey::Handle);
+        assert_eq!(
+            head_key("77ad60a3-7843-597c-9ade-571d0e2ee591"),
+            HeadKey::Id
+        );
+        // An id arrives from a JSON body read into a path, so padding is not a different game.
+        assert_eq!(
+            head_key("  77ad60a3-7843-597c-9ade-571d0e2ee591 "),
+            HeadKey::Id
+        );
+        // A handle that looks like a number's neighbour stays a handle, and an empty path is not an id.
+        assert_eq!(head_key("1a"), HeadKey::Handle);
+        assert_eq!(head_key(""), HeadKey::Handle);
     }
 
     #[test]
