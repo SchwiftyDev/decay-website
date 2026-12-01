@@ -6,13 +6,15 @@
 //! * the copy pages (`about`, `help`, `privacy`, `terms`, `news`, `cookies`, `docs/agent`), in the same chrome the
 //!   origin serves, so an edge page and an origin page are one design rather than two;
 //! * `/market/`, from the same page of rows the origin renders;
-//! * `/games/`, and one page per visible game at `/games/<number>/<handle>/`, from the same rows and the same view
-//!   builders the routes use.
+//! * `/games/`, the anonymous list, from the same rows the route reads.
 //!
-//! Nothing here is a second renderer. The templates, the market query, the card shape and the game detail view are the
-//! route's own; what this module adds is the loop that walks the rows and the capture writer that names each page by its
-//! hash. A page that reads a session (the signed-in home, the editor, settings) is deliberately absent: it is the
-//! origin's, and the edge proxies it.
+//! Nothing here is a second renderer. The templates, the market query and the card shape are the route's own; what this
+//! module adds is the loop that walks the rows and the capture writer that names each page by its hash.
+//!
+//! **One game's page is not here, and that is the rule rather than an omission.** It renders the launch form from the
+//! visitor's session, and a capture has no session: the captured page said "Sign in to open this in the launcher" to a
+//! player who was signed in, because the edge served the snapshot instead of the origin. A page that reads a session
+//! (the signed-in home, a game's page, the editor, settings) is the origin's, and the edge proxies it.
 //!
 //! @requirements F-19, F-24, D47
 
@@ -25,12 +27,8 @@ use crate::data::market::{MarketQuery, PAGE_LIMIT as MARKET_PAGE, PgMarket};
 use crate::error::{Error, Result};
 use crate::i18n::Locale;
 use crate::render::{Manifest, write_capture};
-use crate::routes::games::detail_view;
 use crate::routes::market_pages::{card, owners_of};
-use crate::servers::{self, Answer, Hosting, Visibility};
-use crate::templates::{
-    GamesView, MarketPageView, game_detail_page, games_page, market_page, prose_page,
-};
+use crate::templates::{GamesView, MarketPageView, games_page, market_page, prose_page};
 
 /// The copy pages, in the order they are rendered: prose file, request path, title, and the page's own rail entry.
 ///
@@ -51,8 +49,8 @@ pub const COPY_PAGES: &[(&str, &str, &str, Option<&str>)] = &[
     ),
 ];
 
-/// How many games one capture renders. The platform's own ceiling is twenty games per account, and the list page is
-/// one page; a cap here keeps a runaway row set from turning a publish into a thousand-object render.
+/// How many games one capture lists. The platform's own ceiling is twenty games per account, and the list page is
+/// one page; a cap here keeps a runaway row set from turning a publish into a thousand-row render.
 pub const GAME_LIMIT: i64 = 200;
 
 /// Render every public page and write the capture under `out`.
@@ -119,7 +117,7 @@ async fn market(state: &AppState) -> (String, u16, String) {
     )
 }
 
-/// `/games/` and one page per visible game.
+/// `/games/`: the anonymous list. One game's page is the origin's, because it renders the visitor's own launch form.
 async fn games(state: &AppState) -> Vec<(String, u16, String)> {
     let Some(db) = state.db.as_ref() else {
         return vec![(
@@ -158,29 +156,14 @@ async fn games(state: &AppState) -> Vec<(String, u16, String)> {
         }
     }
 
-    let mut pages = Vec::with_capacity(cards.len() + 1);
     let list = GamesView {
         cards: cards.iter().map(crate::routes::games::card_view).collect(),
         next: None,
         claim: None,
     };
-    pages.push((
+    vec![(
         "/games/".to_owned(),
         200,
         games_page(Locale::En, &state.i18n, &state.asset_urls, &list).into_string(),
-    ));
-
-    let section = servers::section(Hosting::Client, Visibility::Listed, Answer::NoDirectory);
-    for card in &cards {
-        let Ok(Some(detail)) = store.find_number(card.number).await else {
-            continue;
-        };
-        let view = detail_view(&detail, None, false, section.clone());
-        pages.push((
-            format!("/games/{}/{}/", detail.number, detail.handle),
-            200,
-            game_detail_page(Locale::En, &state.i18n, &state.asset_urls, &view).into_string(),
-        ));
-    }
-    pages
+    )]
 }

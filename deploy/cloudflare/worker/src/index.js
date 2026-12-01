@@ -53,12 +53,14 @@ const DYNAMIC_PREFIXES = [
 
 // Product reads that are rendered pages (I6). These prefixes are still dynamic on the origin - a query string asks it
 // for a live answer, and a path the map does not name yet belongs to it - but when the map names the exact path the
-// object *is* the page, and the edge serves it with the origin stopped. That is what makes `/market`, `/games` and one
-// page per game part of the nine-path offline contract instead of a 503.
+// object *is* the page, and the edge serves it with the origin stopped. That is what makes `/market` part of the
+// offline contract instead of a 503.
+//
+// `/games` is deliberately absent. A game's page renders the visitor's own launch form, so a snapshot of it can only
+// say "sign in" to a player who already is. Every game path therefore reaches the origin, which has the session.
 const PRODUCT_PREFIXES = [
   "/market",
   "/catalog",
-  "/games",
   "/experiences",
   "/listings",
   "/recent",
@@ -66,8 +68,8 @@ const PRODUCT_PREFIXES = [
   "/search",
 ];
 
-// A path a rendered page can answer. `/games/1/natural-disaster-survival` is under `/games`, so a prefix owns its
-// children here; the map lookup is what stops that from meaning "every unknown path under /games is a page".
+// A path a rendered page can answer. A prefix owns its children here; the map lookup is what stops that from meaning
+// "every unknown path under /market is a page".
 function productRead(path) {
   return PRODUCT_PREFIXES.some(
     (prefix) => path === prefix || path.startsWith(prefix + "/") || path === prefix + "/",

@@ -33,7 +33,7 @@ use crate::routes::not_found::not_found_response;
 use crate::servers;
 use crate::templates::{
     ClaimView, GameCardView, GameDetailView, GameDocumentRow, GamesView, MarketOwner,
-    PlayHandoffView, game_detail_page, games_page, play_handoff_page,
+    game_detail_page, games_page,
 };
 
 /// The query string the list accepts.
@@ -350,14 +350,18 @@ pub struct PlayForm {
     pub csrf_token: String,
 }
 
-/// `POST /games/{handle}/play`: mint one launch code and show it, server-rendered.
+/// `POST /games/{handle}/play`: mint one launch code and hand the browser straight to the launcher.
+///
+/// **The page is the click.** It used to render the code and the link, which made "Play" a label on something the
+/// player then had to copy; the answer is the link itself, a 303 to `decay://join?code=…` that the browser gives to
+/// the installed launcher as part of the same navigation the button started. Nothing about the handoff changes: the
+/// code is still single use, still bound to this origin and this account, and still lives one minute.
 pub async fn play_endpoint(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path((number, _name)): Path<(i64, String)>,
     Form(form): Form<PlayForm>,
 ) -> Response {
-    let locale = locale(&state, &headers);
     let Some((token, session)) = current_session_checked(&state, &headers)
         .await
         .ok()
@@ -404,19 +408,7 @@ pub async fn play_endpoint(
                 tracing::error!(error = %error, "launch attempt could not be recorded");
                 return AppError::Unavailable.into_response();
             }
-            let view = PlayHandoffView {
-                number: detail.number,
-                handle: detail.handle.clone(),
-                code: ticket.code.expose().to_owned(),
-                deep_link: ticket.deep_link(),
-                expires_in: play::TICKET_TTL_SECS,
-                attempt: ticket.attempt.clone(),
-            };
-            respond(
-                locale,
-                play_handoff_page(locale, &state.i18n, &state.asset_urls, &view),
-                StatusCode::OK,
-            )
+            redirect_no_store(&ticket.deep_link())
         }
         Err(error) => {
             tracing::error!(error = %error, "launch ticket could not be minted from a game page");
@@ -593,19 +585,7 @@ pub async fn play_resume_endpoint(
                     return AppError::Unavailable.into_response();
                 }
             }
-            let view = PlayHandoffView {
-                number: detail.number,
-                handle: detail.handle.clone(),
-                code: ticket.code.expose().to_owned(),
-                deep_link: ticket.deep_link(),
-                expires_in: play::TICKET_TTL_SECS,
-                attempt: attempt.clone(),
-            };
-            respond(
-                locale,
-                play_handoff_page(locale, &state.i18n, &state.asset_urls, &view),
-                StatusCode::OK,
-            )
+            redirect_no_store(&ticket.deep_link())
         }
         Err(error) => {
             tracing::error!(error = %error, "a resumed launch could not be minted");

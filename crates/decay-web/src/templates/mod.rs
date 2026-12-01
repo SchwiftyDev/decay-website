@@ -3851,24 +3851,6 @@ pub struct GameDetailView {
     pub servers: Section,
 }
 
-/// What the launch handoff page shows.
-#[derive(Clone, Debug)]
-pub struct PlayHandoffView {
-    /// The game's public number.
-    pub number: i64,
-    /// The game being opened.
-    pub handle: String,
-    /// The single-use code.
-    pub code: String,
-    /// `decay://join?code=…`.
-    pub deep_link: String,
-    /// Seconds until the code expires.
-    pub expires_in: i64,
-    /// The id the page can ask about, so a click that produced nothing can say so instead of leaving the
-    /// person looking at a browser tab that does not change.
-    pub attempt: String,
-}
-
 /// A launch the page already asked for, and what became of it.
 pub struct PlayStatusView {
     /// The game's public number.
@@ -4128,43 +4110,6 @@ pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section) -> Markup
             }
         }
     }
-}
-
-/// The single-use code, its link and its window. Nothing else is on the page.
-#[must_use]
-pub fn play_handoff_page(
-    locale: Locale,
-    i18n: &I18n,
-    assets: &AssetUrls,
-    view: &PlayHandoffView,
-) -> Markup {
-    let content = html! {
-        header class="page-head" {
-            div {
-                h1 class="page-title" { (i18n.t(locale, "games.play_title")) }
-                p class="page-lede" { (i18n.t(locale, "games.play_lede")) }
-            }
-        }
-        dl class="asset__facts" {
-            dt { (i18n.t(locale, "games.play_code")) }
-            dd { code class="play__code" { (&view.code) } }
-            dt { (i18n.t(locale, "games.play_link")) }
-            dd { a href=(&view.deep_link) { (&view.deep_link) } }
-        }
-        p class="market__meta" {
-            (i18n.format(locale, "games.play_expires", &[("seconds", &view.expires_in.to_string())]))
-        }
-        p class="market__meta" { (i18n.t(locale, "games.play_hint")) }
-        p class="market__meta" {
-            a href=(format!("/games/{}/{}/play?attempt={}", view.number, view.handle, view.attempt)) {
-                (i18n.t(locale, "games.play_check_again"))
-            }
-        }
-        p class="market__meta" {
-            a href=(format!("/games/{}/{}", view.number, view.handle)) { (&view.handle) }
-        }
-    };
-    layout(locale, i18n, assets, "games.play_title", None, content)
 }
 
 /// The page a click lands on to find out what became of it. A plain GET, so it can be pressed again: every

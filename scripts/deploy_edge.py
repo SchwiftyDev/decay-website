@@ -5,7 +5,8 @@ The edge serves pages as content-addressed objects. This is the one command that
 rows and puts them in `decay-public`:
 
   1. `decay-web render --site` reads the database and writes the capture: the fallback shells, the copy pages,
-     `/market`, `/games` and one page per visible game.
+     `/market` and the anonymous `/games` list. A game's own page is deliberately not in it: it renders the visitor's
+     launch form, and a snapshot of that says "sign in" to a player who is.
   2. The capture is checked here rather than trusted: every object's name is the sha256 of its bytes, every object the
      map names exists, the map is newer than every object, and the nine paths of the offline contract are all in it.
   3. `publish_site.py --no-render --apply` uploads objects first and the map last, prunes stale objects, and reads every
@@ -33,6 +34,9 @@ SITE = Path(__file__).resolve().parents[1]
 ROOT = SITE.parent
 CAPTURE = SITE / "tmp" / "site_capture"
 BINARY = SITE / "target" / "debug" / "decay-web.exe"
+
+# The game the site lists, asked for by name because a game page is the origin's: it renders the visitor's session.
+GAME_PROBE = "/games/1/natural-disaster-survival"
 
 NINE_PATHS = [
     "/",
@@ -109,8 +113,10 @@ def check_capture() -> bool:
     paths = {entry["path"] for entry in manifest["pages"]}
     missing = [path for path in NINE_PATHS if path not in paths]
     agree(not missing, f"the map names the nine public paths (missing: {', '.join(missing) or 'none'})")
+    # A game's page reads a session, so a captured one is a page that signs the player out of their own game. The
+    # capture must not hold one; the edge proxies `/games/...` to the origin, which does.
     game_pages = [path for path in paths if path.startswith("/games/") and path != "/games/"]
-    agree(bool(game_pages), f"one page per visible game ({len(game_pages)} game page(s))")
+    agree(not game_pages, f"no game page is captured (found {len(game_pages)})")
 
     bad = []
     for entry in entries:
@@ -146,19 +152,11 @@ def publish() -> bool:
 
 
 def live() -> bool:
-    """The nine paths (the game page read from the capture), an account path and a made-up one."""
+    """The nine paths, the one game page the site lists (answered by the origin), and a made-up one."""
     paths = list(NINE_PATHS)
-    manifest = json.loads((CAPTURE / "site" / "manifest.json").read_text(encoding="utf-8"))
-    game = next(
-        (
-            page["path"]
-            for page in manifest["pages"]
-            if page["path"].startswith("/games/") and page["path"] != "/games/"
-        ),
-        None,
-    )
-    if game is not None:
-        paths.insert(4, game)
+    # Not from the map: the whole point is that this path is the origin's. A 404 here means the edge is still trying to
+    # answer it from a snapshot that no longer exists, which is the failure this lane exists to catch.
+    paths.insert(4, GAME_PROBE)
     statuses = {}
     for path in paths + ["/login", "/this-path-does-exist/"]:
         statuses[path] = status_of(f"https://d8.ie{path}")

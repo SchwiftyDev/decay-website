@@ -374,15 +374,11 @@ const productManifest = {
   version: 1,
   capture: "product",
   fallback: { path: "/*", object: "site/404/hash.html", status: 404, cache: "no-store" },
+  // No game page is captured: it renders the visitor's launch form, and a snapshot of that says "sign in" to a player
+  // who is signed in. The list and the market are anonymous, so they are the map's.
   pages: [
     { path: "/market/", object: "site/market/hash.html", status: 200, cache: "public, max-age=60" },
     { path: "/games/", object: "site/games/hash.html", status: 200, cache: "public, max-age=60" },
-    {
-      path: "/games/1/natural-disaster-survival/",
-      object: "site/games-1-natural-disaster-survival/hash.html",
-      status: 200,
-      cache: "public, max-age=60",
-    },
   ],
 };
 
@@ -391,7 +387,6 @@ function productBucket() {
     "site/manifest.json": JSON.stringify(productManifest),
     "site/market/hash.html": "<html>market</html>",
     "site/games/hash.html": "<html>games</html>",
-    "site/games-1-natural-disaster-survival/hash.html": "<html>salvage</html>",
     "site/404/hash.html": "<html>missing</html>",
   });
 }
@@ -412,9 +407,6 @@ test("a rendered product page is served from the map, not proxied", async () => 
   for (const [path, body] of [
     ["/market", "<html>market</html>"],
     ["/market/", "<html>market</html>"],
-    ["/games", "<html>games</html>"],
-    ["/games/1/natural-disaster-survival", "<html>salvage</html>"],
-    ["/games/1/natural-disaster-survival/", "<html>salvage</html>"],
   ]) {
     const { worker, calls } = countingRouter(productBucket());
     const response = await worker.fetch(new Request(`https://d8.ie${path}`));
@@ -433,6 +425,17 @@ test("a query string on a product page is a live read and goes to the origin", a
   }
 });
 
+test("a game page is the origin's, because it renders the visitor's own launch form", async () => {
+  // `productRead` covers `/games`, and the map holds no game page, so the lookup misses and the origin answers with
+  // the session it holds. Serving the list's snapshot for a numbered game would sign the player out of their own page.
+  for (const path of ["/games/1/natural-disaster-survival", "/games/1/natural-disaster-survival/"]) {
+    const { worker, calls } = countingRouter(productBucket());
+    const response = await worker.fetch(new Request(`https://d8.ie${path}`));
+    assert.equal(await response.text(), "origin", path);
+    assert.deepEqual(calls, [path], path);
+  }
+});
+
 test("a product path the map does not name is the origin's, so a publish is live before the render", async () => {
   const { worker, calls } = countingRouter(productBucket());
   const response = await worker.fetch(new Request("https://d8.ie/games/2/brand-new"));
@@ -447,7 +450,7 @@ test("the offline contract survives an origin that throws once the map names the
       throw new Error("tunnel down");
     },
   });
-  for (const path of ["/market", "/games", "/games/1/natural-disaster-survival"]) {
+  for (const path of ["/market"]) {
     const response = await worker.fetch(new Request(`https://d8.ie${path}`));
     assert.equal(response.status, 200, path);
   }
