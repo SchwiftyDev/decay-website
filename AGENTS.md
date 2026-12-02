@@ -128,6 +128,29 @@ incomplete:
 Do not point a public hostname at an origin until the origin has a real database, a CSRF key,
 TLS, the Cloudflare proxy ranges and the deploy gate's evidence.
 
+### Shipping a new origin binary
+
+The service runs `target/release/decay-origin.exe` in place, so a rebuild **is** the install: there is no copy step, and
+`../data/bin/` holds only the tunnel client. From this repository:
+
+```bat
+cargo build --release --workspace
+cd .. && data\data.bat restart
+```
+
+`data.bat restart` stops the origin, starts Postgres, applies migrations, starts the tunnel and the origin, and prints
+the verdicts that matter (`service decayorigin RUNNING, local /healthz http 200`, `https://d8.ie/login http 200`).
+Verify the *image*, not only that the service answers:
+
+```bat
+powershell -NoProfile -Command "Get-Process decay-origin | Select Id,StartTime,Path"
+```
+
+Publicly, `d8.ie/` answers `308` to `/login` - that is correct, and `/login` and `/home` are the pages that must be
+`200`. Credentials: `../data/README.md` lists every file the deployment owns; `../data/config/providers.toml` holds the
+Cloudflare and R2 keys and the derived `../data/env/*.env` rows are read only by the loopback publisher (the publish
+worker caps an object at 4 MiB, so a game binary cannot travel through it).
+
 ## Local Postgres (integration tests)
 
 `cargo test -p decay-web` skips the database tests unless `TEST_POSTGRES_URL` is set. A disposable
