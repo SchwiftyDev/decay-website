@@ -181,3 +181,10 @@ allowlist.
 - A gate that cannot be made to fail is a decoration. Add the planted failure before trusting the
   green result.
 - Record evidence under `tmp/evidence/`; `tmp/` is ignored.
+
+## A client build is not part of this deploy
+
+Shipping the origin binary (`cargo build --release --workspace`, restart `decayorigin`) changes what d8.ie *serves*. It
+does not change the client a player runs: the Play button hands a `decay://join` link to the installed launcher, which
+starts `%LOCALAPPDATA%\Decay\decaygame.exe`. A client update is cooked, signed with `data/secrets/release-seed.txt` and
+installed with `decaylauncher setup` - the recipe is in `decay/AGENTS.md` and `data/README.md`.
