@@ -3863,6 +3863,9 @@ pub struct JoinView {
     pub csrf: String,
     /// Where a visitor is sent to sign in, returning to the page they were on.
     pub signin: String,
+    /// `decay://join?code=…` when the page minted one. A `client` world's own row is a link to this: its world runs
+    /// inside the player's own game, so there is nothing to post a token to and everything to open.
+    pub play: Option<String>,
 }
 
 /// Every visible game, one page at a time.
@@ -4072,14 +4075,7 @@ pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section, join: &Jo
             h2 class="section-heading" id="game-servers-heading" { (i18n.t(locale, "servers.heading")) }
             @if section.state == State::Rows {
                 table class="table" {
-                    thead {
-                        tr {
-                            th scope="col" { (i18n.t(locale, "servers.region")) }
-                            th scope="col" { (i18n.t(locale, "servers.players")) }
-                            th scope="col" { (i18n.t(locale, "servers.reported")) }
-                            th scope="col" { (i18n.t(locale, "servers.action")) }
-                        }
-                    }
+                    (servers_head(locale, i18n))
                     tbody {
                         @for row in &section.rows {
                             tr {
@@ -4137,6 +4133,33 @@ pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section, join: &Jo
                         }
                     }
                 }
+            } @else if section.state == State::PlayOnThisPc {
+                // **The world itself is a row, not a sentence.** A client-hosted game has one place to play - the
+                // player's own machine - and it has a size (who is in it) like any other. The sentence still explains
+                // what the row is, under the table, rather than standing in for it.
+                table class="table" {
+                    (servers_head(locale, i18n))
+                    tbody {
+                        tr {
+                            td { (i18n.t(locale, "servers.this_pc")) }
+                            td { (i18n.format(locale, "servers.playing", &[("players", "0")])) }
+                            td { (i18n.t(locale, "servers.live")) }
+                            td {
+                                @match &join.play {
+                                    Some(link) => {
+                                        a class="button button--small" href=(link) { (i18n.t(locale, "servers.play_here")) }
+                                    }
+                                    None => {
+                                        a class="button button--small" href=(&join.signin) {
+                                            (i18n.t(locale, "servers.join_signin"))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                p class="market__meta" { (i18n.t(locale, section.sentence_key())) }
             } @else {
                 // `did-not-answer` and `none-online` are different sentences, and the machine word in the attribute is
                 // there so a drill can tell which one it got without matching prose.
@@ -4146,6 +4169,21 @@ pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section, join: &Jo
             }
             @if section.state == State::Rows {
                 p class="market__meta" { (i18n.t(locale, "servers.online_note")) }
+            }
+        }
+    }
+}
+
+/// The four columns every Servers table has, so the list and the client world's one row cannot disagree about what a
+/// row states.
+fn servers_head(locale: Locale, i18n: &I18n) -> Markup {
+    html! {
+        thead {
+            tr {
+                th scope="col" { (i18n.t(locale, "servers.region")) }
+                th scope="col" { (i18n.t(locale, "servers.players")) }
+                th scope="col" { (i18n.t(locale, "servers.reported")) }
+                th scope="col" { (i18n.t(locale, "servers.action")) }
             }
         }
     }

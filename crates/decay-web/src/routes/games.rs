@@ -304,7 +304,7 @@ async fn render_detail(
         None
     };
     let servers = servers_for(state, &detail).await;
-    let join = join_view(state, headers, &detail).await;
+    let join = join_view(state, headers, &detail, launch.as_deref()).await;
     let view = detail_view(&detail, launch, owner, servers, join);
     respond(
         locale,
@@ -362,12 +362,18 @@ pub async fn legacy_list_endpoint() -> Response {
 ///
 /// The action is a fixed path rather than anything per row: the row travels in the form body, so no server's identity
 /// reaches the document as a link and a copied URL cannot address somebody else's session.
-async fn join_view(state: &AppState, headers: &HeaderMap, detail: &GameDetail) -> JoinView {
+async fn join_view(
+    state: &AppState,
+    headers: &HeaderMap,
+    detail: &GameDetail,
+    play: Option<&str>,
+) -> JoinView {
     let path = format!("/games/{}/{}", detail.number, detail.handle);
     let guest = JoinView {
         action: None,
         csrf: String::new(),
         signin: format!("/login?next={path}"),
+        play: play.map(str::to_owned),
     };
     if !playable(&detail.moderation) {
         return guest;
@@ -381,14 +387,11 @@ async fn join_view(state: &AppState, headers: &HeaderMap, detail: &GameDetail) -
             action: Some(format!("{path}/join")),
             csrf,
             signin: format!("/login?next={path}"),
+            play: play.map(str::to_owned),
         },
         Err(error) => {
             tracing::warn!(error = %error, "a join form could not be given a token");
-            JoinView {
-                action: None,
-                csrf: String::new(),
-                signin: format!("/login?next={path}"),
-            }
+            guest
         }
     }
 }
