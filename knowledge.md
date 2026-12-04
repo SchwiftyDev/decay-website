@@ -841,3 +841,15 @@ so a fresh deploy goes through that path.
 `/v1/games/<n>/manifest` answers `404 {"cause":"this game has no published head"}` for a game that exists but has never
 had a manifest committed. The launcher distinguishes that from an unreachable site: `no-head` when the site answered
 404, `offline` only when nothing answered. Reporting it as `offline` sent a person to check a working connection.
+
+## Two places a new public route must be written twice
+
+`PublicSurface::ALL` is a fixed-length array (`[Self; 75]`) with an explicit count and a test that compares
+`ALL.len()` against a literal; adding a variant without bumping both is a compile error and a test failure that name
+each other. `docs/gates/routes.tsv` is kept by hand beside the register, and `scripts/surfaces.py` joins the two both
+ways - a mounted surface with no row fails as unclassified, and a row naming a surface that no longer exists fails too.
+Neither `check.bat` nor `test.bat` runs that script, so a new route passes both and fails the gate only when someone
+runs it; `scripts/surface_states.py --check` wants six state rows per surface in the same way.
+
+Neither is generated. Adding a surface means editing the enum, the `ALL` array (and its count), the path match, the
+handler's `.route(...)` call, and the `routes.tsv` row.
