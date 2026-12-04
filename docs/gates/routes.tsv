@@ -65,6 +65,7 @@ origin	Games	/games	catalog	website/catalog	docs/gates/captures/games/full.html	
 origin	ClaimGame	/claim	catalog	website/catalog	docs/gates/captures/claim/refused.html	check_pages	session
 origin	CreateGame	/v1/games	catalog	website/catalog	docs/gates/captures/v1_games/refused.html	check_pages	session
 origin	GamePage	/games/{number}/{handle}	catalog	website/catalog	docs/gates/captures/games_number_handle/full.html	check_pages	public
+origin	JoinGame	/games/{number}/{handle}/join	catalog	website/catalog	docs/gates/surface-states.tsv	check_pages	session
 origin	Friends	/friends	social	website/social	docs/gates/captures/friends/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
 origin	FriendRequests	/friends/requests	social	website/social	docs/gates/captures/friends_requests/full.html	check_pages, browser_gate:keyboard_walk, browser_gate:axe, browser_gate:layout_contract, browser_gate:perf_lane, browser_gate:visual_diff	session
 origin	FriendRequest	/friends/request	social	website/social	docs/gates/captures/friends_request/refused.html	check_pages	session
