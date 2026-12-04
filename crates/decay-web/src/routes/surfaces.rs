@@ -147,6 +147,8 @@ pub enum PublicSurface {
     CreateGame,
     /// One game's page, its documents and its Play link, addressed by its number. The name after it is cosmetic.
     GamePage,
+    /// A Servers row's Join button: the row's token in the form body, a launch code back.
+    JoinGame,
     /// The friends list and the form that sends a request.
     Friends,
     /// Incoming friend requests, which is the same page.
@@ -165,7 +167,7 @@ pub enum PublicSurface {
 
 impl PublicSurface {
     /// Every public surface, in a stable order.
-    pub const ALL: [Self; 74] = [
+    pub const ALL: [Self; 75] = [
         Self::Root,
         Self::Home,
         Self::Listings,
@@ -233,6 +235,7 @@ impl PublicSurface {
         Self::ClaimGame,
         Self::CreateGame,
         Self::GamePage,
+        Self::JoinGame,
         Self::Friends,
         Self::FriendRequests,
         Self::FriendRequest,
@@ -313,6 +316,7 @@ impl PublicSurface {
             Self::ClaimGame => "/claim",
             Self::CreateGame => "/v1/games",
             Self::GamePage => "/games/{number}/{handle}",
+            Self::JoinGame => "/games/{number}/{handle}/join",
             Self::Friends => "/friends",
             Self::FriendRequests => "/friends/requests",
             Self::FriendRequest => "/friends/request",
@@ -359,7 +363,7 @@ mod tests {
 
     #[test]
     fn f02_every_surface_has_a_mount() {
-        assert_eq!(PublicSurface::ALL.len(), 74);
+        assert_eq!(PublicSurface::ALL.len(), 75);
         assert_eq!(AdminSurface::ALL.len(), 4);
         for surface in PublicSurface::ALL {
             assert!(!surface.path().is_empty());

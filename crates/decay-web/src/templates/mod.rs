@@ -3850,6 +3850,19 @@ pub struct GameDetailView {
     pub launch: Option<String>,
     /// The Servers section: five states, decided by [`crate::servers::section`] rather than here.
     pub servers: Section,
+    /// What a row's Join button does, or where a visitor who is not signed in is sent instead.
+    pub join: JoinView,
+}
+
+/// The Join column's two shapes: a form for a signed-in player, and the sign-in door for a visitor.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct JoinView {
+    /// Where the row's form posts. `None` when there is no session to mint a launch code for.
+    pub action: Option<String>,
+    /// The session-bound CSRF token the form carries.
+    pub csrf: String,
+    /// Where a visitor is sent to sign in, returning to the page they were on.
+    pub signin: String,
 }
 
 /// Every visible game, one page at a time.
@@ -4005,7 +4018,7 @@ pub fn game_detail_page(
                 }
             }
         }
-        (servers_section(locale, i18n, &view.servers))
+        (servers_section(locale, i18n, &view.servers, &view.join))
         (documents_section(locale, i18n, view))
     };
     layout(locale, i18n, assets, "games.page_title", None, content)
@@ -4053,7 +4066,7 @@ pub fn documents_section(locale: Locale, i18n: &I18n, view: &GameDetailView) -> 
 /// occupancy and age because those are the three a player can act on, and `R-LISTED` says the list shows exactly
 /// that and nothing that would let one player find another's machine.
 #[must_use]
-pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section) -> Markup {
+pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section, join: &JoinView) -> Markup {
     html! {
         section class="asset__versions" aria-labelledby="game-servers-heading" {
             h2 class="section-heading" id="game-servers-heading" { (i18n.t(locale, "servers.heading")) }
@@ -4064,6 +4077,7 @@ pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section) -> Markup
                             th scope="col" { (i18n.t(locale, "servers.region")) }
                             th scope="col" { (i18n.t(locale, "servers.players")) }
                             th scope="col" { (i18n.t(locale, "servers.reported")) }
+                            th scope="col" { (i18n.t(locale, "servers.action")) }
                         }
                     }
                     tbody {
@@ -4071,15 +4085,53 @@ pub fn servers_section(locale: Locale, i18n: &I18n, section: &Section) -> Markup
                             tr {
                                 td { (&row.region) }
                                 td {
-                                    (i18n.format(locale, "servers.players_value", &[
-                                        ("occupied", &row.occupied.to_string()),
-                                        ("capacity", &row.capacity.to_string()),
-                                    ]))
+                                    // A seat count only exists where the source states one; a presence row knows the
+                                    // people and not the seats, and "10 of 0" is worse than "10 playing".
+                                    @if row.capacity > 0 {
+                                        (i18n.format(locale, "servers.players_value", &[
+                                            ("occupied", &row.occupied.to_string()),
+                                            ("capacity", &row.capacity.to_string()),
+                                        ]))
+                                    } @else {
+                                        (i18n.format(locale, "servers.playing", &[
+                                            ("players", &row.occupied.to_string()),
+                                        ]))
+                                    }
                                 }
                                 td {
-                                    (i18n.format(locale, "servers.reported_ago", &[
-                                        ("seconds", &(row.age_ms / 1000).to_string()),
-                                    ]))
+                                    @if row.age_ms > 0 {
+                                        (i18n.format(locale, "servers.reported_ago", &[
+                                            ("seconds", &(row.age_ms / 1000).to_string()),
+                                        ]))
+                                    } @else {
+                                        (i18n.t(locale, "servers.live"))
+                                    }
+                                }
+                                td {
+                                    // **Every row carries the button, a full one included.** A page that hides the
+                                    // door once a server says it is full is a page that decides how many people fit
+                                    // from a number the host reports about itself; pressing it is how a player finds
+                                    // out, and the refused join is the answer.
+                                    @match &join.action {
+                                        Some(action) => {
+                                            form method="post" action=(action) class="table__form" {
+                                                input type="hidden" name="csrf_token" value=(join.csrf);
+                                                input type="hidden" name="server" value=(row.token);
+                                                button type="submit" class="button button--small" {
+                                                    @if row.capacity > 0 && row.occupied >= row.capacity {
+                                                        (i18n.t(locale, "servers.join_full"))
+                                                    } @else {
+                                                        (i18n.t(locale, "servers.join"))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        None => {
+                                            a class="button button--small" href=(&join.signin) {
+                                                (i18n.t(locale, "servers.join_signin"))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -4184,6 +4236,7 @@ mod tests {
             playable: false,
             launch: None,
             servers,
+            join: JoinView::default(),
         }
     }
 
@@ -4248,6 +4301,7 @@ mod tests {
                     occupied: 2,
                     capacity: 8,
                     age_ms: 3_000,
+                    token: "d:7".to_owned(),
                 }],
                 live: 1,
                 next_cursor: None,
@@ -4390,6 +4444,7 @@ mod tests {
                 "decay://join?code=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG".to_owned(),
             ),
             servers: section(Hosting::Client, Visibility::Listed, Answer::NoDirectory),
+            join: JoinView::default(),
         };
         let page = game_detail_page(Locale::En, &i18n, &assets, &view).into_string();
         // The button is the link. A form here would send the click to another address, which is the page a player

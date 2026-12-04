@@ -408,6 +408,12 @@ fn game_routes(router: Router<AppState>) -> Router<AppState> {
             PublicSurface::GamePage.path(),
             get(games::detail_endpoint),
         )
+        // The Servers table's Join button: the row's token in the body, a launch code out of it. Its own path because
+        // one address cannot be a public read and a session write at once, which is the rule the claim form follows.
+        .route(
+            PublicSurface::JoinGame.path(),
+            post(games::join_endpoint),
+        )
         // The address these pages had before games were numbered. A link in the wild, a bookmark and a cached page all
         // still name it, and a permanent redirect is cheaper than a second page: the number is the address now.
         .route(

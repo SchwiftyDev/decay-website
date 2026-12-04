@@ -418,24 +418,22 @@ async fn sync_listing(
     head: &ManifestHead,
     hosting: &HostingFacts,
 ) -> Result<()> {
-    let owner: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT account_id, handle FROM game WHERE id = $1",
-    )
-    .bind(game)
-    .fetch_optional(&mut **transaction)
-    .await?;
+    let owner: Option<(Uuid, String)> =
+        sqlx::query_as("SELECT account_id, handle FROM game WHERE id = $1")
+            .bind(game)
+            .fetch_optional(&mut **transaction)
+            .await?;
     let Some((account, handle)) = owner else {
         return Ok(());
     };
     // The document's size is the ledger's answer, not the manifest's: a manifest entry is a claim, and the storage row
     // is what was paid for. A head whose document has no committed row has already been refused upstream.
-    let bytes: Option<i64> = sqlx::query_scalar(
-        "SELECT bytes FROM storage_object WHERE game_id = $1 AND hash = $2",
-    )
-    .bind(game)
-    .bind(&head.document)
-    .fetch_optional(&mut **transaction)
-    .await?;
+    let bytes: Option<i64> =
+        sqlx::query_scalar("SELECT bytes FROM storage_object WHERE game_id = $1 AND hash = $2")
+            .bind(game)
+            .bind(&head.document)
+            .fetch_optional(&mut **transaction)
+            .await?;
     let Some(bytes) = bytes.filter(|bytes| *bytes > 0) else {
         return Ok(());
     };
@@ -451,7 +449,11 @@ async fn sync_listing(
 
     // A closed game is listed and hidden: its creator still sees it in their own market view, and a stranger does not.
     // That is the same rule `asset.moderation` already applies to every other kind.
-    let moderation = if hosting.listing == "closed" { "hidden" } else { "visible" };
+    let moderation = if hosting.listing == "closed" {
+        "hidden"
+    } else {
+        "visible"
+    };
 
     // The handle is the address, the way a game's page already is. The fallback exists because `(account, slug)` is
     // unique across kinds and a creator may already own a garment with their game's name; a listing is not worth
@@ -459,7 +461,10 @@ async fn sync_listing(
     // slug grammar, and no handle starts with `g-` unless its creator chose that).
     let mut listing: Option<Uuid> = None;
     let mut failure: Option<sqlx::Error> = None;
-    for candidate in [handle.clone(), format!("g-{}", &handle[..handle.len().min(30)])] {
+    for candidate in [
+        handle.clone(),
+        format!("g-{}", &handle[..handle.len().min(30)]),
+    ] {
         let written: std::result::Result<Uuid, sqlx::Error> = sqlx::query_scalar(
             "INSERT INTO asset \
                  (id, account_id, slug, title, kind, moderation, custody, current_version, created_at, \

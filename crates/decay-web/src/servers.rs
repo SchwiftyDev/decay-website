@@ -81,17 +81,92 @@ pub enum State {
     DidNotAnswer,
 }
 
-/// One row of the table. Three facts, and the address is deliberately not among them.
+/// One row of the table. Four facts, and the address is deliberately not among them.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Row {
     /// Coarse region the host announced.
     pub region: String,
     /// Players the host reported.
     pub occupied: u32,
-    /// Seats the host reported.
+    /// Seats the host reported. Zero means the source does not state one - a presence row knows how many people are in
+    /// a region and not how many seats the shard holds, and a page that invented a denominator would be lying about it.
     pub capacity: u32,
-    /// Milliseconds since the heartbeat the row came from.
+    /// Milliseconds since the heartbeat the row came from. Zero for a row built from presence, which is live by
+    /// definition: a row that is not live is not in the table.
     pub age_ms: i64,
+    /// What the Join button posts back. **The only handle on a row a page carries**, and it never becomes a URL: the
+    /// form posts it in the body to the page's own join path, so no address, port or shard id is in the document.
+    pub token: String,
+}
+
+/// One region's live play sessions, as the origin's own presence store knows them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Tracked {
+    /// Coarse region the shard announced.
+    pub region: String,
+    /// Players the origin has a live presence row for in that region.
+    pub players: u32,
+}
+
+/// Add the regions the origin itself tracks to a decided section.
+///
+/// **A `client`-hosted world has no directory and still has players**, which is why this is a second input to the table
+/// rather than a sixth state: the presence store is the origin's own record of who is in the game, and a region with
+/// ten live sessions is a world ten people can join. A region the directory already listed keeps the directory's
+/// numbers and gains the tracked ones, because the two count the same people by different routes and the larger number
+/// is the one that is not stale.
+///
+/// `Hidden` and `DidNotAnswer` are left alone: a page whose listing is hidden must not show a list, and a page that could
+/// not ask must not answer with a different question's numbers.
+#[must_use]
+pub fn with_tracked(mut section: Section, tracked: &[Tracked]) -> Section {
+    if matches!(section.state, State::Hidden | State::DidNotAnswer) || tracked.is_empty() {
+        return section;
+    }
+    for region in tracked {
+        if region.players == 0
+            || region.region.is_empty()
+            || region.region.chars().count() > 32
+            || region.region.chars().any(char::is_control)
+        {
+            continue;
+        }
+        match section
+            .rows
+            .iter_mut()
+            .find(|row| row.region == region.region)
+        {
+            Some(row) => row.occupied = row.occupied.max(region.players),
+            None => section.rows.push(Row {
+                region: region.region.clone(),
+                occupied: region.players,
+                capacity: 0,
+                age_ms: 0,
+                token: format!("r:{}", region.region),
+            }),
+        }
+    }
+    section.rows.sort_by(|left, right| {
+        right
+            .occupied
+            .cmp(&left.occupied)
+            .then(left.age_ms.cmp(&right.age_ms))
+            .then(left.region.cmp(&right.region))
+    });
+    section.rows.truncate(MAX_ROWS);
+    section.live = section.live.max(section.rows.len()).max(
+        tracked
+            .iter()
+            .map(|region| usize::try_from(region.players).unwrap_or(0))
+            .sum(),
+    );
+    section.state = if section.rows.is_empty() {
+        State::NoneOnline
+    } else {
+        State::Rows
+    };
+    section.reason = None;
+    section
 }
 
 /// A directory page as the section reads it.
@@ -213,8 +288,7 @@ struct WirePage {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WireEntry {
-    #[serde(rename = "session")]
-    _session: u64,
+    session: u64,
     #[serde(rename = "game")]
     _game: String,
     #[serde(rename = "build")]
@@ -277,6 +351,7 @@ pub fn parse_page(bytes: &[u8], now_ms: i64) -> Result<Page> {
             occupied: entry.players,
             capacity: entry.max_players,
             age_ms: now_ms.saturating_sub(entry.issued_ms),
+            token: format!("d:{:x}", entry.session),
         });
     }
     Ok(Page {
@@ -432,6 +507,67 @@ mod tests {
         assert!(!rendered.contains("203.0.113.9"));
         assert!(!rendered.contains("41000"));
         assert!(!rendered.contains("session"));
+    }
+
+    #[test]
+    fn a_client_world_with_players_is_a_list_and_a_full_row_still_has_a_button() {
+        // No directory, no `dedicated` host - and ten people in `eu` the origin itself is tracking, which is the only
+        // list such a world can publish.
+        let tracked = [
+            Tracked {
+                region: "eu".to_owned(),
+                players: 10,
+            },
+            Tracked {
+                region: String::new(),
+                players: 4,
+            },
+        ];
+        let listed = with_tracked(
+            section(Hosting::Client, Visibility::Listed, Answer::NoDirectory),
+            &tracked,
+        );
+        assert_eq!(listed.state, State::Rows);
+        assert_eq!(listed.rows.len(), 1, "an unnamed region is not a row");
+        assert_eq!(listed.rows[0].occupied, 10);
+        assert_eq!(listed.rows[0].capacity, 0, "presence states no seat count");
+        assert!(listed.rows[0].token.starts_with("r:"));
+        assert_eq!(listed.sentence_key(), "servers.online_note");
+
+        // A directory row keeps its seat count and gains the tracked players, and a full row is still a row - the
+        // button is how a player finds out the world is full.
+        let full = with_tracked(
+            section(
+                Hosting::Dedicated,
+                Visibility::Listed,
+                page(&[entry("eu", 8, 8, 999_000)], 1),
+            ),
+            &[Tracked {
+                region: "eu".to_owned(),
+                players: 8,
+            }],
+        );
+        assert_eq!(full.state, State::Rows);
+        assert_eq!(full.rows[0].occupied, 8);
+        assert_eq!(full.rows[0].capacity, 8);
+        assert_eq!(full.rows[0].token, "d:7");
+    }
+
+    #[test]
+    fn a_hidden_listing_is_not_shown_a_list_by_presence_either() {
+        let hidden = with_tracked(
+            section(
+                Hosting::Dedicated,
+                Visibility::Unlisted,
+                Answer::NoDirectory,
+            ),
+            &[Tracked {
+                region: "eu".to_owned(),
+                players: 3,
+            }],
+        );
+        assert_eq!(hidden.state, State::Hidden);
+        assert!(hidden.rows.is_empty());
     }
 
     #[test]

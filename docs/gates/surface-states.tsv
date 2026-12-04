@@ -395,18 +395,6 @@ origin	/games/{number}/{handle}	GamePage	catalog	public	full	captured	200	cf879b
 origin	/games/{number}/{handle}	GamePage	catalog	public	error	captured	503	f2839a39f9730868f3a649b63d920ad73bc45338846b08dba0dfa0ef8a33d2c5	captured from http://127.0.0.1:8099/experiences/fixture-own-100f57 at HTTP 503 (registered /experiences/{handle})
 origin	/games/{number}/{handle}	GamePage	catalog	public	refused	static			GET-only surface: there is no form and no CSRF token to forge, so the refused state does not exist. The 403 the lane records elsewhere belongs to a POST route.
 origin	/games/{number}/{handle}	GamePage	catalog	public	unauthorised	captured	200	7d6c1c3bd6aefa6ee0f833523ed27f8f32b0313d91a8493ae0045a7ae8f1ae62	captured from http://127.0.0.1:8099/experiences/fixture-own-60a13c at HTTP 200 (open surface: no authentication, so an anonymous request is the normal page) (registered /experiences/{handle})
-origin	/games/{number}/{handle}/play	GamePlay	catalog	public	empty	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/games/{number}/{handle}/play	GamePlay	catalog	public	one	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/games/{number}/{handle}/play	GamePlay	catalog	public	full	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/games/{number}/{handle}/play	GamePlay	catalog	public	error	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/games/{number}/{handle}/play	GamePlay	catalog	public	refused	captured	403	4a999aacf59cb3f736747bc4a6c5deb4308aa87c266b83dc240c5a5d31bd0bd2	captured from http://127.0.0.1:8099/experiences/fixture-own-028901/play at HTTP 403 (registered /experiences/{handle}/play)
-origin	/games/{number}/{handle}/play	GamePlay	catalog	public	unauthorised	static			form action: GET is 405 and every POST needs the session's CSRF token, so the only anonymous answer is the 403 refusal (captured)
-origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	empty	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	one	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	full	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	error	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	refused	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
-origin	/games/{number}/{handle}/play/resume	GamePlayResume	catalog	session	unauthorised	pending			fixture docs/gates/surface-states.tsv exists but no capture has been taken
 origin	/friends	Friends	social	session	empty	captured	200	036c8e2c331da0093b0e9148ecd860805a7bf6747eea4184b2d94ae46aef793d	captured from http://127.0.0.1:8120/friends at HTTP 200
 origin	/friends	Friends	social	session	one	captured	200	6ef13c58e488dacb5305f9dcc84c57fdcda7844c6f4464c17bb887c3795181b3	captured from http://127.0.0.1:8120/friends at HTTP 200
 origin	/friends	Friends	social	session	full	captured	200	13fc401bda9e1026f516c07a3300ae03d24c4c9b351965784e60ba4f7ec136f2	captured from http://127.0.0.1:8120/friends at HTTP 200

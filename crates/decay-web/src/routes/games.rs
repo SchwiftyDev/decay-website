@@ -32,7 +32,7 @@ use crate::routes::market::viewer_account;
 use crate::routes::not_found::not_found_response;
 use crate::servers;
 use crate::templates::{
-    ClaimView, GameCardView, GameDetailView, GameDocumentRow, GamesView, MarketOwner,
+    ClaimView, GameCardView, GameDetailView, GameDocumentRow, GamesView, JoinView, MarketOwner,
     game_detail_page, games_page,
 };
 
@@ -304,7 +304,8 @@ async fn render_detail(
         None
     };
     let servers = servers_for(state, &detail).await;
-    let view = detail_view(&detail, launch, owner, servers);
+    let join = join_view(state, headers, &detail).await;
+    let view = detail_view(&detail, launch, owner, servers, join);
     respond(
         locale,
         game_detail_page(locale, &state.i18n, &state.asset_urls, &view),
@@ -356,7 +357,74 @@ pub async fn legacy_list_endpoint() -> Response {
 /// The fetch is `EgressClient`'s (`R-DIRECTORY-FETCH`): public names only, one resolution pinned, no redirects, a byte
 /// cap and a three-second budget of the page's own rather than the directory's. Its failure is a word - `timeout` or
 /// `refused` - which the template puts in `data-reason` so a drill can tell which one it got without matching prose.
+/// The Join column: a form posting to this page's own join path with the session's CSRF token, or the sign-in door
+/// that returns here.
+///
+/// The action is a fixed path rather than anything per row: the row travels in the form body, so no server's identity
+/// reaches the document as a link and a copied URL cannot address somebody else's session.
+async fn join_view(state: &AppState, headers: &HeaderMap, detail: &GameDetail) -> JoinView {
+    let path = format!("/games/{}/{}", detail.number, detail.handle);
+    let guest = JoinView {
+        action: None,
+        csrf: String::new(),
+        signin: format!("/login?next={path}"),
+    };
+    if !playable(&detail.moderation) {
+        return guest;
+    }
+    let Some((token, _session)) = current_session_checked(state, headers).await.ok().flatten()
+    else {
+        return guest;
+    };
+    match state.csrf.issue(token.hash().as_bytes(), state.now()) {
+        Ok(csrf) => JoinView {
+            action: Some(format!("{path}/join")),
+            csrf,
+            signin: format!("/login?next={path}"),
+        },
+        Err(error) => {
+            tracing::warn!(error = %error, "a join form could not be given a token");
+            JoinView {
+                action: None,
+                csrf: String::new(),
+                signin: format!("/login?next={path}"),
+            }
+        }
+    }
+}
+
+/// The regions the origin itself is tracking, as rows the section can carry.
+///
+/// A `client`-hosted world publishes no directory, so its presence rows are the whole list of places to play; a
+/// `dedicated` one has both, and `servers::with_tracked` merges them. A store that cannot answer contributes nothing
+/// rather than turning a list into an error: the directory's rows are still true without it.
+async fn tracked_for(state: &AppState, detail: &GameDetail) -> Vec<servers::Tracked> {
+    match state
+        .presence
+        .by_region(GameId::new(detail.id), state.now())
+        .await
+    {
+        Ok(regions) => regions
+            .into_iter()
+            .filter_map(|(region, players)| {
+                u32::try_from(players)
+                    .ok()
+                    .map(|players| servers::Tracked { region, players })
+            })
+            .collect(),
+        Err(error) => {
+            tracing::warn!(error = %error, game = %detail.handle, "presence could not be read for the server list");
+            Vec::new()
+        }
+    }
+}
+
 async fn servers_for(state: &AppState, detail: &GameDetail) -> servers::Section {
+    let tracked = tracked_for(state, detail).await;
+    servers::with_tracked(servers_untracked(state, detail).await, &tracked)
+}
+
+async fn servers_untracked(state: &AppState, detail: &GameDetail) -> servers::Section {
     let hosting = if detail.host == "dedicated" {
         servers::Hosting::Dedicated
     } else {
@@ -405,6 +473,74 @@ async fn servers_for(state: &AppState, detail: &GameDetail) -> servers::Section 
         }
     };
     servers::section(hosting, visibility, answer)
+}
+
+/// What the Join form posts: the row's token and the session's CSRF token, and nothing a URL could carry.
+#[derive(Debug, Deserialize)]
+pub struct JoinForm {
+    /// Session-bound CSRF token.
+    pub csrf_token: Option<String>,
+    /// The row the button belongs to, as the table rendered it.
+    pub server: String,
+}
+
+/// `POST /games/{number}/{handle}/join`: open the launcher for the row a player pressed.
+///
+/// **The button is a join, not a page.** It mints the same launch code Play mints - the code is the whole handoff,
+/// and the launcher is the only party that can connect - and answers with that code's deep link, so one click in the
+/// table is one click into the game. What it adds over Play is that the row is checked: a token the table would not
+/// have rendered is refused rather than minted, so the form cannot be pointed at a session this page never listed.
+///
+/// A full row is admitted. Whether a shard has a seat is the shard's answer to give, and a page that refused on the
+/// host's own `players == max_players` would be trusting a number it already calls unverified.
+pub async fn join_endpoint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((number, _name)): Path<(i64, String)>,
+    Form(form): Form<JoinForm>,
+) -> Response {
+    let Some(detail) = read_number(&state, number).await else {
+        return missing(&state, &headers, "/games");
+    };
+    let path = format!("/games/{}/{}", detail.number, detail.handle);
+    if !visible_to(&detail.moderation, false) || !playable(&detail.moderation) {
+        return missing(&state, &headers, &path);
+    }
+    let Some((token, _session)) = current_session_checked(&state, &headers)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return redirect_no_store(&format!("/login?next={path}"));
+    };
+    if crate::http::csrf::require(
+        &state.csrf,
+        &headers,
+        token.hash().as_bytes(),
+        form.csrf_token.as_deref(),
+        state.now(),
+    )
+    .is_err()
+    {
+        return AppError::Forbidden.into_response();
+    }
+    let section = servers_for(&state, &detail).await;
+    if !section.rows.iter().any(|row| row.token == form.server) {
+        // The row is gone - the shard left between the render and the click. The page says so by rendering the list it
+        // has now, which is the honest answer to a door that is no longer there.
+        tracing::info!(game = %detail.handle, "a join was pressed for a row that has left");
+        return render_detail(&state, &headers, Some(detail)).await;
+    }
+    match launch_link(&state, &headers, &detail).await {
+        Some(link) => {
+            let mut response = axum::response::Redirect::to(&link).into_response();
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+        None => render_detail(&state, &headers, Some(detail)).await,
+    }
 }
 
 /// The row, when the handle is well formed and the game exists and is not removed.
@@ -479,6 +615,7 @@ pub(crate) fn detail_view(
     launch: Option<String>,
     owner: bool,
     servers: servers::Section,
+    join: JoinView,
 ) -> GameDetailView {
     let owner_link = MarketOwner {
         name: detail
@@ -514,6 +651,7 @@ pub(crate) fn detail_view(
         // (`R-SERVERS-FROM-DIRECTORY`). A `client` world, a hidden listing and a game with no directory never
         // reach the network, and a directory that does not answer is its own state rather than "none online".
         servers,
+        join,
     }
 }
 

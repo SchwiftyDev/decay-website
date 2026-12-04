@@ -97,6 +97,14 @@ pub trait PresenceStore: Send + Sync + fmt::Debug {
 
     /// Live rows for one game filtered to play or editor sessions.
     async fn count_role(&self, game: GameId, is_editor: bool, now: i64) -> Result<i64>;
+
+    /// Live play sessions for one game, grouped by the region their shard announced.
+    ///
+    /// **This is the list of servers a `client`-hosted world can honestly publish.** Such a world has no directory, but
+    /// every player in it holds a presence row, and a shard's region is the only grouping the origin has: ten rows in
+    /// `eu` are one world ten people are in, not ten worlds. Editor sessions are left out - a test session is not
+    /// somebody to join.
+    async fn by_region(&self, game: GameId, now: i64) -> Result<Vec<(String, i64)>>;
 }
 
 /// One binding: a consumed ticket.
@@ -144,6 +152,17 @@ fn lock<T>(lock: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>> {
 
 #[async_trait]
 impl PresenceStore for MemoryPresence {
+    async fn by_region(&self, game: GameId, now: i64) -> Result<Vec<(String, i64)>> {
+        let rows = lock(&self.rows)?;
+        let mut counts: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+        for presence in rows.values() {
+            if presence.game == game && presence.expires_at > now && !presence.is_editor {
+                *counts.entry(presence.region.clone()).or_default() += 1;
+            }
+        }
+        Ok(counts.into_iter().collect())
+    }
+
     async fn upsert(&self, batch: &Batch, now: i64) -> Result<Upsert> {
         let mut result = Upsert::default();
         let mut rows = lock(&self.rows)?;
@@ -274,6 +293,19 @@ impl PgPresence {
 
 #[async_trait]
 impl PresenceStore for PgPresence {
+    async fn by_region(&self, game: GameId, now: i64) -> Result<Vec<(String, i64)>> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT region, COUNT(*) FROM presence \\
+             WHERE game = $1 AND expires_at > $2 AND NOT is_editor \\
+             GROUP BY region ORDER BY region",
+        )
+        .bind(game.into_inner())
+        .bind(now)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
     async fn upsert(&self, batch: &Batch, now: i64) -> Result<Upsert> {
         let mut transaction = self.pool.begin().await?;
         let mut result = Upsert::default();

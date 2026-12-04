@@ -918,7 +918,11 @@ mod tests {
         );
         assert!(
             registry
-                .reissue(&ticket.attempt, resumed.code.hash(), 1_020 + ATTEMPT_TTL_SECS)
+                .reissue(
+                    &ticket.attempt,
+                    resumed.code.hash(),
+                    1_020 + ATTEMPT_TTL_SECS
+                )
                 .expect("reissue")
                 .is_none(),
             "an attempt past its window cannot be resumed"
